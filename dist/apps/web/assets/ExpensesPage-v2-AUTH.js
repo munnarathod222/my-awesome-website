@@ -805,13 +805,13 @@ import{j as e,at as kt,a4 as St,X as Fe,r as i,a5 as dt,b2 as Le,a0 as Ie,an as 
   const _tDate=n.date||n.created||new Date().toISOString();
   const _trk=n.truck_number||"";
   const _tid=n.trip_id||n.id;
-  if(n.loading_paid_by==="company"&&Number(n.loading_charges)>0){
+  if(n.loading_paid_by!=="client"&&Number(n.loading_charges)>0){
     const _lId=`trip_load_${n.id}`;
     if(!ke.some(e=>e.id===_lId||e.reference_id===_lId||(e.reference_id===n.id&&(e.category==="Loading / Hamali"||e.subcategory==="Loading / Hamali")))){
       ke.push({id:_lId,reference_id:_lId,trip_id:n.id,date:_tDate,category:"Trip Operational",subcategory:"Loading / Hamali",description:`Loading / Hamali (Company) - Trip ${_tid}${_trk?` [${_trk}]`:""}`,payment_method:"Cash",amount:Number(n.loading_charges),status:"Approved",truck_number:_trk,notes:`Trip ${_tid}: Loading charges paid by company`});
     }
   }
-  if(n.unloading_paid_by==="company"&&Number(n.unloading_charges)>0){
+  if(n.unloading_paid_by!=="client"&&Number(n.unloading_charges)>0){
     const _uId=`trip_unload_${n.id}`;
     if(!ke.some(e=>e.id===_uId||e.reference_id===_uId||(e.reference_id===n.id&&(e.category==="Unloading / Hamali"||e.subcategory==="Unloading / Hamali")))){
       ke.push({id:_uId,reference_id:_uId,trip_id:n.id,date:_tDate,category:"Trip Operational",subcategory:"Unloading / Hamali",description:`Unloading / Hamali (Company) - Trip ${_tid}${_trk?` [${_trk}]`:""}`,payment_method:"Cash",amount:Number(n.unloading_charges),status:"Approved",truck_number:_trk,notes:`Trip ${_tid}: Unloading charges paid by company`});

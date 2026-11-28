@@ -2039,9 +2039,9 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
     payment_model:"Model2",
     toll_deduction:"",
     loading_charges:"",
-    loading_paid_by:"client",
+    loading_paid_by:"company",
     unloading_charges:"",
-    unloading_paid_by:"client",
+    unloading_paid_by:"company",
     broker_commission:"",
     munsiyana:"",
     loading_dock_arrival_time:"",
@@ -2384,7 +2384,7 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
               e.jsxs("div",{className:"flex items-center justify-between",children:[
                 e.jsx(z,{htmlFor:"edit-loading_charges",className:"text-xs font-semibold",children:"Loading Charges (₹)"}),
                 e.jsxs("div",{className:"inline-flex rounded-md border border-border p-0.5 text-[10px] bg-muted/40",children:[
-                  e.jsx("button",{type:"button",onClick:()=>x({...r,loading_paid_by:"client"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.loading_paid_by!=="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Client"}),
+                  e.jsx("button",{type:"button",onClick:()=>x({...r,loading_paid_by:"company"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.loading_paid_by!=="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Client"}),
                   e.jsx("button",{type:"button",onClick:()=>x({...r,loading_paid_by:"company"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.loading_paid_by==="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Company"})
                 ]})
               ]}),
@@ -2396,7 +2396,7 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
               e.jsxs("div",{className:"flex items-center justify-between",children:[
                 e.jsx(z,{htmlFor:"edit-unloading_charges",className:"text-xs font-semibold",children:"Unloading Charges (₹)"}),
                 e.jsxs("div",{className:"inline-flex rounded-md border border-border p-0.5 text-[10px] bg-muted/40",children:[
-                  e.jsx("button",{type:"button",onClick:()=>x({...r,unloading_paid_by:"client"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.unloading_paid_by!=="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Client"}),
+                  e.jsx("button",{type:"button",onClick:()=>x({...r,unloading_paid_by:"company"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.unloading_paid_by!=="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Client"}),
                   e.jsx("button",{type:"button",onClick:()=>x({...r,unloading_paid_by:"company"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.unloading_paid_by==="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Company"})
                 ]})
               ]}),
