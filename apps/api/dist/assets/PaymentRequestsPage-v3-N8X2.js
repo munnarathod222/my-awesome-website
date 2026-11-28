@@ -9,14 +9,14 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
   });
   const[deductions,setDeductions]=m.useState([]);
   const[grossAmt,setGrossAmt]=m.useState(0);
-  const[isManualAmt,setIsManualAmt]=m.useState(!1);
+  const[isManualAmt,setIsManualAmt]=m.useState(!1);const[forceSettle,setForceSettle]=m.useState(!1);
 
   Qt.useEffect(()=>{
     if(l&&k){
       const g=Number(l.amount||l.revenue||0);
       setGrossAmt(g);
       setDeductions([]);
-      setIsManualAmt(!1);
+      setIsManualAmt(!1);setForceSettle(!1);
       G({
         date:new Date().toISOString().split("T")[0],
         amount:g>0?String(g):"",
@@ -47,8 +47,9 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
   };
 
   const parsedReceived=parseFloat(h.amount)||0;
-  const isFull=(parsedReceived+totalDeductions)>=grossAmt&&grossAmt>0;
-  const balanceRem=Math.max(0,grossAmt-totalDeductions-parsedReceived);
+  const isAmountFull=Math.round((parsedReceived+totalDeductions)*100)>=Math.round(grossAmt*100)&&grossAmt>0;
+  const isFull=isAmountFull||forceSettle;
+  const balanceRem=isFull?0:Math.max(0,grossAmt-totalDeductions-parsedReceived);
 
   const te=async _=>{
     if(_.preventDefault(),!h.payment_method){
@@ -84,10 +85,17 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
         h.notes?`• Remarks: ${h.notes}`:null
       ].filter(Boolean).join("\n");
 
+      let anySaved=!1;
       if(g)try{
+        const tripRec=l.linkedTrip||l.expand?.trip_id||{};
         const tripUpdate={client_payment_status:isFull?"received":"pending"};
-        if(totalTds>0)tripUpdate.tds_deducted_receivable=totalTds;
+        if(!isFull){
+          tripUpdate.advance_received_from_client=(Number(tripRec.advance_received_from_client)||0)+parsedReceived;
+          if(totalDeductions>0)tripUpdate.munsiyana=(Number(tripRec.munsiyana)||0)+totalDeductions;
+        }
+        if(totalTds>0)tripUpdate.tds_deducted_receivable=(Number(tripRec.tds_deducted_receivable)||0)+totalTds;
         await T.collection("trip_logs").update(g,tripUpdate,{$autoCancel:!1});
+        anySaved=!0;
       }catch(W){console.warn("Trip log update notice:",W)}
 
       const xe=l.request_date?new Date(l.request_date).toISOString():new Date().toISOString(),
@@ -97,7 +105,7 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
         if(g)try{
           const W={
             trip_id:g,
-            amount:Number(parsedReceived||grossAmt||0),
+            amount:isFull?Number(parsedReceived||grossAmt||0):Number(balanceRem||0),
             request_date:xe,
             due_date:pe,
             status:isFull?"Paid":"Pending",
@@ -106,15 +114,20 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
           };
           O&&(W.client_id=O);
           await T.collection("payment_requests").create(W,{$autoCancel:!1});
+          anySaved=!0;
         }catch(W){console.warn("Payment request create notice:",W)}
       }else try{
         const combinedNotes=l.notes?`${l.notes}\n\n${settlementNote}`:settlementNote;
-        await T.collection("payment_requests").update(l.id,{
+        const prPatch={
           status:isFull?"Paid":"Pending",
           payment_method:h.payment_method,
           notes:combinedNotes
-        },{$autoCancel:!1});
+        };
+        if(!isFull)prPatch.amount=Number(balanceRem||0);
+        await T.collection("payment_requests").update(l.id,prPatch,{$autoCancel:!1});
+        anySaved=!0;
       }catch(W){console.warn("Payment request update notice:",W)}
+      if(!anySaved)throw new Error("Could not save payment status to server");
 
       const re=l?.expand?.client_id?.client_name||l?.client_name||"Valued Client",
             J=(l?.expand?.client_id?.phone||l?.phone||"").replace(/[^0-9]/g,""),
@@ -254,10 +267,15 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
             e.jsx("span",{className:"absolute left-3 top-2 text-sm text-slate-400 font-bold",children:"₹"}),
             e.jsx(ue,{id:"amount",type:"number",step:"0.01",required:!0,className:"h-9 pl-7 text-sm font-extrabold bg-slate-800 border-slate-700 text-white",value:h.amount,onChange:_=>{setIsManualAmt(!0);G({...h,amount:_.target.value});}}),
           ]}),
-          e.jsx("div",{className:"pt-1",children:isFull?
-            e.jsx(Q,{className:"bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px] font-bold",children:"✅ Full Settlement (0 balance)"}):
-            e.jsxs(Q,{variant:"outline",className:"bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px] font-bold",children:[`⚠️ Partial Payment (₹${balanceRem.toLocaleString("en-IN")} pending)`]}
-          )})
+          e.jsxs("div",{className:"pt-1 flex flex-wrap items-center justify-between gap-2",children:[
+            isFull?
+              e.jsx(Q,{className:"bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px] font-bold",children:"✅ Full Settlement (0 balance)"}):
+              e.jsxs(Q,{variant:"outline",className:"bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px] font-bold",children:[`⚠️ Partial Payment (₹${balanceRem.toLocaleString("en-IN")} pending)`]}),
+            !isAmountFull&&e.jsxs("label",{className:"inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 cursor-pointer select-none",children:[
+              e.jsx("input",{type:"checkbox",checked:forceSettle,onChange:ev=>setForceSettle(ev.target.checked),className:"rounded border-slate-600 accent-emerald-500"}),
+              "Mark as Paid (Close Balance)"
+            ]})
+          ]})
         ]})
       ]}),
       e.jsxs("div",{className:"space-y-1",children:[
