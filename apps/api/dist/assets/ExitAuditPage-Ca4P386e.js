@@ -1,4 +1,5 @@
 import { r as React } from "./vendor-react-Bs5V2qFE.js";
+import { p as pbClient } from "./index-F7L3R9.js";
 
 const { useState, useEffect, useCallback, useMemo } = React;
 
@@ -118,23 +119,29 @@ export default function ExitAuditPage() {
   // Fetch initial master lists from PocketBase
   const fetchMasterData = useCallback(async () => {
     try {
-      const pb = window.pb || (window.PocketBase ? new window.PocketBase(window.location.origin) : null);
+      const pb = pbClient || window.pb || (window.PocketBase ? new window.PocketBase(window.location.origin) : null);
+      let empList = [];
+      let trkList = [];
       if (pb) {
         const [empRes, trkRes] = await Promise.all([
-          pb.collection("employees").getFullList({ sort: "name" }).catch(() => []),
-          pb.collection("trucks").getFullList({ sort: "truck_number" }).catch(() => [])
+          pb.collection("employees").getFullList({ $autoCancel: false }).catch(() => []),
+          pb.collection("trucks").getFullList({ $autoCancel: false }).catch(() => [])
         ]);
-        setEmployees(empRes);
-        setTrucks(trkRes);
-      } else {
-        // Fallback fetch from API
-        const [empRes, trkRes] = await Promise.all([
-          fetch("/api/employees").then(r => r.json()).catch(() => []),
-          fetch("/api/trucks").then(r => r.json()).catch(() => [])
-        ]);
-        setEmployees(Array.isArray(empRes) ? empRes : []);
-        setTrucks(Array.isArray(trkRes) ? trkRes : []);
+        empList = Array.isArray(empRes) ? empRes : [];
+        trkList = Array.isArray(trkRes) ? trkRes : [];
       }
+      if (empList.length === 0) {
+        const apiEmp = await fetch("/api/employees").then(r => r.json()).catch(() => []);
+        empList = Array.isArray(apiEmp) ? apiEmp : (Array.isArray(apiEmp?.items) ? apiEmp.items : []);
+      }
+      if (trkList.length === 0) {
+        const apiTrk = await fetch("/api/trucks").then(r => r.json()).catch(() => []);
+        trkList = Array.isArray(apiTrk) ? apiTrk : (Array.isArray(apiTrk?.items) ? apiTrk.items : []);
+      }
+      empList.sort((a, b) => String(a.name || a.full_name || a.employee_name || "").localeCompare(String(b.name || b.full_name || b.employee_name || "")));
+      trkList.sort((a, b) => String(a.truck_number || "").localeCompare(String(b.truck_number || "")));
+      setEmployees(empList);
+      setTrucks(trkList);
     } catch (err) {
       console.warn("Could not load master lists:", err);
     }
@@ -164,7 +171,7 @@ export default function ExitAuditPage() {
 
     setLoading(true);
     try {
-      const pb = window.pb;
+      const pb = pbClient || window.pb;
       if (pb) {
         // Find assigned truck
         const matchedTruck = trucks.find(t => t.assigned_driver === empId || t.assigned_driver_name === (emp && emp.name));
@@ -380,7 +387,7 @@ export default function ExitAuditPage() {
         },
           React.createElement("option", { value: "" }, "-- Select Employee --"),
           employees.map(emp => React.createElement("option", { key: emp.id || emp._id, value: emp.id || emp._id },
-            `${emp.name} (${emp.role || 'Staff'}) - ${emp.phone || 'No Phone'}`
+            `${emp.name || emp.full_name || emp.employee_name || "Employee"} (${emp.role || emp.designation || "Staff"}) - ${emp.phone || emp.mobile || "No Phone"}`
           ))
         )
       ),
