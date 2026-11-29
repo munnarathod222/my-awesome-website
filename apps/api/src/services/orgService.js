@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import * as auditService from './auditService.js';
 
+const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -15,6 +17,13 @@ const TEAMS_FILE = path.join(DATA_DIR, 'org_teams_ledger.json');
 const ROLES_FILE = path.join(DATA_DIR, 'org_roles_ledger.json');
 const USERS_FILE = path.join(DATA_DIR, 'org_users_ledger.json');
 
+const DUMMY_USER_IDS = new Set([
+  'usr_fin_lead',
+  'usr_ops_lead',
+  'usr_fleet_lead',
+  'usr_dayanand_driver'
+]);
+
 const DEFAULT_TEAMS = [
   {
     id: "team_accounts",
@@ -22,8 +31,8 @@ const DEFAULT_TEAMS = [
     code: "FIN",
     icon: "Wallet",
     color: "emerald",
-    lead_id: "usr_fin_lead",
-    lead_name: "Sunil Sharma",
+    lead_id: "usr_vinod_admin",
+    lead_name: "Vinod Kumar Rathod",
     description: "Ledger maintenance, cashbook disbursements, FASTag, diesel reconciliation, GST filing, and client invoicing.",
     cost_center: "CC-FIN-101",
     is_system: true,
@@ -35,8 +44,8 @@ const DEFAULT_TEAMS = [
     code: "OPS",
     icon: "Truck",
     color: "blue",
-    lead_id: "usr_ops_lead",
-    lead_name: "Rajesh Varma",
+    lead_id: "usr_vinod_admin",
+    lead_name: "Vinod Kumar Rathod",
     description: "Freight dispatch, consignment scheduling, route optimization, POD digitization, and carrier bidding.",
     cost_center: "CC-OPS-202",
     is_system: true,
@@ -48,8 +57,8 @@ const DEFAULT_TEAMS = [
     code: "FLT",
     icon: "Wrench",
     color: "amber",
-    lead_id: "usr_fleet_lead",
-    lead_name: "Mohammed Qureshi",
+    lead_id: "usr_vinod_admin",
+    lead_name: "Vinod Kumar Rathod",
     description: "Heavy commercial vehicle fitness, workshop job cards, tyre tread rotation, and breakdown roadside assistance.",
     cost_center: "CC-FLT-303",
     is_system: true,
@@ -74,8 +83,8 @@ const DEFAULT_TEAMS = [
     code: "CRM",
     icon: "Headphones",
     color: "cyan",
-    lead_id: "usr_crm_lead",
-    lead_name: "Kavita Reddy",
+    lead_id: "usr_vinod_admin",
+    lead_name: "Vinod Kumar Rathod",
     description: "B2B client portal assistance, demurrage dispute arbitration, SLA tracking, and rate quotation desk.",
     cost_center: "CC-CRM-404",
     is_system: true,
@@ -200,82 +209,6 @@ const DEFAULT_USERS = [
     avatar_color: "purple",
     created_at: "2026-01-01T00:00:00.000Z",
     last_login: new Date().toISOString()
-  },
-  {
-    id: "usr_fin_lead",
-    name: "Sunil Sharma",
-    email: "accounts@jaibhavanicargo.com",
-    phone: "+91 98490 11223",
-    role_id: "role_financial_controller",
-    role_name: "Chief Financial Controller",
-    role_slug: "financial_controller",
-    team_id: "team_accounts",
-    team_name: "Accounts & Financial Controller Division",
-    manager_id: "usr_vinod_admin",
-    manager_name: "Vinod Kumar Rathod",
-    hierarchy_level: 2,
-    status: "ACTIVE",
-    designation: "Head of Finance & Accounts",
-    avatar_color: "emerald",
-    created_at: "2026-02-15T00:00:00.000Z",
-    last_login: new Date(Date.now() - 3600000 * 4).toISOString()
-  },
-  {
-    id: "usr_ops_lead",
-    name: "Rajesh Varma",
-    email: "dispatch@jaibhavanicargo.com",
-    phone: "+91 97000 88991",
-    role_id: "role_operations_lead",
-    role_name: "Operations Logistics Director",
-    role_slug: "operations_lead",
-    team_id: "team_operations",
-    team_name: "Logistics & Freight Operations Division",
-    manager_id: "usr_vinod_admin",
-    manager_name: "Vinod Kumar Rathod",
-    hierarchy_level: 2,
-    status: "ACTIVE",
-    designation: "Chief Dispatch Officer",
-    avatar_color: "blue",
-    created_at: "2026-02-20T00:00:00.000Z",
-    last_login: new Date(Date.now() - 3600000 * 2).toISOString()
-  },
-  {
-    id: "usr_fleet_lead",
-    name: "Mohammed Qureshi",
-    email: "workshop@jaibhavanicargo.com",
-    phone: "+91 94401 55667",
-    role_id: "role_fleet_engineer",
-    role_name: "Fleet Workshop Engineer",
-    role_slug: "fleet_engineer",
-    team_id: "team_fleet",
-    team_name: "Fleet Engineering & Maintenance Division",
-    manager_id: "usr_ops_lead",
-    manager_name: "Rajesh Varma",
-    hierarchy_level: 3,
-    status: "ACTIVE",
-    designation: "Workshop Lead Superintendent",
-    avatar_color: "amber",
-    created_at: "2026-03-01T00:00:00.000Z",
-    last_login: new Date(Date.now() - 3600000 * 12).toISOString()
-  },
-  {
-    id: "usr_dayanand_driver",
-    name: "Dayanand Surwase",
-    email: "dayanand@jaibhavanicargo.com",
-    phone: "+91 96180 77441",
-    role_id: "role_driver_lead",
-    role_name: "Commercial Fleet Captain",
-    role_slug: "driver_lead",
-    team_id: "team_operations",
-    team_name: "Logistics & Freight Operations Division",
-    manager_id: "usr_ops_lead",
-    manager_name: "Rajesh Varma",
-    hierarchy_level: 4,
-    status: "ACTIVE",
-    designation: "Heavy Haul Fleet Captain (TG12U2637)",
-    avatar_color: "cyan",
-    created_at: "2026-03-10T00:00:00.000Z",
-    last_login: new Date(Date.now() - 3600000 * 6).toISOString()
   }
 ];
 
@@ -283,49 +216,197 @@ let teamsCache = null;
 let rolesCache = null;
 let usersCache = null;
 
+function getDbPath() {
+  const candidates = [
+    global.dbFilePath,
+    path.resolve(process.cwd(), 'apps/pocketbase/pb_data/data.db'),
+    path.resolve(process.cwd(), 'pb_data/data.db'),
+    path.resolve(__dirname, '../../../pocketbase/pb_data/data.db'),
+    path.resolve(__dirname, '../../pocketbase/pb_data/data.db'),
+    '/opt/render/project/src/apps/pocketbase/pb_data/data.db'
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) return p;
+    } catch (_) {}
+  }
+  return null;
+}
+
+function readSqliteSetting(key) {
+  try {
+    const dbPath = getDbPath();
+    if (!dbPath) return null;
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(dbPath);
+    db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
+    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
+    db.close();
+    return row && row.value ? JSON.parse(row.value) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeSqliteSetting(key, val) {
+  try {
+    const dbPath = getDbPath();
+    if (!dbPath) return false;
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(dbPath);
+    db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
+    db.prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))")
+      .run(key, JSON.stringify(val));
+    db.close();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function loadStores() {
-  try {
-    if (fs.existsSync(TEAMS_FILE)) {
-      teamsCache = JSON.parse(fs.readFileSync(TEAMS_FILE, 'utf8'));
-    } else {
+  // 1. Teams
+  const sqlTeams = readSqliteSetting('org_teams_v1');
+  if (Array.isArray(sqlTeams) && sqlTeams.length > 0) {
+    teamsCache = sqlTeams;
+  } else {
+    try {
+      if (fs.existsSync(TEAMS_FILE)) {
+        teamsCache = JSON.parse(fs.readFileSync(TEAMS_FILE, 'utf8'));
+      } else {
+        teamsCache = [...DEFAULT_TEAMS];
+      }
+    } catch (_) {
       teamsCache = [...DEFAULT_TEAMS];
-      saveTeams();
     }
-  } catch (e) {
-    teamsCache = [...DEFAULT_TEAMS];
+    // Strip dummy lead references on migration
+    teamsCache = teamsCache.map(t => (
+      DUMMY_USER_IDS.has(t.lead_id)
+        ? { ...t, lead_id: 'usr_vinod_admin', lead_name: 'Vinod Kumar Rathod' }
+        : t
+    ));
+    saveTeams();
   }
 
-  try {
-    if (fs.existsSync(ROLES_FILE)) {
-      rolesCache = JSON.parse(fs.readFileSync(ROLES_FILE, 'utf8'));
-    } else {
+  // 2. Roles
+  const sqlRoles = readSqliteSetting('org_roles_v1');
+  if (Array.isArray(sqlRoles) && sqlRoles.length > 0) {
+    rolesCache = sqlRoles;
+  } else {
+    try {
+      if (fs.existsSync(ROLES_FILE)) {
+        rolesCache = JSON.parse(fs.readFileSync(ROLES_FILE, 'utf8'));
+      } else {
+        rolesCache = [...DEFAULT_ROLES];
+      }
+    } catch (_) {
       rolesCache = [...DEFAULT_ROLES];
-      saveRoles();
     }
-  } catch (e) {
-    rolesCache = [...DEFAULT_ROLES];
+    saveRoles();
   }
 
-  try {
-    if (fs.existsSync(USERS_FILE)) {
-      usersCache = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+  // 3. Users (SQLite first -> never re-seed dummy users!)
+  const sqlUsers = readSqliteSetting('org_users_v1');
+  if (Array.isArray(sqlUsers)) {
+    usersCache = sqlUsers;
+  } else {
+    let loaded = null;
+    try {
+      if (fs.existsSync(USERS_FILE)) {
+        loaded = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+      }
+    } catch (_) {}
+    if (Array.isArray(loaded)) {
+      // Remove legacy dummy users during migration to SQLite
+      usersCache = loaded.filter(u => !DUMMY_USER_IDS.has(u.id));
+      if (usersCache.length === 0) usersCache = [...DEFAULT_USERS];
     } else {
       usersCache = [...DEFAULT_USERS];
-      saveUsers();
     }
-  } catch (e) {
-    usersCache = [...DEFAULT_USERS];
+    saveUsers();
   }
 }
 
 function saveTeams() {
+  writeSqliteSetting('org_teams_v1', teamsCache);
   try { fs.writeFileSync(TEAMS_FILE, JSON.stringify(teamsCache, null, 2), 'utf8'); } catch (e) {}
 }
 function saveRoles() {
+  writeSqliteSetting('org_roles_v1', rolesCache);
   try { fs.writeFileSync(ROLES_FILE, JSON.stringify(rolesCache, null, 2), 'utf8'); } catch (e) {}
 }
 function saveUsers() {
+  writeSqliteSetting('org_users_v1', usersCache);
   try { fs.writeFileSync(USERS_FILE, JSON.stringify(usersCache, null, 2), 'utf8'); } catch (e) {}
+}
+
+function mapRoleSlugToPbRole(slug) {
+  switch (String(slug || '').toLowerCase()) {
+    case 'superuser': return 'admin';
+    case 'financial_controller': return 'accounts';
+    case 'operations_lead': return 'operations';
+    case 'fleet_engineer': return 'manager';
+    case 'driver_lead': return 'driver';
+    default: return slug || 'staff';
+  }
+}
+
+async function getPbClient() {
+  try {
+    const mod = await import('../utils/pocketbaseClient.js');
+    return mod.default || mod.pocketbaseClient;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function syncUserToPocketBase(record, password) {
+  const pb = await getPbClient();
+  if (!pb) return null;
+
+  const pbRole = mapRoleSlugToPbRole(record.role_slug);
+  const pbPayload = {
+    name: record.name,
+    email: record.email,
+    emailVisibility: true,
+    verified: record.status === 'ACTIVE',
+    role: pbRole,
+    phone: record.phone || '',
+    designation: record.designation || ''
+  };
+
+  let existing = null;
+  if (record.pb_user_id) {
+    try {
+      existing = await pb.collection('users').getOne(record.pb_user_id, { $autoCancel: false });
+    } catch (_) {}
+  }
+  if (!existing) {
+    try {
+      const escapedEmail = String(record.email).replace(/"/g, '\\"');
+      existing = await pb.collection('users').getFirstListItem(`email="${escapedEmail}"`, { $autoCancel: false });
+    } catch (_) {}
+  }
+
+  if (existing) {
+    const updateData = { ...pbPayload };
+    if (password && password.length >= 8) {
+      updateData.password = password;
+      updateData.passwordConfirm = password;
+    }
+    const updated = await pb.collection('users').update(existing.id, updateData, { $autoCancel: false });
+    return updated.id;
+  } else {
+    if (!password || password.length < 8) {
+      throw new Error('Password (minimum 8 characters) is required to create a login account');
+    }
+    const created = await pb.collection('users').create({
+      ...pbPayload,
+      password,
+      passwordConfirm: password
+    }, { $autoCancel: false });
+    return created.id;
+  }
 }
 
 loadStores();
@@ -340,10 +421,32 @@ export function getOrgState() {
   };
 }
 
-export function saveUser(userData, actor) {
+export async function saveUser(userData, actor) {
   loadStores();
+  const cleanName = (userData.name || '').trim();
+  const cleanEmail = (userData.email || '').trim().toLowerCase();
+  const rawPassword = typeof userData.password === 'string' ? userData.password.trim() : '';
+
+  if (!cleanName) throw new Error('Full Name is required');
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('A valid Email Address is required');
+  }
+
   const userId = userData.id || `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   const existingIdx = usersCache.findIndex(u => u.id === userId);
+  const isNew = existingIdx === -1;
+
+  const dupEmail = usersCache.find(u => u.email.toLowerCase() === cleanEmail && u.id !== userId);
+  if (dupEmail) {
+    throw new Error(`A user with email "${cleanEmail}" already exists (${dupEmail.name})`);
+  }
+
+  if (isNew && rawPassword.length < 8) {
+    throw new Error('Password must be at least 8 characters long for new users');
+  }
+  if (!isNew && rawPassword.length > 0 && rawPassword.length < 8) {
+    throw new Error('New password must be at least 8 characters long');
+  }
 
   let hierarchyLevel = 3;
   if (!userData.manager_id || userData.manager_id === 'root') {
@@ -354,14 +457,15 @@ export function saveUser(userData, actor) {
   }
 
   const manager = userData.manager_id ? usersCache.find(u => u.id === userData.manager_id) : null;
-  const team = teamsCache.find(t => t.id === userData.team_id);
-  const role = rolesCache.find(r => r.id === userData.role_id || r.slug === userData.role_slug);
+  const team = teamsCache.find(t => t.id === userData.team_id) || teamsCache[0];
+  const role = rolesCache.find(r => r.id === userData.role_id || r.slug === userData.role_slug) || rolesCache[0];
 
   const updatedRecord = {
     id: userId,
-    name: (userData.name || '').trim(),
-    email: (userData.email || '').trim().toLowerCase(),
-    phone: userData.phone || '',
+    pb_user_id: existingIdx !== -1 ? (usersCache[existingIdx].pb_user_id || null) : null,
+    name: cleanName,
+    email: cleanEmail,
+    phone: (userData.phone || '').trim(),
     role_id: role ? role.id : (userData.role_id || 'role_operations_lead'),
     role_name: role ? role.name : (userData.role_name || 'Operations Lead'),
     role_slug: role ? role.slug : 'operations_lead',
@@ -370,13 +474,21 @@ export function saveUser(userData, actor) {
     manager_id: userData.manager_id || null,
     manager_name: manager ? manager.name : (hierarchyLevel === 1 ? 'Executive Board' : 'Unassigned'),
     hierarchy_level: hierarchyLevel,
-    status: userData.status || 'ACTIVE',
-    designation: userData.designation || (role ? role.name : 'Team Member'),
+    status: userData.status || (existingIdx !== -1 ? usersCache[existingIdx].status : 'ACTIVE'),
+    designation: (userData.designation || '').trim() || (role ? role.name : 'Team Member'),
     avatar_color: userData.avatar_color || (team ? team.color : 'blue'),
     created_at: existingIdx !== -1 ? usersCache[existingIdx].created_at : new Date().toISOString(),
     last_login: existingIdx !== -1 ? usersCache[existingIdx].last_login : null,
     custom_permissions: userData.custom_permissions || null
   };
+
+  // Sync real login account to PocketBase users collection
+  try {
+    const pbId = await syncUserToPocketBase(updatedRecord, rawPassword);
+    if (pbId) updatedRecord.pb_user_id = pbId;
+  } catch (pbErr) {
+    throw new Error(pbErr?.response?.message || pbErr?.message || 'Failed to provision user login account');
+  }
 
   if (existingIdx !== -1) {
     const prev = usersCache[existingIdx];
@@ -413,7 +525,7 @@ export function saveUser(userData, actor) {
   return { success: true, user: updatedRecord, users: usersCache };
 }
 
-export function revokeAccess(userId, reason, actor) {
+export async function revokeAccess(userId, reason, actor) {
   loadStores();
   const user = usersCache.find(u => u.id === userId);
   if (!user) throw new Error('User not found');
@@ -424,6 +536,18 @@ export function revokeAccess(userId, reason, actor) {
   user.revoked_at = new Date().toISOString();
   user.revoked_by = actor?.name || 'Vinod Kumar Rathod';
   saveUsers();
+
+  try {
+    const pb = await getPbClient();
+    if (pb) {
+      let pbId = user.pb_user_id;
+      if (!pbId && user.email) {
+        const found = await pb.collection('users').getFirstListItem(`email="${user.email}"`, { $autoCancel: false }).catch(() => null);
+        pbId = found?.id;
+      }
+      if (pbId) await pb.collection('users').update(pbId, { verified: false }, { $autoCancel: false });
+    }
+  } catch (_) {}
 
   auditService.ingestEvent({
     module: 'AUTH',
@@ -439,7 +563,7 @@ export function revokeAccess(userId, reason, actor) {
   return { success: true, user, users: usersCache };
 }
 
-export function restoreAccess(userId, actor) {
+export async function restoreAccess(userId, actor) {
   loadStores();
   const user = usersCache.find(u => u.id === userId);
   if (!user) throw new Error('User not found');
@@ -449,6 +573,18 @@ export function restoreAccess(userId, actor) {
   delete user.revoked_at;
   delete user.revoked_by;
   saveUsers();
+
+  try {
+    const pb = await getPbClient();
+    if (pb) {
+      let pbId = user.pb_user_id;
+      if (!pbId && user.email) {
+        const found = await pb.collection('users').getFirstListItem(`email="${user.email}"`, { $autoCancel: false }).catch(() => null);
+        pbId = found?.id;
+      }
+      if (pbId) await pb.collection('users').update(pbId, { verified: true }, { $autoCancel: false });
+    }
+  } catch (_) {}
 
   auditService.ingestEvent({
     module: 'AUTH',
@@ -464,23 +600,45 @@ export function restoreAccess(userId, actor) {
   return { success: true, user, users: usersCache };
 }
 
-export function deleteUser(userId, actor) {
+export async function deleteUser(userId, actor) {
   loadStores();
   const idx = usersCache.findIndex(u => u.id === userId);
   if (idx === -1) throw new Error('User not found');
   const user = usersCache[idx];
   if (user.role_slug === 'superuser') throw new Error('Cannot delete primary Superuser account');
 
-  // Reassign direct reports to superuser
+  // Reassign direct reports & team leads to superuser
   usersCache.forEach(u => {
     if (u.manager_id === userId) {
       u.manager_id = 'usr_vinod_admin';
       u.manager_name = 'Vinod Kumar Rathod';
     }
   });
+  let teamsChanged = false;
+  teamsCache.forEach(t => {
+    if (t.lead_id === userId) {
+      t.lead_id = 'usr_vinod_admin';
+      t.lead_name = 'Vinod Kumar Rathod';
+      teamsChanged = true;
+    }
+  });
+  if (teamsChanged) saveTeams();
 
   usersCache.splice(idx, 1);
   saveUsers();
+
+  // Delete matching PocketBase user account
+  try {
+    const pb = await getPbClient();
+    if (pb) {
+      let pbId = user.pb_user_id;
+      if (!pbId && user.email) {
+        const found = await pb.collection('users').getFirstListItem(`email="${user.email}"`, { $autoCancel: false }).catch(() => null);
+        pbId = found?.id;
+      }
+      if (pbId) await pb.collection('users').delete(pbId, { $autoCancel: false });
+    }
+  } catch (_) {}
 
   auditService.ingestEvent({
     module: 'AUTH',
@@ -612,7 +770,6 @@ export function deleteTeam(teamId, actor) {
   const team = teamsCache[idx];
   if (team.is_system) throw new Error('Cannot delete protected core team group');
 
-  // Reassign users in this team to operations
   usersCache.forEach(u => {
     if (u.team_id === teamId) {
       u.team_id = 'team_operations';
@@ -639,7 +796,6 @@ export function deleteTeam(teamId, actor) {
 
 export function updateHierarchy(hierarchyChanges, actor) {
   loadStores();
-  // hierarchyChanges: array of { user_id, manager_id }
   if (Array.isArray(hierarchyChanges)) {
     hierarchyChanges.forEach(ch => {
       const u = usersCache.find(x => x.id === ch.user_id);

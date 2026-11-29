@@ -228,16 +228,16 @@ app.use('/api', (req, res, next) => {
 // ── Enterprise MNC Organization & User Management Endpoints ─────
 const orgRouter = express.Router();
 
-orgRouter.get('/state', (req, res) => {
+orgRouter.get('/state', async (req, res) => {
   try {
-    const state = orgService.getOrgState();
+    const state = await orgService.getOrgState();
     return res.json(state);
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
 
-orgRouter.post('/user/save', (req, res) => {
+orgRouter.post('/user/save', async (req, res) => {
   try {
     const actor = {
       id: req.headers['x-actor-id'] || 'usr_vinod_admin',
@@ -245,14 +245,14 @@ orgRouter.post('/user/save', (req, res) => {
       email: req.headers['x-actor-email'] || 'munnarathod222@gmail.com',
       role: req.headers['x-actor-role'] || 'superuser'
     };
-    const result = orgService.saveUser(req.body, actor);
+    const result = await orgService.saveUser(req.body, actor);
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
   }
 });
 
-orgRouter.post('/user/revoke', (req, res) => {
+orgRouter.post('/user/revoke', async (req, res) => {
   try {
     const actor = {
       id: req.headers['x-actor-id'] || 'usr_vinod_admin',
@@ -261,14 +261,14 @@ orgRouter.post('/user/revoke', (req, res) => {
       role: req.headers['x-actor-role'] || 'superuser'
     };
     const { userId, reason } = req.body;
-    const result = orgService.revokeAccess(userId, reason, actor);
+    const result = await orgService.revokeAccess(userId, reason, actor);
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
   }
 });
 
-orgRouter.post('/user/restore', (req, res) => {
+orgRouter.post('/user/restore', async (req, res) => {
   try {
     const actor = {
       id: req.headers['x-actor-id'] || 'usr_vinod_admin',
@@ -277,14 +277,14 @@ orgRouter.post('/user/restore', (req, res) => {
       role: req.headers['x-actor-role'] || 'superuser'
     };
     const { userId } = req.body;
-    const result = orgService.restoreAccess(userId, actor);
+    const result = await orgService.restoreAccess(userId, actor);
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
   }
 });
 
-orgRouter.post('/user/delete', (req, res) => {
+orgRouter.post('/user/delete', async (req, res) => {
   try {
     const actor = {
       id: req.headers['x-actor-id'] || 'usr_vinod_admin',
@@ -293,7 +293,7 @@ orgRouter.post('/user/delete', (req, res) => {
       role: req.headers['x-actor-role'] || 'superuser'
     };
     const { userId } = req.body;
-    const result = orgService.deleteUser(userId, actor);
+    const result = await orgService.deleteUser(userId, actor);
     return res.json(result);
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
