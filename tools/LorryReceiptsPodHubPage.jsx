@@ -1179,7 +1179,10 @@ function LorryReceiptsPodHubPage() {
     const driver = trip.driver_name ? (" (" + trip.driver_name + ")") : "";
     const route = formatRoute(trip);
     const trackUrl = getCourierTrackingUrl(f.partner, f.awb);
-    const lrNum = getLrNumber(trip) || trip.invoice_number || "—";
+    const realLr = (trip.lr_number || "").trim();
+    const realClientId = (trip.client_trip_id || "").trim();
+    const poRef = (trip.po_number || trip.indent_number || "").trim();
+    const invNo = (trip.invoice_number || "").trim();
     const tripCode = trip.trip_id || ("TRIP-" + (trip.id ? trip.id.slice(-4) : ""));
     const rawTripDate = trip.date || trip.created;
     const tripDateStr = rawTripDate
@@ -1188,7 +1191,6 @@ function LorryReceiptsPodHubPage() {
     const dispDateStr = f.date
       ? new Date(f.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
       : "—";
-    const clientRef = (trip.client_trip_id && trip.client_trip_id !== lrNum) ? trip.client_trip_id : (trip.po_number || trip.indent_number || "");
     const ewayNo = trip.eway_bill_no || trip.eway_bill_number || "";
     const weightVal = Number(trip.actual_weight) || Number(trip.charged_weight) || 0;
     const weightStr = weightVal > 0 ? (weightVal + " MT") : (trip.packages_count > 0 ? (trip.packages_count + " Pkgs") : "");
@@ -1200,12 +1202,14 @@ function LorryReceiptsPodHubPage() {
       "📦 *PHYSICAL POD COURIER DISPATCH NOTICE*",
       "",
       "*━━━ SHIPMENT & TRIP DETAILS ━━━*",
-      "🔹 *Client:* " + client,
-      "🔹 *LR / Bilty No:* #" + lrNum,
-      "🔹 *Trip / Loading Date:* " + tripDateStr,
-      "🔹 *Trip ID:* #" + tripCode
+      "🔹 *Client:* " + client
     ];
-    if (clientRef) lines.push("🔹 *Client Ref / Indent:* " + clientRef);
+    if (realLr) lines.push("🔹 *LR / Bilty No:* #" + realLr);
+    if (realClientId) lines.push("🔹 *Client ID / Ref:* #" + realClientId);
+    if (!realLr && !realClientId && invNo) lines.push("🔹 *Invoice / Bilty No:* #" + invNo);
+    if (poRef) lines.push("🔹 *PO / Indent No:* " + poRef);
+    lines.push("🔹 *Trip / Loading Date:* " + tripDateStr);
+    lines.push("🔹 *Trip ID:* #" + tripCode);
     if (ewayNo) lines.push("🔹 *E-Way Bill No:* " + ewayNo);
     lines.push("🔹 *Vehicle & Pilot:* " + truck + driver);
     lines.push("🔹 *Route:* " + route);

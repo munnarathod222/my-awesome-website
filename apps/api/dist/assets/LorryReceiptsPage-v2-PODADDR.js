@@ -28,7 +28,6 @@ import {
 import "./vendor-radix-BQCqNqg0.js";
 import "./vendor-pdf-DtmgLs_2.js";
 const { useState, useEffect, useMemo, useRef } = React;
-
 function getCourierTrackingUrl(partner, awb) {
   if (!awb) return null;
   const clean = String(awb).trim();
@@ -41,55 +40,55 @@ function getCourierTrackingUrl(partner, awb) {
   if (p.includes("PROFESSIONAL")) return "https://www.tpcindia.com/track.aspx?awb=" + encodeURIComponent(clean);
   return null;
 }
-
 function getPodCourierInfo(trip, isRequired = true) {
   const awb = trip.pod_courier_awb ? String(trip.pod_courier_awb).trim() : "";
   const partner = trip.pod_courier_partner || "DTDC";
   const courierDate = trip.pod_courier_date || "";
   const isDeliveredToClient = trip.pod_hardcopy_status === "Delivered to Client";
-  
   if (isDeliveredToClient) {
     return {
       status: "delivered",
-      badgeText: "✓ Delivered to Client",
+      badgeText: "\u2713 Delivered to Client",
       badgeClass: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-      partner, awb, courierDate, isRequired
+      partner,
+      awb,
+      courierDate,
+      isRequired
     };
   }
-  
   if (awb) {
     return {
       status: "in_transit",
-      badgeText: "🚚 " + partner + ": " + awb,
+      badgeText: "\u{1F69A} " + partner + ": " + awb,
       badgeClass: "bg-blue-500/15 text-blue-400 border-blue-500/30 font-mono",
-      partner, awb, courierDate,
+      partner,
+      awb,
+      courierDate,
       trackingUrl: getCourierTrackingUrl(partner, awb),
       isRequired
     };
   }
-
-  // If client does not require POD, courier is NOT needed
   if (!isRequired) {
     return {
       status: "not_required",
-      badgeText: "⚪ POD Not Required",
+      badgeText: "\u26AA POD Not Required",
       badgeClass: "bg-slate-800/60 text-slate-400 border-slate-700/60 text-[10px]",
-      partner: "", awb: "", courierDate: "",
+      partner: "",
+      awb: "",
+      courierDate: "",
       isRequired: false
     };
   }
-  
   const dateRef = trip.delivered_at || trip.date;
   let days = 0;
   if (dateRef) {
     const ms = Date.now() - new Date(dateRef).getTime();
-    days = Math.max(0, Math.floor(ms / (1000 * 60 * 60 * 24)));
+    days = Math.max(0, Math.floor(ms / (1e3 * 60 * 60 * 24)));
   }
-  
   if (days >= 5) {
     return {
       status: "overdue",
-      badgeText: "🚨 " + days + "d OVERDUE COURIER",
+      badgeText: "\u{1F6A8} " + days + "d OVERDUE COURIER",
       badgeClass: "bg-rose-500/20 text-rose-300 border-rose-500/40 animate-pulse font-bold",
       days,
       isRequired: true
@@ -97,7 +96,7 @@ function getPodCourierInfo(trip, isRequired = true) {
   } else if (days >= 3) {
     return {
       status: "warning",
-      badgeText: "⚠️ " + days + "d Uncouriered",
+      badgeText: "\u26A0\uFE0F " + days + "d Uncouriered",
       badgeClass: "bg-amber-500/15 text-amber-400 border-amber-500/30 font-bold",
       days,
       isRequired: true
@@ -105,14 +104,13 @@ function getPodCourierInfo(trip, isRequired = true) {
   } else {
     return {
       status: "pending",
-      badgeText: "⏱️ " + days + "d Pending Courier",
+      badgeText: "\u23F1\uFE0F " + days + "d Pending Courier",
       badgeClass: "bg-slate-800 text-slate-300 border-slate-700 font-medium",
       days,
       isRequired: true
     };
   }
 }
-
 function LorryReceiptsPodHubPage() {
   const [activeTab, setActiveTab] = useState("pod");
   const [trips, setTrips] = useState([]);
@@ -155,7 +153,7 @@ function LorryReceiptsPodHubPage() {
   const [courierForm, setCourierForm] = useState({
     partner: "DTDC",
     awb: "",
-    date: new Date().toISOString().split("T")[0],
+    date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
     recipient: "",
     notes: "",
     isDelivered: false
@@ -180,7 +178,6 @@ function LorryReceiptsPodHubPage() {
     pincode: "",
     is_default: false
   });
-
   const [newLrNumber, setNewLrNumber] = useState("");
   const [createForm, setCreateForm] = useState({
     selectedTripId: "",
@@ -254,7 +251,7 @@ function LorryReceiptsPodHubPage() {
     }
     return trip.requires_pod === true || trip.requires_pod === 1 || trip.requires_pod === "true";
   };
-    const getPodFiles = (trip) => {
+  const getPodFiles = (trip) => {
     if (!trip || !trip.pod_file) return [];
     let raw = trip.pod_file;
     if (typeof raw === "string") {
@@ -264,14 +261,15 @@ function LorryReceiptsPodHubPage() {
         try {
           const parsed = JSON.parse(trimmed);
           if (Array.isArray(parsed)) {
-            return parsed.filter(f => typeof f === "string" && f.trim() !== "" && f !== "null" && f !== "[]");
+            return parsed.filter((f) => typeof f === "string" && f.trim() !== "" && f !== "null" && f !== "[]");
           }
-        } catch (e) {}
+        } catch (e) {
+        }
       }
       return [trimmed];
     }
     if (Array.isArray(raw)) {
-      return raw.filter(f => typeof f === "string" && f.trim() !== "" && f !== "[]" && f !== "[" && f !== "]" && f !== "null");
+      return raw.filter((f) => typeof f === "string" && f.trim() !== "" && f !== "[]" && f !== "[" && f !== "]" && f !== "null");
     }
     return [];
   };
@@ -294,10 +292,10 @@ function LorryReceiptsPodHubPage() {
           let { width, height } = img;
           if (width > maxDimension || height > maxDimension) {
             if (width > height) {
-              height = Math.round((height * maxDimension) / width);
+              height = Math.round(height * maxDimension / width);
               width = maxDimension;
             } else {
-              width = Math.round((width * maxDimension) / height);
+              width = Math.round(width * maxDimension / height);
               height = maxDimension;
             }
           }
@@ -311,13 +309,11 @@ function LorryReceiptsPodHubPage() {
           ctx.fillStyle = "#FFFFFF";
           ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
-
           const cleanBaseName = (file.name || "document").replace(/\.[^.]+$/, "");
           const tryEncode = (mime, q, ext, onFail) => {
             canvas.toBlob(
               (blob) => {
                 if (blob && blob.size > 0 && blob.size < file.size) {
-                  // If still > 260KB on first WebP pass, do one gentle pass at 0.72 for compact server storage
                   if (mime === "image/webp" && q > 0.75 && blob.size > 260 * 1024) {
                     tryEncode("image/webp", 0.72, "webp", () => {
                       resolve(new File([blob], cleanBaseName + "." + ext, { type: mime, lastModified: Date.now() }));
@@ -336,8 +332,6 @@ function LorryReceiptsPodHubPage() {
               q
             );
           };
-
-          // Try WebP first (30-40% smaller than JPEG at identical crisp text/stamp quality), fallback to JPEG
           tryEncode("image/webp", quality, "webp", () => {
             tryEncode("image/jpeg", 0.8, "jpg", () => resolve(file));
           });
@@ -367,7 +361,6 @@ function LorryReceiptsPodHubPage() {
     const actualFile = getActualPodFile(trip);
     const hasActualFile = !!actualFile;
     const hasActualLink = !!(trip.pod_link && typeof trip.pod_link === "string" && trip.pod_link.trim() !== "");
-
     if (trip.pod_status === "Verified" && (hasActualFile || hasActualLink)) return "Verified";
     if (hasActualFile || hasActualLink) return "Uploaded";
     return "Pending";
@@ -474,7 +467,7 @@ function LorryReceiptsPodHubPage() {
     if (!rawFiles.length) return;
     setUploadingTripId(tripId);
     try {
-      const trip = trips.find(t => t.id === tripId) || (viewingPodDoc && viewingPodDoc.trip?.id === tripId ? viewingPodDoc.trip : null);
+      const trip = trips.find((t) => t.id === tripId) || (viewingPodDoc && viewingPodDoc.trip?.id === tripId ? viewingPodDoc.trip : null);
       let origTotal = 0;
       let compTotal = 0;
       const optimizedFiles = [];
@@ -487,20 +480,18 @@ function LorryReceiptsPodHubPage() {
       const formData = new FormData();
       if (!replaceAll && trip) {
         const existingFiles = getPodFiles(trip);
-        existingFiles.forEach(f => formData.append("pod_file", f));
+        existingFiles.forEach((f) => formData.append("pod_file", f));
       }
-      optimizedFiles.forEach(f => formData.append("pod_file", f));
+      optimizedFiles.forEach((f) => formData.append("pod_file", f));
       formData.append("pod_status", "Uploaded");
-
       const updatedTrip = await pb.collection("trip_logs").update(tripId, formData);
       const savedBytes = origTotal - compTotal;
-      const savedPercent = origTotal > 0 && savedBytes > 0 ? Math.round((savedBytes / origTotal) * 100) : 0;
+      const savedPercent = origTotal > 0 && savedBytes > 0 ? Math.round(savedBytes / origTotal * 100) : 0;
       if (savedPercent > 10) {
         toast.success("Attached " + optimizedFiles.length + " POD page(s)! Compressed " + savedPercent + "% (" + formatFileSize(origTotal) + " \u2192 " + formatFileSize(compTotal) + ")");
       } else {
-        toast.success(optimizedFiles.length > 1 ? (optimizedFiles.length + " POD pages uploaded!") : "POD document uploaded successfully!");
+        toast.success(optimizedFiles.length > 1 ? optimizedFiles.length + " POD pages uploaded!" : "POD document uploaded successfully!");
       }
-
       const updatedFiles = getPodFiles(updatedTrip);
       if (viewingPodDoc && (viewingPodDoc.trip?.id === tripId || viewingPodDoc.tripId === (updatedTrip.trip_id || updatedTrip.id))) {
         setViewingPodDoc({
@@ -527,7 +518,7 @@ function LorryReceiptsPodHubPage() {
     if (!window.confirm("Are you sure you want to remove this POD page?")) return;
     setUploadingTripId(trip.id);
     try {
-      const remainingFiles = getPodFiles(trip).filter(f => f !== fileName);
+      const remainingFiles = getPodFiles(trip).filter((f) => f !== fileName);
       const updatePayload = { "pod_file-": [fileName] };
       if (remainingFiles.length === 0 && (!trip.pod_link || trip.pod_link.trim() === "")) {
         updatePayload.pod_status = "Pending";
@@ -855,7 +846,6 @@ function LorryReceiptsPodHubPage() {
       toast.error("Failed to update status. Please try again.");
     }
   };
-  
   const handleOpenCourierModal = async (trip) => {
     setCourierModalTrip(trip);
     setShowAddCourierAddr(false);
@@ -864,12 +854,11 @@ function LorryReceiptsPodHubPage() {
     setCourierForm({
       partner: trip.pod_courier_partner || trip.hpod_courier_name || "DTDC",
       awb: trip.pod_courier_awb || trip.hpod_tracking_number || "",
-      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || new Date().toISOString().split("T")[0],
+      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       recipient: trip.pod_courier_recipient || (client ? client + " Billing Desk" : ""),
       notes: trip.pod_courier_notes || "",
       isDelivered: trip.pod_hardcopy_status === "Delivered to Client" || trip.hpod_status === "Delivered to Hub"
     });
-
     setLoadingCourierAddresses(true);
     try {
       let saved = [];
@@ -895,7 +884,7 @@ function LorryReceiptsPodHubPage() {
           id: "__client_profile__",
           title: "Client Profile Address (Main)",
           company_name: cl.company_name || cl.client_name || client,
-          attention_to: cl.contact_person ? (cl.contact_person + " (Billing Desk)") : (client + " Billing Desk"),
+          attention_to: cl.contact_person ? cl.contact_person + " (Billing Desk)" : client + " Billing Desk",
           contact_person: cl.contact_person || "",
           phone: cl.phone || "",
           address_line1: cl.address || "",
@@ -908,13 +897,10 @@ function LorryReceiptsPodHubPage() {
         });
       }
       setCourierAddresses(list);
-      const preferred = (trip.pod_courier_address_id && list.find(a => a.id === trip.pod_courier_address_id))
-        || list.find(a => a.is_default)
-        || list[0]
-        || null;
+      const preferred = trip.pod_courier_address_id && list.find((a) => a.id === trip.pod_courier_address_id) || list.find((a) => a.is_default) || list[0] || null;
       setSelectedCourierAddressId(preferred ? preferred.id : "");
       if (preferred && !trip.pod_courier_recipient) {
-        setCourierForm(prev => ({
+        setCourierForm((prev) => ({
           ...prev,
           recipient: preferred.attention_to || preferred.contact_person || prev.recipient
         }));
@@ -927,15 +913,13 @@ function LorryReceiptsPodHubPage() {
       setLoadingCourierAddresses(false);
     }
   };
-
   const handleSelectCourierAddress = (addr) => {
     setSelectedCourierAddressId(addr.id);
-    setCourierForm(prev => ({
+    setCourierForm((prev) => ({
       ...prev,
       recipient: addr.attention_to || addr.contact_person || prev.recipient
     }));
   };
-
   const handleSaveQuickCourierAddress = async () => {
     if (!courierModalTrip) return;
     const cl = getClientForTrip(courierModalTrip);
@@ -947,13 +931,14 @@ function LorryReceiptsPodHubPage() {
     setSavingNewCourierAddr(true);
     try {
       if (newCourierAddr.is_default) {
-        const toClear = courierAddresses.filter(a => a.is_default && !a.is_profile_fallback);
+        const toClear = courierAddresses.filter((a) => a.is_default && !a.is_profile_fallback);
         for (const item of toClear) {
-          await pb.collection("courier_addresses").update(item.id, { is_default: false }, { $autoCancel: false }).catch(() => {});
+          await pb.collection("courier_addresses").update(item.id, { is_default: false }, { $autoCancel: false }).catch(() => {
+          });
         }
       }
       const created = await pb.collection("courier_addresses").create({
-        title: newCourierAddr.title.trim() || ((newCourierAddr.company_name.trim() || cName) + " (" + newCourierAddr.city.trim() + ")"),
+        title: newCourierAddr.title.trim() || (newCourierAddr.company_name.trim() || cName) + " (" + newCourierAddr.city.trim() + ")",
         company_name: newCourierAddr.company_name.trim() || cName,
         attention_to: newCourierAddr.attention_to.trim(),
         contact_person: newCourierAddr.contact_person.trim(),
@@ -971,12 +956,12 @@ function LorryReceiptsPodHubPage() {
       }, { $autoCancel: false });
       toast.success("New POD address saved!");
       setShowAddCourierAddr(false);
-      setCourierAddresses(prev => {
-        const base = newCourierAddr.is_default ? prev.map(a => ({ ...a, is_default: false })) : prev;
+      setCourierAddresses((prev) => {
+        const base = newCourierAddr.is_default ? prev.map((a) => ({ ...a, is_default: false })) : prev;
         return [created, ...base];
       });
       setSelectedCourierAddressId(created.id);
-      setCourierForm(prev => ({
+      setCourierForm((prev) => ({
         ...prev,
         recipient: created.attention_to || created.contact_person || prev.recipient
       }));
@@ -986,7 +971,6 @@ function LorryReceiptsPodHubPage() {
       setSavingNewCourierAddr(false);
     }
   };
-
   const handleSaveCourier = async () => {
     if (!courierModalTrip) return;
     setSavingCourier(true);
@@ -999,18 +983,17 @@ function LorryReceiptsPodHubPage() {
         pod_courier_date: courierForm.date,
         pod_courier_recipient: courierForm.recipient.trim(),
         pod_courier_notes: courierForm.notes.trim(),
-        pod_hardcopy_status: isDel ? "Delivered to Client" : (awbTrimmed ? "Couriered" : "Pending Courier"),
+        pod_hardcopy_status: isDel ? "Delivered to Client" : awbTrimmed ? "Couriered" : "Pending Courier",
         hpod_courier_name: courierForm.partner,
         hpod_tracking_number: awbTrimmed,
-        hpod_couriered_date: courierForm.date ? (courierForm.date + " 00:00:00.000Z") : "",
-        hpod_status: isDel ? "Delivered to Hub" : (awbTrimmed ? "Couriered" : "Pending")
+        hpod_couriered_date: courierForm.date ? courierForm.date + " 00:00:00.000Z" : "",
+        hpod_status: isDel ? "Delivered to Hub" : awbTrimmed ? "Couriered" : "Pending"
       };
       if (isDel && !courierModalTrip.pod_courier_delivered_date) {
-        updateData.pod_courier_delivered_date = new Date().toISOString().split("T")[0];
+        updateData.pod_courier_delivered_date = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
       }
-      
       await pb.collection("trip_logs").update(courierModalTrip.id, updateData);
-      setTrips(prev => prev.map(t => t.id === courierModalTrip.id ? { ...t, ...updateData } : t));
+      setTrips((prev) => prev.map((t) => t.id === courierModalTrip.id ? { ...t, ...updateData } : t));
       toast.success("Courier tracking updated for " + (courierModalTrip.trip_id || courierModalTrip.truck_number || "trip"));
       setCourierModalTrip(null);
     } catch (err) {
@@ -1019,17 +1002,15 @@ function LorryReceiptsPodHubPage() {
       setSavingCourier(false);
     }
   };
-
-  
   const handlePrintCourierSlip = (trip, formOverride) => {
     const f = formOverride || {
       partner: trip.pod_courier_partner || trip.hpod_courier_name || "DTDC",
       awb: trip.pod_courier_awb || trip.hpod_tracking_number || "",
-      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || new Date().toISOString().split("T")[0],
+      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       recipient: trip.pod_courier_recipient || ""
     };
-      const cl = getClientForTrip(trip);
-    const selAddr = courierAddresses.find(a => a.id === selectedCourierAddressId) || null;
+    const cl = getClientForTrip(trip);
+    const selAddr = courierAddresses.find((a) => a.id === selectedCourierAddressId) || null;
     const cName = selAddr?.company_name || getClientName(trip);
     const addrLine1 = selAddr?.address_line1 || selAddr?.address || cl?.address || trip.destination || "";
     const addrLine2 = selAddr?.address_line2 || "";
@@ -1038,26 +1019,21 @@ function LorryReceiptsPodHubPage() {
     const pincode = selAddr?.pincode || cl?.postal_code || cl?.pincode || "";
     const phone = selAddr?.phone || cl?.phone || "";
     const contactPerson = selAddr?.contact_person || cl?.contact_person || "";
-    const attn = f.recipient || selAddr?.attention_to || contactPerson || (cName + " Billing Desk");
+    const attn = f.recipient || selAddr?.attention_to || contactPerson || cName + " Billing Desk";
     const truck = trip.truck_number || "FLEET";
     const tripId = trip.trip_id || trip.id?.slice(0, 8);
     const lrNum = getLrNumber(trip);
     const partner = f.partner || "DTDC";
     const awb = f.awb || "";
-    const date = f.date || new Date().toISOString().split("T")[0];
-
+    const date = f.date || (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
     const printWin = window.open("", "_blank", "width=850,height=950");
     if (!printWin) {
       alert("Please allow popups to print the shipping slip.");
       return;
     }
-
     const qrData = encodeURIComponent("JAI BHAVANI CARGO | POD COURIER\nTO: " + cName + (city ? " (" + city + ")" : "") + "\nTRIP: #" + tripId + "\nTRUCK: " + truck + "\nLR: " + lrNum + "\nAWB: " + awb);
     const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + qrData;
-
-    const fullAddrHtml = [addrLine1, addrLine2].filter(Boolean).join(", ")
-      + ((city || state || pincode) ? ("<br/>" + [city, state].filter(Boolean).join(", ") + (pincode ? " - " + pincode : "")) : "");
-
+    const fullAddrHtml = [addrLine1, addrLine2].filter(Boolean).join(", ") + (city || state || pincode ? "<br/>" + [city, state].filter(Boolean).join(", ") + (pincode ? " - " + pincode : "") : "");
     printWin.document.write(`
       <!DOCTYPE html>
       <html>
@@ -1121,7 +1097,7 @@ function LorryReceiptsPodHubPage() {
                 </div>
                 <div class="courier-badge">
                   <div>${partner.toUpperCase()} COURIER</div>
-                  ${awb ? '<div style="font-family: monospace; font-size: 10px;">AWB: ' + awb + '</div>' : ''}
+                  ${awb ? '<div style="font-family: monospace; font-size: 10px;">AWB: ' + awb + "</div>" : ""}
                 </div>
               </div>
 
@@ -1129,15 +1105,15 @@ function LorryReceiptsPodHubPage() {
                 <div class="ref-item"><strong>Date:</strong><span>${date}</span></div>
                 <div class="ref-item"><strong>Trip ID:</strong><span>${tripId}</span></div>
                 <div class="ref-item"><strong>Truck #:</strong><span>${truck}</span></div>
-                <div class="ref-item"><strong>LR Consignment:</strong><span>${lrNum || 'N/A'}</span></div>
+                <div class="ref-item"><strong>LR Consignment:</strong><span>${lrNum || "N/A"}</span></div>
               </div>
 
               <div class="to-section">
                 <span class="to-tag">DELIVER TO:</span>
                 <div class="to-name">${cName}</div>
-                <div class="to-attention">Attn: ${attn}${contactPerson && !attn.includes(contactPerson) ? ' • ' + contactPerson : ''}</div>
-                ${fullAddrHtml ? '<div class="to-address">' + fullAddrHtml + '</div>' : ''}
-                ${phone ? '<div class="to-phone">📞 Mobile / Contact: ' + phone + '</div>' : ''}
+                <div class="to-attention">Attn: ${attn}${contactPerson && !attn.includes(contactPerson) ? " \u2022 " + contactPerson : ""}</div>
+                ${fullAddrHtml ? '<div class="to-address">' + fullAddrHtml + "</div>" : ""}
+                ${phone ? '<div class="to-phone">\u{1F4DE} Mobile / Contact: ' + phone + "</div>" : ""}
               </div>
 
               <div class="from-section">
@@ -1145,7 +1121,7 @@ function LorryReceiptsPodHubPage() {
                   <div class="from-tag">FROM (SENDER):</div>
                   <div class="from-name">${companySettings?.company_name || "JAI BHAVANI CARGO"}</div>
                   <div class="from-address">${companySettings?.company_address || ""}</div>
-                  ${(companySettings?.signatory_name || companySettings?.company_phone) ? '<div class="from-address">' + [companySettings?.signatory_name ? ('Desk In-charge: ' + companySettings.signatory_name + (companySettings?.signatory_title ? ' (' + companySettings.signatory_title + ')' : '')) : '', companySettings?.company_phone ? ('Ph: ' + companySettings.company_phone) : ''].filter(Boolean).join(' • ') + '</div>' : ''}
+                  ${companySettings?.signatory_name || companySettings?.company_phone ? '<div class="from-address">' + [companySettings?.signatory_name ? "Desk In-charge: " + companySettings.signatory_name + (companySettings?.signatory_title ? " (" + companySettings.signatory_title + ")" : "") : "", companySettings?.company_phone ? "Ph: " + companySettings.company_phone : ""].filter(Boolean).join(" \u2022 ") + "</div>" : ""}
                 </div>
                 <div class="qr-box">
                   <img src="${qrUrl}" alt="QR" />
@@ -1154,79 +1130,75 @@ function LorryReceiptsPodHubPage() {
               </div>
 
               <div class="urgent-banner">
-                ⚠️ CONTENTS: ORIGINAL PROOF OF DELIVERY (POD) & BILLING INVOICE — HANDLE WITH CARE ⚠️
+                \u26A0\uFE0F CONTENTS: ORIGINAL PROOF OF DELIVERY (POD) & BILLING INVOICE \u2014 HANDLE WITH CARE \u26A0\uFE0F
               </div>
             </div>
           </div>
           <script>
             window.onload = function() { window.print(); };
-          </script>
+          <\/script>
         </body>
       </html>
     `);
     printWin.document.close();
   };
-
   const handleSendCourierWhatsApp = (trip, formOverride) => {
     const f = formOverride || {
       partner: trip.pod_courier_partner || "DTDC",
       awb: trip.pod_courier_awb || "",
-      date: trip.pod_courier_date || new Date().toISOString().split("T")[0],
+      date: trip.pod_courier_date || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       recipient: trip.pod_courier_recipient || ""
     };
     const client = getClientName(trip);
-    const truck = trip.truck_number || "—";
-    const driver = trip.driver_name ? (" (" + trip.driver_name + ")") : "";
+    const truck = trip.truck_number || "\u2014";
+    const driver = trip.driver_name ? " (" + trip.driver_name + ")" : "";
     const route = formatRoute(trip);
     const trackUrl = getCourierTrackingUrl(f.partner, f.awb);
-    const lrNum = getLrNumber(trip) || trip.invoice_number || "—";
-    const tripCode = trip.trip_id || ("TRIP-" + (trip.id ? trip.id.slice(-4) : ""));
+    const realLr = (trip.lr_number || "").trim();
+    const realClientId = (trip.client_trip_id || "").trim();
+    const poRef = (trip.po_number || trip.indent_number || "").trim();
+    const invNo = (trip.invoice_number || "").trim();
+    const tripCode = trip.trip_id || "TRIP-" + (trip.id ? trip.id.slice(-4) : "");
     const rawTripDate = trip.date || trip.created;
-    const tripDateStr = rawTripDate
-      ? new Date(rawTripDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-      : "—";
-    const dispDateStr = f.date
-      ? new Date(f.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-      : "—";
-    const clientRef = (trip.client_trip_id && trip.client_trip_id !== lrNum) ? trip.client_trip_id : (trip.po_number || trip.indent_number || "");
+    const tripDateStr = rawTripDate ? new Date(rawTripDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "\u2014";
+    const dispDateStr = f.date ? new Date(f.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "\u2014";
     const ewayNo = trip.eway_bill_no || trip.eway_bill_number || "";
     const weightVal = Number(trip.actual_weight) || Number(trip.charged_weight) || 0;
-    const weightStr = weightVal > 0 ? (weightVal + " MT") : (trip.packages_count > 0 ? (trip.packages_count + " Pkgs") : "");
-    const recipientDesk = f.recipient || trip.pod_courier_recipient || (client + " Billing Desk");
+    const weightStr = weightVal > 0 ? weightVal + " MT" : trip.packages_count > 0 ? trip.packages_count + " Pkgs" : "";
+    const recipientDesk = f.recipient || trip.pod_courier_recipient || client + " Billing Desk";
     const digitalPodUrl = "https://www.jaibhavanicargo.com/tracking?trip=" + encodeURIComponent(trip.trip_id || trip.id);
-
     const lines = [
       "*JAI BHAVANI CARGO OPERATIONS*",
-      "📦 *PHYSICAL POD COURIER DISPATCH NOTICE*",
+      "\u{1F4E6} *PHYSICAL POD COURIER DISPATCH NOTICE*",
       "",
-      "*━━━ SHIPMENT & TRIP DETAILS ━━━*",
-      "🔹 *Client:* " + client,
-      "🔹 *LR / Bilty No:* #" + lrNum,
-      "🔹 *Trip / Loading Date:* " + tripDateStr,
-      "🔹 *Trip ID:* #" + tripCode
+      "*\u2501\u2501\u2501 SHIPMENT & TRIP DETAILS \u2501\u2501\u2501*",
+      "\u{1F539} *Client:* " + client
     ];
-    if (clientRef) lines.push("🔹 *Client Ref / Indent:* " + clientRef);
-    if (ewayNo) lines.push("🔹 *E-Way Bill No:* " + ewayNo);
-    lines.push("🔹 *Vehicle & Pilot:* " + truck + driver);
-    lines.push("🔹 *Route:* " + route);
-    if (weightStr) lines.push("🔹 *Cargo / Weight:* " + weightStr);
+    if (realLr) lines.push("\u{1F539} *LR / Bilty No:* #" + realLr);
+    if (realClientId) lines.push("\u{1F539} *Client ID / Ref:* #" + realClientId);
+    if (!realLr && !realClientId && invNo) lines.push("\u{1F539} *Invoice / Bilty No:* #" + invNo);
+    if (poRef) lines.push("\u{1F539} *PO / Indent No:* " + poRef);
+    lines.push("\u{1F539} *Trip / Loading Date:* " + tripDateStr);
+    lines.push("\u{1F539} *Trip ID:* #" + tripCode);
+    if (ewayNo) lines.push("\u{1F539} *E-Way Bill No:* " + ewayNo);
+    lines.push("\u{1F539} *Vehicle & Pilot:* " + truck + driver);
+    lines.push("\u{1F539} *Route:* " + route);
+    if (weightStr) lines.push("\u{1F539} *Cargo / Weight:* " + weightStr);
     lines.push("");
-    lines.push("*━━━ COURIER TRACKING DETAILS ━━━*");
-    lines.push("📦 *Courier Partner:* " + f.partner);
-    lines.push("🔖 *Docket / AWB #:* " + (f.awb || "Pending"));
-    lines.push("📅 *Dispatch Date:* " + dispDateStr);
-    if (recipientDesk) lines.push("🏢 *Sent To / Attention:* " + recipientDesk);
-    if (trackUrl) lines.push("🔗 *Live Courier Tracking:* " + trackUrl);
-    lines.push("📄 *Digital POD & Trip Info:* " + digitalPodUrl);
+    lines.push("*\u2501\u2501\u2501 COURIER TRACKING DETAILS \u2501\u2501\u2501*");
+    lines.push("\u{1F4E6} *Courier Partner:* " + f.partner);
+    lines.push("\u{1F516} *Docket / AWB #:* " + (f.awb || "Pending"));
+    lines.push("\u{1F4C5} *Dispatch Date:* " + dispDateStr);
+    if (recipientDesk) lines.push("\u{1F3E2} *Sent To / Attention:* " + recipientDesk);
+    if (trackUrl) lines.push("\u{1F517} *Live Courier Tracking:* " + trackUrl);
+    lines.push("\u{1F4C4} *Digital POD & Trip Info:* " + digitalPodUrl);
     lines.push("");
     lines.push("Please confirm physical acknowledgment upon delivery for billing clearance.");
     lines.push("");
     lines.push("Operations Desk: +91 7794072244");
-
     const text = lines.join("\n");
     window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(text), "_blank");
   };
-
   const handleSaveLrNumber = async () => {
     if (!editLrTrip) return;
     try {
@@ -1453,7 +1425,9 @@ function LorryReceiptsPodHubPage() {
       }
       const podSt = getPodStatus(t);
       if (activeTab === "pod") {
-        if (courierFilter === "pending") { if (!isTripPodRequired(t) || t.pod_courier_awb || t.pod_hardcopy_status === "Delivered to Client") return false; }
+        if (courierFilter === "pending") {
+          if (!isTripPodRequired(t) || t.pod_courier_awb || t.pod_hardcopy_status === "Delivered to Client") return false;
+        }
         if (courierFilter === "couriered" && (!t.pod_courier_awb || t.pod_hardcopy_status === "Delivered to Client")) return false;
         if (courierFilter === "delivered" && t.pod_hardcopy_status !== "Delivered to Client") return false;
       }
@@ -1476,1669 +1450,1874 @@ function LorryReceiptsPodHubPage() {
   const uploadedPodCount = podTripsList.filter((t) => getPodStatus(t) === "Uploaded").length;
   const pendingPodCount = podTripsList.filter((t) => getPodStatus(t) === "Pending").length;
   const inTransitCount = trips.filter((t) => t.status === "In-Transit" || t.trip_status === "In-Transit" || !t.status).length;
-  return /* @__PURE__ */ React.createElement("div", { className: "w-full p-3 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-5 animate-in fade-in duration-300" }, /* @__PURE__ */ React.createElement(Helmet, null, /* @__PURE__ */ React.createElement("title", null, "Lorry Receipts & POD Hub | Jai Bhavani Cargo")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 p-4 sm:p-6 rounded-3xl border border-slate-800 shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3.5" }, /* @__PURE__ */ React.createElement(
-  "img",
-  {
-    src: companySettings.logo_url || "/logo.png",
-    onError: (e) => {
-      e.target.src = "/logo.png";
-    },
-    alt: "Jai Bhavani Cargo",
-    className: "w-12 h-12 sm:w-14 sm:h-14 object-contain rounded-2xl bg-white/5 p-1.5 border border-slate-700/80 shadow-inner"
-  }
-), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "px-2.5 py-0.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider" }, "Operations & Documentation"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-[10px] sm:text-xs font-semibold" }, "Live & Synced")), /* @__PURE__ */ React.createElement("h1", { className: "text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2 sm:gap-3" }, /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-6 h-6 sm:w-7 sm:h-7 text-amber-400 shrink-0" }), "Lorry Receipts & POD Hub"), /* @__PURE__ */ React.createElement("p", { className: "text-slate-400 text-xs sm:text-sm mt-0.5" }, companySettings.company_name, " \u2022 Proof of Delivery ledger & official executive Bilties"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 w-full sm:w-auto justify-end flex-wrap" }, /* @__PURE__ */ React.createElement(
-  Button,
-  {
-    onClick: loadData,
-    variant: "outline",
-    className: "rounded-xl border-slate-700 hover:bg-slate-800 text-slate-200 cursor-pointer text-xs h-10 px-3.5"
-  },
-  /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3.5 h-3.5 mr-1.5" }),
-  "Refresh"
-), /* @__PURE__ */ React.createElement(
-  Button,
-  {
-    onClick: handleOpenCreateLr,
-    className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-lg shadow-amber-500/20 cursor-pointer text-xs h-10 px-4"
-  },
-  /* @__PURE__ */ React.createElement(PlusIcon, { className: "w-3.5 h-3.5 mr-1.5" }),
-  "Issue New LR / Bilty"
-))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 w-full sm:w-fit" }, /* @__PURE__ */ React.createElement(
-  "button",
-  {
-    type: "button",
-    onClick: () => {
-      setActiveTab("pod");
-      setClientFilter("pod_required");
-    },
-    className: "flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer " + (activeTab === "pod" ? "bg-blue-600 text-white shadow-md font-extrabold" : "text-slate-400 hover:text-white hover:bg-slate-800/60")
-  },
-  /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-4 h-4 shrink-0" }),
-  /* @__PURE__ */ React.createElement("span", null, "POD Management Hub"),
-  /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-mono " + (activeTab === "pod" ? "bg-white text-blue-900 font-bold" : "bg-slate-800 text-slate-300") }, podTripsList.length, " Trips")
-), /* @__PURE__ */ React.createElement(
-  "button",
-  {
-    type: "button",
-    onClick: () => {
-      setActiveTab("lr");
-      setClientFilter("all");
-    },
-    className: "flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer " + (activeTab === "lr" ? "bg-amber-500 text-slate-950 shadow-md font-extrabold" : "text-slate-400 hover:text-white hover:bg-slate-800/60")
-  },
-  /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-4 h-4 shrink-0" }),
-  /* @__PURE__ */ React.createElement("span", null, "Lorry Receipts (LR / Bilty)"),
-  /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-mono " + (activeTab === "lr" ? "bg-slate-950 text-amber-400 font-bold" : "bg-slate-800 text-slate-300") }, trips.length)
-)), activeTab === "pod" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap bg-slate-900/90 p-2 sm:p-2.5 rounded-2xl border border-slate-800/80" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-slate-400 font-bold uppercase px-2 shrink-0" }, "\u{1F4E6} Courier Status:"), (() => {
-  const pCount = trips.filter((t) => isTripPodRequired(t) && !(t.pod_courier_awb || t.hpod_tracking_number) && t.pod_hardcopy_status !== "Delivered to Client" && t.hpod_status !== "Delivered to Hub").length;
-  const cCount = trips.filter((t) => (t.pod_courier_awb || t.hpod_tracking_number) && t.pod_hardcopy_status !== "Delivered to Client" && t.hpod_status !== "Delivered to Hub").length;
-  const dCount = trips.filter((t) => t.pod_hardcopy_status === "Delivered to Client" || t.hpod_status === "Delivered to Hub").length;
-  return [
-    { id: "all", label: "All Shipments (" + trips.length + ")" },
-    { id: "pending", label: "\u{1F6A8} Pending Courier (" + pCount + ")", isAlert: true },
-    { id: "couriered", label: "\u{1F69A} In-Transit (" + cCount + ")" },
-    { id: "delivered", label: "\u2713 Delivered (" + dCount + ")" }
-  ];
-})().map((f) => /* @__PURE__ */ React.createElement(
-  "button",
-  {
-    key: f.id,
-    type: "button",
-    onClick: () => setCourierFilter(f.id),
-    className: "px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer " + (courierFilter === f.id ? f.isAlert ? "bg-rose-500 text-white shadow-md font-extrabold" : "bg-blue-600 text-white shadow-md font-extrabold" : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700")
-  },
-  f.label
-))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/40 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "Required POD Trips"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Clients requiring POD (", podClientsCount, " clients)")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Pending Review"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, pendingPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Awaiting receiver signed paper")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-cyan-950/30 via-slate-900 to-slate-950 border border-cyan-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-cyan-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Uploaded"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-cyan-400 mt-1 font-mono" }, uploadedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Uploaded & awaiting verify")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Officially signed & cleared")))) : /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-slate-400 text-[11px] font-bold uppercase tracking-wider" }, "Total Consignments"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, trips.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Complete fleet dispatch register")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "In-Transit / Live"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, inTransitCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Dispatched on highway")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/30 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Required LRs"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-blue-400 mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Mandated by consignor/client")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Delivery fully acknowledged"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row items-stretch md:items-center gap-3 bg-slate-900/90 p-3 sm:p-4 rounded-2xl border border-slate-800" }, /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 w-full" }, /* @__PURE__ */ React.createElement(SearchIcon, { className: "absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" }), /* @__PURE__ */ React.createElement(
-  Input,
-  {
-    placeholder: activeTab === "lr" ? "Search by LR #, Trip ID, Truck #, Client, Route..." : "Search POD by Trip ID, Truck #, Client, Route...",
-    value: search,
-    onChange: (e) => setSearch(e.target.value),
-    className: "pl-10 bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-500 rounded-xl h-11 text-xs"
-  }
-)), /* @__PURE__ */ React.createElement("div", { className: "w-full md:w-auto" }, /* @__PURE__ */ React.createElement(
-  "select",
-  {
-    value: clientFilter,
-    onChange: (e) => setClientFilter(e.target.value),
-    className: "bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2.5 font-medium cursor-pointer h-11 w-full outline-none focus:border-amber-500"
-  },
-  /* @__PURE__ */ React.createElement("option", { value: "pod_required" }, "\u26A1 POD-Required Clients Only (", podClientsCount, ")"),
-  /* @__PURE__ */ React.createElement("option", { value: "all" }, "\u{1F3E2} All Clients (Full Ledger)"),
-  /* @__PURE__ */ React.createElement("optgroup", { label: "Filter by Specific Client" }, clientList.map((c) => {
-    const name = c.company_name && c.company_name.trim() !== "-" ? c.company_name : c.client_name || c.name || "Client";
-    const isReq = clientRequiresPod(c);
-    return /* @__PURE__ */ React.createElement("option", { key: c.id, value: c.id }, name, " ", isReq ? "\u2605 (POD Required)" : "");
-  }))
-)), /* @__PURE__ */ React.createElement("div", { className: "w-full md:w-auto" }, /* @__PURE__ */ React.createElement(
-  "select",
-  {
-    value: statusFilter,
-    onChange: (e) => setStatusFilter(e.target.value),
-    className: "bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2.5 font-medium cursor-pointer h-11 w-full outline-none focus:border-amber-500"
-  },
-  /* @__PURE__ */ React.createElement("option", { value: "all" }, "All Statuses"),
-  /* @__PURE__ */ React.createElement("option", { value: "pod_pending" }, "\u26A0\uFE0F POD Pending"),
-  /* @__PURE__ */ React.createElement("option", { value: "pod_uploaded" }, "\u231B POD Uploaded"),
-  /* @__PURE__ */ React.createElement("option", { value: "pod_verified" }, "\u2713 POD Verified"),
-  /* @__PURE__ */ React.createElement("option", { value: "in_transit" }, "In-Transit Only"),
-  /* @__PURE__ */ React.createElement("option", { value: "completed" }, "Completed / Delivered")
-))), /* @__PURE__ */ React.createElement(Card, { className: "border border-slate-800 bg-slate-900/60 rounded-3xl overflow-hidden shadow-2xl" }, /* @__PURE__ */ React.createElement(CardContent, { className: "p-0" }, loading ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center text-slate-400" }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-8 h-8 animate-spin mx-auto text-amber-500 mb-3" }), /* @__PURE__ */ React.createElement("p", { className: "font-semibold text-sm" }, "Loading records from server...")) : filteredTrips.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-16 text-center text-slate-400 p-4" }, /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-12 h-12 mx-auto text-slate-600 mb-2 opacity-50" }), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-slate-300" }, "No matching consignments found"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-500 mt-1 max-w-md mx-auto" }, activeTab === "pod" ? "Showing trips for clients who require POD. Try changing the client or status filter above." : "Try adjusting your search query or client filter."), activeTab === "pod" && clientFilter === "pod_required" && /* @__PURE__ */ React.createElement(
-  "button",
-  {
-    type: "button",
-    onClick: () => setClientFilter("all"),
-    className: "mt-3 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer transition"
-  },
-  "View All Clients (Including Non-POD)"
-)) : activeTab === "lr" ? (
-  /* =========================================================================
-     TAB 1: LORRY RECEIPTS (LR / BILTY)
-     ========================================================================= */
-  /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "hidden md:block overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/80 text-slate-400 uppercase font-bold text-[11px] border-b border-slate-800" }, /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-5" }, "LR / Bilty #"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Trip & Truck"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Client & Route"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Booking Date"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Freight"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "POD & Courier Status"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pr-5 text-right" }, "Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, filteredTrips.map((trip) => {
-    const lrNum = getLrNumber(trip);
-    const podSt = getPodStatus(trip);
-    const clObj = getClientForTrip(trip);
-    const clientName = getClientName(trip);
-    const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
-    const route = formatRoute(trip);
-    const cInfo = getPodCourierInfo(trip, isReq);
-    return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-800/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement(
+    "div",
+    { className: "w-full p-3 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-5 animate-in fade-in duration-300" },
+    /* @__PURE__ */ React.createElement(Helmet, null, /* @__PURE__ */ React.createElement("title", null, "Lorry Receipts & POD Hub | Jai Bhavani Cargo")),
+    /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 p-4 sm:p-6 rounded-3xl border border-slate-800 shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3.5" }, /* @__PURE__ */ React.createElement(
+      "img",
+      {
+        src: companySettings.logo_url || "/logo.png",
+        onError: (e) => {
+          e.target.src = "/logo.png";
+        },
+        alt: "Jai Bhavani Cargo",
+        className: "w-12 h-12 sm:w-14 sm:h-14 object-contain rounded-2xl bg-white/5 p-1.5 border border-slate-700/80 shadow-inner"
+      }
+    ), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mb-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "px-2.5 py-0.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider" }, "Operations & Documentation"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-[10px] sm:text-xs font-semibold" }, "Live & Synced")), /* @__PURE__ */ React.createElement("h1", { className: "text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2 sm:gap-3" }, /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-6 h-6 sm:w-7 sm:h-7 text-amber-400 shrink-0" }), "Lorry Receipts & POD Hub"), /* @__PURE__ */ React.createElement("p", { className: "text-slate-400 text-xs sm:text-sm mt-0.5" }, companySettings.company_name, " \u2022 Proof of Delivery ledger & official executive Bilties"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 w-full sm:w-auto justify-end flex-wrap" }, /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        onClick: loadData,
+        variant: "outline",
+        className: "rounded-xl border-slate-700 hover:bg-slate-800 text-slate-200 cursor-pointer text-xs h-10 px-3.5"
+      },
+      /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3.5 h-3.5 mr-1.5" }),
+      "Refresh"
+    ), /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        onClick: handleOpenCreateLr,
+        className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-lg shadow-amber-500/20 cursor-pointer text-xs h-10 px-4"
+      },
+      /* @__PURE__ */ React.createElement(PlusIcon, { className: "w-3.5 h-3.5 mr-1.5" }),
+      "Issue New LR / Bilty"
+    ))),
+    /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 w-full sm:w-fit" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
         onClick: () => {
-          setEditLrTrip(trip);
-          setNewLrNumber(lrNum);
+          setActiveTab("pod");
+          setClientFilter("pod_required");
         },
-        className: "text-slate-500 hover:text-slate-300 text-[10px] underline cursor-pointer",
-        title: "Edit LR Number"
+        className: "flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer " + (activeTab === "pod" ? "bg-blue-600 text-white shadow-md font-extrabold" : "text-slate-400 hover:text-white hover:bg-slate-800/60")
       },
-      "Edit"
-    )), trip.eway_bill_number && /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-500 font-mono mt-0.5" }, "E-Way: ", trip.eway_bill_number)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3.5 h-3.5 text-slate-400" }), /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, trip.truck_number || "TG12U2637")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 font-mono" }, trip.trip_id || trip.id?.slice(0, 10) || "TRIP"), trip.driver_name && /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-500" }, trip.driver_name)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("p", { className: "font-semibold text-slate-100" }, clientName), isReq && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" }, "POD Req")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-0.5" }, route)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 text-slate-300 font-mono" }, formatTripDate(trip.date)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 font-mono font-bold text-emerald-400" }, "\u20B9", Number(trip.revenue || 0).toLocaleString("en-IN")), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, /* @__PURE__ */ React.createElement("div", null, podSt === "Not Required" ? /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/80 text-slate-400 border border-slate-700" }, "Not Required") : /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified POD" : podSt === "Uploaded" ? "\u231B POD Uploaded" : "\u26A0\uFE0F POD Pending")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.2 rounded-md text-[9px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
-      "a",
-      {
-        href: cInfo.trackingUrl,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        className: "text-[9px] text-blue-400 hover:underline font-mono"
-      },
-      "Track \u2197"
-    )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pr-5 text-right" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleOpenCourierModal(trip),
-        className: "px-2 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition " + (isReq ? "bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30" : "bg-slate-800/40 hover:bg-slate-800/80 text-slate-400 border border-slate-700/50"),
-        title: isReq ? "Log physical POD courier details" : "Optional courier details"
-      },
-      "\u{1F69A} ",
-      trip.pod_courier_awb ? "Edit Courier" : "Courier"
+      /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-4 h-4 shrink-0" }),
+      /* @__PURE__ */ React.createElement("span", null, "POD Management Hub"),
+      /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-mono " + (activeTab === "pod" ? "bg-white text-blue-900 font-bold" : "bg-slate-800 text-slate-300") }, podTripsList.length, " Trips")
     ), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
         onClick: () => {
-          setViewingLr(trip);
-          setLrCopyType("Transporter Copy");
-          setPreviewScale(0.75);
+          setActiveTab("lr");
+          setClientFilter("all");
         },
-        className: "px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 shadow cursor-pointer transition",
-        title: "Print Official A4 Bilty"
+        className: "flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer " + (activeTab === "lr" ? "bg-amber-500 text-slate-950 shadow-md font-extrabold" : "text-slate-400 hover:text-white hover:bg-slate-800/60")
       },
-      /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-3.5 h-3.5" }),
-      /* @__PURE__ */ React.createElement("span", null, "Print LR")
-    ), /* @__PURE__ */ React.createElement(
+      /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-4 h-4 shrink-0" }),
+      /* @__PURE__ */ React.createElement("span", null, "Lorry Receipts (LR / Bilty)"),
+      /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-mono " + (activeTab === "lr" ? "bg-slate-950 text-amber-400 font-bold" : "bg-slate-800 text-slate-300") }, trips.length)
+    )),
+    activeTab === "pod" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap bg-slate-900/90 p-2 sm:p-2.5 rounded-2xl border border-slate-800/80" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-slate-400 font-bold uppercase px-2 shrink-0" }, "\u{1F4E6} Courier Status:"), (() => {
+      const pCount = trips.filter((t) => isTripPodRequired(t) && !(t.pod_courier_awb || t.hpod_tracking_number) && t.pod_hardcopy_status !== "Delivered to Client" && t.hpod_status !== "Delivered to Hub").length;
+      const cCount = trips.filter((t) => (t.pod_courier_awb || t.hpod_tracking_number) && t.pod_hardcopy_status !== "Delivered to Client" && t.hpod_status !== "Delivered to Hub").length;
+      const dCount = trips.filter((t) => t.pod_hardcopy_status === "Delivered to Client" || t.hpod_status === "Delivered to Hub").length;
+      return [
+        { id: "all", label: "All Shipments (" + trips.length + ")" },
+        { id: "pending", label: "\u{1F6A8} Pending Courier (" + pCount + ")", isAlert: true },
+        { id: "couriered", label: "\u{1F69A} In-Transit (" + cCount + ")" },
+        { id: "delivered", label: "\u2713 Delivered (" + dCount + ")" }
+      ];
+    })().map((f) => /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        key: f.id,
+        type: "button",
+        onClick: () => setCourierFilter(f.id),
+        className: "px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer " + (courierFilter === f.id ? f.isAlert ? "bg-rose-500 text-white shadow-md font-extrabold" : "bg-blue-600 text-white shadow-md font-extrabold" : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700")
+      },
+      f.label
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/40 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "Required POD Trips"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Clients requiring POD (", podClientsCount, " clients)")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Pending Review"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, pendingPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Awaiting receiver signed paper")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-cyan-950/30 via-slate-900 to-slate-950 border border-cyan-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-cyan-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Uploaded"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-cyan-400 mt-1 font-mono" }, uploadedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Uploaded & awaiting verify")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Officially signed & cleared")))) : /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-slate-400 text-[11px] font-bold uppercase tracking-wider" }, "Total Consignments"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, trips.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Complete fleet dispatch register")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "In-Transit / Live"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, inTransitCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Dispatched on highway")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/30 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Required LRs"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-blue-400 mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Mandated by consignor/client")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Delivery fully acknowledged"))),
+    /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row items-stretch md:items-center gap-3 bg-slate-900/90 p-3 sm:p-4 rounded-2xl border border-slate-800" }, /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 w-full" }, /* @__PURE__ */ React.createElement(SearchIcon, { className: "absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" }), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        placeholder: activeTab === "lr" ? "Search by LR #, Trip ID, Truck #, Client, Route..." : "Search POD by Trip ID, Truck #, Client, Route...",
+        value: search,
+        onChange: (e) => setSearch(e.target.value),
+        className: "pl-10 bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-500 rounded-xl h-11 text-xs"
+      }
+    )), /* @__PURE__ */ React.createElement("div", { className: "w-full md:w-auto" }, /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: clientFilter,
+        onChange: (e) => setClientFilter(e.target.value),
+        className: "bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2.5 font-medium cursor-pointer h-11 w-full outline-none focus:border-amber-500"
+      },
+      /* @__PURE__ */ React.createElement("option", { value: "pod_required" }, "\u26A1 POD-Required Clients Only (", podClientsCount, ")"),
+      /* @__PURE__ */ React.createElement("option", { value: "all" }, "\u{1F3E2} All Clients (Full Ledger)"),
+      /* @__PURE__ */ React.createElement("optgroup", { label: "Filter by Specific Client" }, clientList.map((c) => {
+        const name = c.company_name && c.company_name.trim() !== "-" ? c.company_name : c.client_name || c.name || "Client";
+        const isReq = clientRequiresPod(c);
+        return /* @__PURE__ */ React.createElement("option", { key: c.id, value: c.id }, name, " ", isReq ? "\u2605 (POD Required)" : "");
+      }))
+    )), /* @__PURE__ */ React.createElement("div", { className: "w-full md:w-auto" }, /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: statusFilter,
+        onChange: (e) => setStatusFilter(e.target.value),
+        className: "bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2.5 font-medium cursor-pointer h-11 w-full outline-none focus:border-amber-500"
+      },
+      /* @__PURE__ */ React.createElement("option", { value: "all" }, "All Statuses"),
+      /* @__PURE__ */ React.createElement("option", { value: "pod_pending" }, "\u26A0\uFE0F POD Pending"),
+      /* @__PURE__ */ React.createElement("option", { value: "pod_uploaded" }, "\u231B POD Uploaded"),
+      /* @__PURE__ */ React.createElement("option", { value: "pod_verified" }, "\u2713 POD Verified"),
+      /* @__PURE__ */ React.createElement("option", { value: "in_transit" }, "In-Transit Only"),
+      /* @__PURE__ */ React.createElement("option", { value: "completed" }, "Completed / Delivered")
+    ))),
+    /* @__PURE__ */ React.createElement(Card, { className: "border border-slate-800 bg-slate-900/60 rounded-3xl overflow-hidden shadow-2xl" }, /* @__PURE__ */ React.createElement(CardContent, { className: "p-0" }, loading ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center text-slate-400" }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-8 h-8 animate-spin mx-auto text-amber-500 mb-3" }), /* @__PURE__ */ React.createElement("p", { className: "font-semibold text-sm" }, "Loading records from server...")) : filteredTrips.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-16 text-center text-slate-400 p-4" }, /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-12 h-12 mx-auto text-slate-600 mb-2 opacity-50" }), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-slate-300" }, "No matching consignments found"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-500 mt-1 max-w-md mx-auto" }, activeTab === "pod" ? "Showing trips for clients who require POD. Try changing the client or status filter above." : "Try adjusting your search query or client filter."), activeTab === "pod" && clientFilter === "pod_required" && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
-        onClick: () => handleShareWhatsApp(trip),
-        className: "p-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-lg cursor-pointer transition",
-        title: "Share on WhatsApp"
+        onClick: () => setClientFilter("all"),
+        className: "mt-3 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer transition"
       },
-      /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-3.5 h-3.5" })
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setEditLrModalTrip(trip),
-        className: "p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg cursor-pointer transition text-[11px] font-semibold",
-        title: "Edit Consignee & Consignment Details"
-      },
-      "\u270F\uFE0F"
-    ))));
-  })))), /* @__PURE__ */ React.createElement("div", { className: "block md:hidden divide-y divide-slate-800/80" }, filteredTrips.map((trip) => {
-    const lrNum = getLrNumber(trip);
-    const podSt = getPodStatus(trip);
-    const clObj = getClientForTrip(trip);
-    const clientName = getClientName(trip);
-    const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
-    const route = formatRoute(trip);
-    const cInfo = getPodCourierInfo(trip, isReq);
-    return /* @__PURE__ */ React.createElement("div", { key: trip.id, className: "p-4 space-y-3 bg-slate-900/60 hover:bg-slate-900/90 transition-colors" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-xs text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-slate-400" }, trip.trip_id || trip.id?.slice(0, 8))), /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-emerald-400 text-sm" }, "\u20B9", Number(trip.revenue || 0).toLocaleString("en-IN"))), /* @__PURE__ */ React.createElement("div", { className: "bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("p", { className: "font-bold text-white text-sm truncate" }, clientName), isReq && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0" }, "POD Req")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 text-xs text-slate-300" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Route:"), /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-slate-200" }, route)), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60 font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3.5 h-3.5 text-slate-500" }), trip.truck_number || "TG12U2637", " ", trip.driver_name ? "\u2022 " + trip.driver_name : ""), /* @__PURE__ */ React.createElement("span", null, formatTripDate(trip.date)))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 bg-slate-950/50 px-3 py-2 rounded-xl border border-slate-800/50 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
-      "a",
-      {
-        href: cInfo.trackingUrl,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        className: "text-[10px] text-blue-400 font-mono font-bold hover:underline"
-      },
-      "Track \u2197"
-    )), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified" : podSt === "Uploaded" ? "Uploaded" : "Pending")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 pt-1" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          setViewingLr(trip);
-          setLrCopyType("Transporter Copy");
-          setPreviewScale(0.75);
-        },
-        className: "h-10 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, "Print LR / Bilty")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleShareWhatsApp(trip),
-        className: "h-10 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, "Share WhatsApp")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleOpenCourierModal(trip),
-        className: "h-10 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement("span", null, "\u{1F69A} ", trip.pod_courier_awb ? "Edit Courier" : "Courier POD")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setEditLrModalTrip(trip),
-        className: "h-10 px-3 bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement("span", null, "\u270F\uFE0F Edit Details")
-    )));
-  })))
-) : (
-  /* =========================================================================
-     TAB 2: PROOF OF DELIVERY (POD) MANAGEMENT HUB
-     ========================================================================= */
-  /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "hidden md:block overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/80 text-slate-400 uppercase font-bold text-[11px] border-b border-slate-800" }, /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-5 w-[220px]" }, "Consignment & Bilty"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[280px]" }, "Client & Route"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[230px]" }, "Digital POD (Soft Copy)"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[250px]" }, "Physical Courier Tracking"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pr-5 text-right w-[180px]" }, "Bilty Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, filteredTrips.map((trip) => {
-    const lrNum = getLrNumber(trip);
-    const podSt = getPodStatus(trip);
-    const clObj = getClientForTrip(trip);
-    const clientName = getClientName(trip);
-    const podFiles = getPodFiles(trip);
-    const hasFile = podFiles.length > 0;
-    const hasLink = !!(trip.pod_link && typeof trip.pod_link === "string" && trip.pod_link.trim() !== "");
-    const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
-    const cInfo = getPodCourierInfo(trip, isReq);
-    return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-800/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg text-xs" }, lrNum), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          setEditLrTrip(trip);
-          setNewLrNumber(lrNum);
-        },
-        className: "text-slate-500 hover:text-slate-300 text-[10px] underline cursor-pointer",
-        title: "Edit LR Number"
-      },
-      "Edit"
-    )), /* @__PURE__ */ React.createElement("p", { className: "font-mono font-bold text-white text-xs mt-1" }, trip.trip_id || trip.id?.slice(0, 10) || "TRIP"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-400 font-mono mt-0.5" }, formatTripDate(trip.date))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("p", { className: "font-bold text-slate-100 text-sm" }, clientName), isReq ? /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" }, "Mandated POD") : /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] text-slate-500 bg-slate-800 border border-slate-700" }, "Optional")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-300 font-medium mt-1" }, formatRoute(trip)), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-400 font-mono mt-0.5 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3 h-3 text-slate-500" }), trip.truck_number || "TG12U2637", " ", trip.driver_name ? "\u2022 " + trip.driver_name : "")), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified" : podSt === "Uploaded" ? "\u231B Uploaded" : "\u26A0\uFE0F Pending POD"), (hasFile || hasLink) && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleTogglePodVerify(trip),
-        className: "px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer " + (podSt === "Verified" ? "text-emerald-400 hover:underline" : "bg-emerald-600 hover:bg-emerald-500 text-white"),
-        title: podSt === "Verified" ? "Mark as Pending Review" : "Mark as Officially Verified"
-      },
-      podSt === "Verified" ? "Mark Pending" : "\u2713 Verify"
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, hasFile ? /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => openPodViewer(trip),
-        className: "inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 border border-blue-500/30 rounded-lg text-xs font-semibold cursor-pointer transition"
-      },
-      /* @__PURE__ */ React.createElement(EyeIcon, { className: "w-3.5 h-3.5" }),
-      /* @__PURE__ */ React.createElement("span", null, podFiles.length > 1 ? "View (" + podFiles.length + ") Files" : "View Signed POD")
-    ) : hasLink ? /* @__PURE__ */ React.createElement(
-      "a",
-      {
-        href: trip.pod_link,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        className: "text-blue-400 underline text-xs font-mono"
-      },
-      "External Link \u2197"
-    ) : null, /* @__PURE__ */ React.createElement(
-      "label",
-      {
-        htmlFor: "pod-upload-" + trip.id,
-        className: "inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold cursor-pointer transition",
-        title: "Upload or Add Pages"
-      },
-      /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-3.5 h-3.5" }),
-      /* @__PURE__ */ React.createElement("span", null, uploadingTripId === trip.id ? "Uploading..." : hasFile ? "+ Add" : "Upload POD"),
-      /* @__PURE__ */ React.createElement(
-        "input",
+      "View All Clients (Including Non-POD)"
+    )) : activeTab === "lr" ? (
+      /* =========================================================================
+         TAB 1: LORRY RECEIPTS (LR / BILTY)
+         ========================================================================= */
+      /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "hidden md:block overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/80 text-slate-400 uppercase font-bold text-[11px] border-b border-slate-800" }, /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-5" }, "LR / Bilty #"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Trip & Truck"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Client & Route"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Booking Date"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "Freight"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5" }, "POD & Courier Status"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pr-5 text-right" }, "Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, filteredTrips.map((trip) => {
+        const lrNum = getLrNumber(trip);
+        const podSt = getPodStatus(trip);
+        const clObj = getClientForTrip(trip);
+        const clientName = getClientName(trip);
+        const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
+        const route = formatRoute(trip);
+        const cInfo = getPodCourierInfo(trip, isReq);
+        return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-800/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setEditLrTrip(trip);
+              setNewLrNumber(lrNum);
+            },
+            className: "text-slate-500 hover:text-slate-300 text-[10px] underline cursor-pointer",
+            title: "Edit LR Number"
+          },
+          "Edit"
+        )), trip.eway_bill_number && /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-500 font-mono mt-0.5" }, "E-Way: ", trip.eway_bill_number)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3.5 h-3.5 text-slate-400" }), /* @__PURE__ */ React.createElement("span", { className: "font-mono" }, trip.truck_number || "TG12U2637")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 font-mono" }, trip.trip_id || trip.id?.slice(0, 10) || "TRIP"), trip.driver_name && /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-500" }, trip.driver_name)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("p", { className: "font-semibold text-slate-100" }, clientName), isReq && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" }, "POD Req")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-0.5" }, route)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 text-slate-300 font-mono" }, formatTripDate(trip.date)), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 font-mono font-bold text-emerald-400" }, "\u20B9", Number(trip.revenue || 0).toLocaleString("en-IN")), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, /* @__PURE__ */ React.createElement("div", null, podSt === "Not Required" ? /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/80 text-slate-400 border border-slate-700" }, "Not Required") : /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified POD" : podSt === "Uploaded" ? "\u231B POD Uploaded" : "\u26A0\uFE0F POD Pending")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.2 rounded-md text-[9px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
+          "a",
+          {
+            href: cInfo.trackingUrl,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "text-[9px] text-blue-400 hover:underline font-mono"
+          },
+          "Track \u2197"
+        )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pr-5 text-right" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleOpenCourierModal(trip),
+            className: "px-2 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition " + (isReq ? "bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30" : "bg-slate-800/40 hover:bg-slate-800/80 text-slate-400 border border-slate-700/50"),
+            title: isReq ? "Log physical POD courier details" : "Optional courier details"
+          },
+          "\u{1F69A} ",
+          trip.pod_courier_awb ? "Edit Courier" : "Courier"
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setViewingLr(trip);
+              setLrCopyType("Transporter Copy");
+              setPreviewScale(0.75);
+            },
+            className: "px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 shadow cursor-pointer transition",
+            title: "Print Official A4 Bilty"
+          },
+          /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-3.5 h-3.5" }),
+          /* @__PURE__ */ React.createElement("span", null, "Print LR")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleShareWhatsApp(trip),
+            className: "p-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-lg cursor-pointer transition",
+            title: "Share on WhatsApp"
+          },
+          /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-3.5 h-3.5" })
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => setEditLrModalTrip(trip),
+            className: "p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg cursor-pointer transition text-[11px] font-semibold",
+            title: "Edit Consignee & Consignment Details"
+          },
+          "\u270F\uFE0F"
+        ))));
+      })))), /* @__PURE__ */ React.createElement("div", { className: "block md:hidden divide-y divide-slate-800/80" }, filteredTrips.map((trip) => {
+        const lrNum = getLrNumber(trip);
+        const podSt = getPodStatus(trip);
+        const clObj = getClientForTrip(trip);
+        const clientName = getClientName(trip);
+        const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
+        const route = formatRoute(trip);
+        const cInfo = getPodCourierInfo(trip, isReq);
+        return /* @__PURE__ */ React.createElement("div", { key: trip.id, className: "p-4 space-y-3 bg-slate-900/60 hover:bg-slate-900/90 transition-colors" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-xs text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-slate-400" }, trip.trip_id || trip.id?.slice(0, 8))), /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-emerald-400 text-sm" }, "\u20B9", Number(trip.revenue || 0).toLocaleString("en-IN"))), /* @__PURE__ */ React.createElement("div", { className: "bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("p", { className: "font-bold text-white text-sm truncate" }, clientName), isReq && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0" }, "POD Req")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 text-xs text-slate-300" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Route:"), /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-slate-200" }, route)), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60 font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3.5 h-3.5 text-slate-500" }), trip.truck_number || "TG12U2637", " ", trip.driver_name ? "\u2022 " + trip.driver_name : ""), /* @__PURE__ */ React.createElement("span", null, formatTripDate(trip.date)))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 bg-slate-950/50 px-3 py-2 rounded-xl border border-slate-800/50 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
+          "a",
+          {
+            href: cInfo.trackingUrl,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "text-[10px] text-blue-400 font-mono font-bold hover:underline"
+          },
+          "Track \u2197"
+        )), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified" : podSt === "Uploaded" ? "Uploaded" : "Pending")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 pt-1" }, /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setViewingLr(trip);
+              setLrCopyType("Transporter Copy");
+              setPreviewScale(0.75);
+            },
+            className: "h-10 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-4 h-4" }),
+          /* @__PURE__ */ React.createElement("span", null, "Print LR / Bilty")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleShareWhatsApp(trip),
+            className: "h-10 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-4 h-4" }),
+          /* @__PURE__ */ React.createElement("span", null, "Share WhatsApp")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleOpenCourierModal(trip),
+            className: "h-10 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement("span", null, "\u{1F69A} ", trip.pod_courier_awb ? "Edit Courier" : "Courier POD")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => setEditLrModalTrip(trip),
+            className: "h-10 px-3 bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement("span", null, "\u270F\uFE0F Edit Details")
+        )));
+      })))
+    ) : (
+      /* =========================================================================
+         TAB 2: PROOF OF DELIVERY (POD) MANAGEMENT HUB
+         ========================================================================= */
+      /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "hidden md:block overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/80 text-slate-400 uppercase font-bold text-[11px] border-b border-slate-800" }, /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-5 w-[220px]" }, "Consignment & Bilty"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[280px]" }, "Client & Route"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[230px]" }, "Digital POD (Soft Copy)"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[250px]" }, "Physical Courier Tracking"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pr-5 text-right w-[180px]" }, "Bilty Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, filteredTrips.map((trip) => {
+        const lrNum = getLrNumber(trip);
+        const podSt = getPodStatus(trip);
+        const clObj = getClientForTrip(trip);
+        const clientName = getClientName(trip);
+        const podFiles = getPodFiles(trip);
+        const hasFile = podFiles.length > 0;
+        const hasLink = !!(trip.pod_link && typeof trip.pod_link === "string" && trip.pod_link.trim() !== "");
+        const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
+        const cInfo = getPodCourierInfo(trip, isReq);
+        return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-800/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg text-xs" }, lrNum), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setEditLrTrip(trip);
+              setNewLrNumber(lrNum);
+            },
+            className: "text-slate-500 hover:text-slate-300 text-[10px] underline cursor-pointer",
+            title: "Edit LR Number"
+          },
+          "Edit"
+        )), /* @__PURE__ */ React.createElement("p", { className: "font-mono font-bold text-white text-xs mt-1" }, trip.trip_id || trip.id?.slice(0, 10) || "TRIP"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-400 font-mono mt-0.5" }, formatTripDate(trip.date))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("p", { className: "font-bold text-slate-100 text-sm" }, clientName), isReq ? /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" }, "Mandated POD") : /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] text-slate-500 bg-slate-800 border border-slate-700" }, "Optional")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-300 font-medium mt-1" }, formatRoute(trip)), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-slate-400 font-mono mt-0.5 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3 h-3 text-slate-500" }), trip.truck_number || "TG12U2637", " ", trip.driver_name ? "\u2022 " + trip.driver_name : "")), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified" : podSt === "Uploaded" ? "\u231B Uploaded" : "\u26A0\uFE0F Pending POD"), (hasFile || hasLink) && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleTogglePodVerify(trip),
+            className: "px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer " + (podSt === "Verified" ? "text-emerald-400 hover:underline" : "bg-emerald-600 hover:bg-emerald-500 text-white"),
+            title: podSt === "Verified" ? "Mark as Pending Review" : "Mark as Officially Verified"
+          },
+          podSt === "Verified" ? "Mark Pending" : "\u2713 Verify"
+        )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, hasFile ? /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => openPodViewer(trip),
+            className: "inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 border border-blue-500/30 rounded-lg text-xs font-semibold cursor-pointer transition"
+          },
+          /* @__PURE__ */ React.createElement(EyeIcon, { className: "w-3.5 h-3.5" }),
+          /* @__PURE__ */ React.createElement("span", null, podFiles.length > 1 ? "View (" + podFiles.length + ") Files" : "View Signed POD")
+        ) : hasLink ? /* @__PURE__ */ React.createElement(
+          "a",
+          {
+            href: trip.pod_link,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "text-blue-400 underline text-xs font-mono"
+          },
+          "External Link \u2197"
+        ) : null, /* @__PURE__ */ React.createElement(
+          "label",
+          {
+            htmlFor: "pod-upload-" + trip.id,
+            className: "inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold cursor-pointer transition",
+            title: "Upload or Add Pages"
+          },
+          /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-3.5 h-3.5" }),
+          /* @__PURE__ */ React.createElement("span", null, uploadingTripId === trip.id ? "Uploading..." : hasFile ? "+ Add" : "Upload POD"),
+          /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "file",
+              id: "pod-upload-" + trip.id,
+              className: "hidden",
+              multiple: true,
+              accept: "image/*,application/pdf",
+              onChange: (e) => handleUploadPod(e, trip.id, false)
+            }
+          )
+        )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
+          "a",
+          {
+            href: cInfo.trackingUrl,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "text-[10px] text-blue-400 hover:underline font-mono font-bold",
+            title: "Open live courier tracking"
+          },
+          "Track Live \u2197"
+        )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleOpenCourierModal(trip),
+            className: "px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition " + (isReq ? "bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30" : "bg-slate-800/40 hover:bg-slate-800/80 text-slate-400 border border-slate-700/50"),
+            title: isReq ? "Log physical POD courier details" : "Optional courier details"
+          },
+          "\u{1F69A} ",
+          trip.pod_courier_awb ? "Edit Courier" : "Courier POD"
+        ), trip.pod_courier_awb && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleSendCourierWhatsApp(trip),
+            className: "p-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center justify-center cursor-pointer transition",
+            title: "Send WhatsApp courier dispatch update to client"
+          },
+          "\u{1F4F2}"
+        )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pr-5 text-right" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setViewingLr(trip);
+              setLrCopyType("Transporter Copy");
+              setPreviewScale(0.75);
+            },
+            className: "px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 shadow cursor-pointer transition",
+            title: "Print Linked A4 Bilty"
+          },
+          /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-3.5 h-3.5" }),
+          /* @__PURE__ */ React.createElement("span", null, "Print LR")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleShareWhatsApp(trip),
+            className: "p-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-lg cursor-pointer transition",
+            title: "Share on WhatsApp"
+          },
+          /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-3.5 h-3.5" })
+        ))));
+      })))), /* @__PURE__ */ React.createElement("div", { className: "block md:hidden divide-y divide-slate-800/80" }, filteredTrips.map((trip) => {
+        const lrNum = getLrNumber(trip);
+        const podSt = getPodStatus(trip);
+        const clObj = getClientForTrip(trip);
+        const clientName = getClientName(trip);
+        const podFiles = getPodFiles(trip);
+        const hasFile = podFiles.length > 0;
+        const hasLink = !!(trip.pod_link && typeof trip.pod_link === "string" && trip.pod_link.trim() !== "");
+        const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
+        const cInfo = getPodCourierInfo(trip, isReq);
+        return /* @__PURE__ */ React.createElement("div", { key: trip.id, className: "p-4 space-y-3 bg-slate-900/60 hover:bg-slate-900/90 transition-colors" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-xs text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-slate-400 font-semibold" }, trip.trip_id || trip.id?.slice(0, 8))), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified" : podSt === "Uploaded" ? "\u231B Uploaded" : "\u26A0\uFE0F Pending POD")), /* @__PURE__ */ React.createElement("div", { className: "bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("p", { className: "font-bold text-white text-sm truncate" }, clientName), isReq ? /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0" }, "Mandated POD") : /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] text-slate-400 bg-slate-800 border border-slate-700 shrink-0" }, "Optional")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 text-xs text-slate-300" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Route:"), /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-slate-200" }, formatRoute(trip))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60 font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3.5 h-3.5 text-slate-500" }), trip.truck_number || "TG12U2637", " ", trip.driver_name ? "\u2022 " + trip.driver_name : ""), /* @__PURE__ */ React.createElement("span", null, formatTripDate(trip.date)))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 bg-slate-950/50 px-3 py-2 rounded-xl border border-slate-800/50 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
+          "a",
+          {
+            href: cInfo.trackingUrl,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "text-[10px] text-blue-400 font-mono font-bold hover:underline"
+          },
+          "Track Live \u2197"
+        )), trip.pod_courier_awb && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleSendCourierWhatsApp(trip),
+            className: "p-1 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shrink-0",
+            title: "Send WhatsApp courier dispatch update"
+          },
+          "\u{1F4F2} WhatsApp"
+        )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 pt-1" }, hasFile ? /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => openPodViewer(trip),
+            className: "h-10 px-3 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement(EyeIcon, { className: "w-4 h-4" }),
+          /* @__PURE__ */ React.createElement("span", null, "View POD (", podFiles.length, ")")
+        ) : hasLink ? /* @__PURE__ */ React.createElement(
+          "a",
+          {
+            href: trip.pod_link,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "h-10 px-3 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement("span", null, "External Link \u2197")
+        ) : /* @__PURE__ */ React.createElement(
+          "label",
+          {
+            htmlFor: "mobile-pod-upload-" + trip.id,
+            className: "h-10 px-3 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-4 h-4" }),
+          /* @__PURE__ */ React.createElement("span", null, uploadingTripId === trip.id ? "Uploading..." : "Upload POD"),
+          /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "file",
+              id: "mobile-pod-upload-" + trip.id,
+              className: "hidden",
+              multiple: true,
+              accept: "image/*,application/pdf",
+              onChange: (e) => handleUploadPod(e, trip.id, false)
+            }
+          )
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleOpenCourierModal(trip),
+            className: "h-10 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement("span", null, "\u{1F69A} ", trip.pod_courier_awb ? "Edit Courier" : "Courier POD")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setViewingLr(trip);
+              setLrCopyType("Transporter Copy");
+              setPreviewScale(0.75);
+            },
+            className: "h-10 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-4 h-4" }),
+          /* @__PURE__ */ React.createElement("span", null, "Print LR / Bilty")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleShareWhatsApp(trip),
+            className: "h-10 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
+          },
+          /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-4 h-4" }),
+          /* @__PURE__ */ React.createElement("span", null, "Share LR")
+        )));
+      })))
+    ))),
+    viewingLr && (() => {
+      const consignor = getConsignor(viewingLr);
+      const consignee = getConsignee(viewingLr);
+      const vehicle = getVehicleAndCrew(viewingLr);
+      const routeInfo = parseRoute(viewingLr);
+      const goods = getGoodsManifest(viewingLr);
+      const freight = getFreightCharges(viewingLr);
+      const sealNo = getSealNumber(viewingLr);
+      return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-1 sm:p-3 overflow-y-auto animate-in fade-in duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "px-3 py-1 font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-xs" }, getLrNumber(viewingLr)), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]" }, ["Transporter Copy", "Consignor Copy", "Consignee Copy", "Driver Copy"].map((copy) => /* @__PURE__ */ React.createElement(
+        "button",
         {
-          type: "file",
-          id: "pod-upload-" + trip.id,
-          className: "hidden",
-          multiple: true,
-          accept: "image/*,application/pdf",
-          onChange: (e) => handleUploadPod(e, trip.id, false)
-        }
-      )
-    )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
-      "a",
-      {
-        href: cInfo.trackingUrl,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        className: "text-[10px] text-blue-400 hover:underline font-mono font-bold",
-        title: "Open live courier tracking"
-      },
-      "Track Live \u2197"
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleOpenCourierModal(trip),
-        className: "px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition " + (isReq ? "bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30" : "bg-slate-800/40 hover:bg-slate-800/80 text-slate-400 border border-slate-700/50"),
-        title: isReq ? "Log physical POD courier details" : "Optional courier details"
-      },
-      "\u{1F69A} ",
-      trip.pod_courier_awb ? "Edit Courier" : "Courier POD"
-    ), trip.pod_courier_awb && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleSendCourierWhatsApp(trip),
-        className: "p-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center justify-center cursor-pointer transition",
-        title: "Send WhatsApp courier dispatch update to client"
-      },
-      "\u{1F4F2}"
-    )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pr-5 text-right" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          setViewingLr(trip);
-          setLrCopyType("Transporter Copy");
-          setPreviewScale(0.75);
+          key: copy,
+          onClick: () => setLrCopyType(copy),
+          className: "px-2.5 py-1 rounded-md font-semibold cursor-pointer transition " + (lrCopyType === copy ? "bg-amber-500 text-slate-950 font-bold shadow" : "text-slate-400 hover:text-white")
         },
-        className: "px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 shadow cursor-pointer transition",
-        title: "Print Linked A4 Bilty"
-      },
-      /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-3.5 h-3.5" }),
-      /* @__PURE__ */ React.createElement("span", null, "Print LR")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleShareWhatsApp(trip),
-        className: "p-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-lg cursor-pointer transition",
-        title: "Share on WhatsApp"
-      },
-      /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-3.5 h-3.5" })
-    ))));
-  })))), /* @__PURE__ */ React.createElement("div", { className: "block md:hidden divide-y divide-slate-800/80" }, filteredTrips.map((trip) => {
-    const lrNum = getLrNumber(trip);
-    const podSt = getPodStatus(trip);
-    const clObj = getClientForTrip(trip);
-    const clientName = getClientName(trip);
-    const podFiles = getPodFiles(trip);
-    const hasFile = podFiles.length > 0;
-    const hasLink = !!(trip.pod_link && typeof trip.pod_link === "string" && trip.pod_link.trim() !== "");
-    const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
-    const cInfo = getPodCourierInfo(trip, isReq);
-    return /* @__PURE__ */ React.createElement("div", { key: trip.id, className: "p-4 space-y-3 bg-slate-900/60 hover:bg-slate-900/90 transition-colors" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-xs text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-slate-400 font-semibold" }, trip.trip_id || trip.id?.slice(0, 8))), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border " + (podSt === "Verified" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : podSt === "Uploaded" ? "bg-blue-500/15 text-blue-400 border-blue-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30") }, podSt === "Verified" ? "\u2713 Verified" : podSt === "Uploaded" ? "\u231B Uploaded" : "\u26A0\uFE0F Pending POD")), /* @__PURE__ */ React.createElement("div", { className: "bg-slate-950/80 p-3 rounded-xl border border-slate-800/80 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("p", { className: "font-bold text-white text-sm truncate" }, clientName), isReq ? /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0" }, "Mandated POD") : /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] text-slate-400 bg-slate-800 border border-slate-700 shrink-0" }, "Optional")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 text-xs text-slate-300" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Route:"), /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-slate-200" }, formatRoute(trip))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60 font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-3.5 h-3.5 text-slate-500" }), trip.truck_number || "TG12U2637", " ", trip.driver_name ? "\u2022 " + trip.driver_name : ""), /* @__PURE__ */ React.createElement("span", null, formatTripDate(trip.date)))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 bg-slate-950/50 px-3 py-2 rounded-xl border border-slate-800/50 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] border " + cInfo.badgeClass }, cInfo.badgeText), cInfo.trackingUrl && /* @__PURE__ */ React.createElement(
-      "a",
-      {
-        href: cInfo.trackingUrl,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        className: "text-[10px] text-blue-400 font-mono font-bold hover:underline"
-      },
-      "Track Live \u2197"
-    )), trip.pod_courier_awb && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleSendCourierWhatsApp(trip),
-        className: "p-1 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition shrink-0",
-        title: "Send WhatsApp courier dispatch update"
-      },
-      "\u{1F4F2} WhatsApp"
-    )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 pt-1" }, hasFile ? /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => openPodViewer(trip),
-        className: "h-10 px-3 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement(EyeIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, "View POD (", podFiles.length, ")")
-    ) : hasLink ? /* @__PURE__ */ React.createElement(
-      "a",
-      {
-        href: trip.pod_link,
-        target: "_blank",
-        rel: "noopener noreferrer",
-        className: "h-10 px-3 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement("span", null, "External Link \u2197")
-    ) : /* @__PURE__ */ React.createElement(
-      "label",
-      {
-        htmlFor: "mobile-pod-upload-" + trip.id,
-        className: "h-10 px-3 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, uploadingTripId === trip.id ? "Uploading..." : "Upload POD"),
-      /* @__PURE__ */ React.createElement(
-        "input",
+        copy.replace(" Copy", "")
+      )))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800 text-xs" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400 text-[11px] font-semibold mr-1" }, "Preview Zoom:"), /* @__PURE__ */ React.createElement(
+        "button",
         {
-          type: "file",
-          id: "mobile-pod-upload-" + trip.id,
-          className: "hidden",
-          multiple: true,
-          accept: "image/*,application/pdf",
-          onChange: (e) => handleUploadPod(e, trip.id, false)
-        }
-      )
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleOpenCourierModal(trip),
-        className: "h-10 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement("span", null, "\u{1F69A} ", trip.pod_courier_awb ? "Edit Courier" : "Courier POD")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          setViewingLr(trip);
-          setLrCopyType("Transporter Copy");
-          setPreviewScale(0.75);
+          type: "button",
+          onClick: () => setPreviewScale((s) => Math.max(0.4, Number((s - 0.1).toFixed(2)))),
+          className: "w-6 h-6 rounded flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition",
+          title: "Zoom Out"
         },
-        className: "h-10 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, "Print LR / Bilty")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleShareWhatsApp(trip),
-        className: "h-10 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-600/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-95"
-      },
-      /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, "Share LR")
-    )));
-  })))
-))), viewingLr && (() => {
-    const consignor = getConsignor(viewingLr);
-    const consignee = getConsignee(viewingLr);
-    const vehicle = getVehicleAndCrew(viewingLr);
-    const routeInfo = parseRoute(viewingLr);
-    const goods = getGoodsManifest(viewingLr);
-    const freight = getFreightCharges(viewingLr);
-    const sealNo = getSealNumber(viewingLr);
-    return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-1 sm:p-3 overflow-y-auto animate-in fade-in duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "px-3 py-1 font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-xs" }, getLrNumber(viewingLr)), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]" }, ["Transporter Copy", "Consignor Copy", "Consignee Copy", "Driver Copy"].map((copy) => /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        key: copy,
-        onClick: () => setLrCopyType(copy),
-        className: "px-2.5 py-1 rounded-md font-semibold cursor-pointer transition " + (lrCopyType === copy ? "bg-amber-500 text-slate-950 font-bold shadow" : "text-slate-400 hover:text-white")
-      },
-      copy.replace(" Copy", "")
-    )))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800 text-xs" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400 text-[11px] font-semibold mr-1" }, "Preview Zoom:"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setPreviewScale((s) => Math.max(0.4, Number((s - 0.1).toFixed(2)))),
-        className: "w-6 h-6 rounded flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition",
-        title: "Zoom Out"
-      },
-      "-"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setPreviewScale(0.72),
-        className: "px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition " + (previewScale === 0.72 ? "bg-amber-500 text-slate-950 font-black" : "bg-slate-800 text-slate-300 hover:text-white"),
-        title: "Fit whole document on screen without browser zoom"
-      },
-      "Fit Screen"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setPreviewScale(1),
-        className: "px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition " + (previewScale === 1 ? "bg-amber-500 text-slate-950 font-black" : "bg-slate-800 text-slate-300 hover:text-white"),
-        title: "100% Actual Size"
-      },
-      "100%"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setPreviewScale((s) => Math.min(1.5, Number((s + 0.1).toFixed(2)))),
-        className: "w-6 h-6 rounded flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition",
-        title: "Zoom In"
-      },
-      "+"
-    ), /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 font-mono text-[11px] ml-1 font-bold" }, Math.round(previewScale * 100), "%")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => handleOpenEditConsignment(viewingLr),
-        className: "px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-blue-500/20 cursor-pointer transition",
-        title: "Edit Consignee, Invoice #, E-Way Bill #, Weight & Packages"
-      },
-      /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-3.5 h-3.5" }),
-      /* @__PURE__ */ React.createElement("span", null, "Edit LR Details")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: handlePrintLrIframe,
-        className: "px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 cursor-pointer transition"
-      },
-      /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-4 h-4" }),
-      /* @__PURE__ */ React.createElement("span", null, "Print A4 / PDF")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => handleShareWhatsApp(viewingLr),
-        className: "px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition"
-      },
-      /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-3.5 h-3.5" }),
-      /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "WhatsApp")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => setViewingLr(null),
-        className: "p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition cursor-pointer"
-      },
-      /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" })
-    ))), /* @__PURE__ */ React.createElement("div", { className: "p-3 sm:p-5 overflow-auto flex-1 flex justify-center items-start bg-slate-950/90 min-h-[450px]" }, /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        style: {
-          transform: "scale(" + previewScale + ")",
-          transformOrigin: "top center",
-          transition: "transform 0.15s ease-out",
-          marginBottom: previewScale < 1 ? "-" + Math.round((1 - previewScale) * 1160) + "px" : "20px"
-        }
-      },
-      /* @__PURE__ */ React.createElement(
+        "-"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => setPreviewScale(0.72),
+          className: "px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition " + (previewScale === 0.72 ? "bg-amber-500 text-slate-950 font-black" : "bg-slate-800 text-slate-300 hover:text-white"),
+          title: "Fit whole document on screen without browser zoom"
+        },
+        "Fit Screen"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => setPreviewScale(1),
+          className: "px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition " + (previewScale === 1 ? "bg-amber-500 text-slate-950 font-black" : "bg-slate-800 text-slate-300 hover:text-white"),
+          title: "100% Actual Size"
+        },
+        "100%"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => setPreviewScale((s) => Math.min(1.5, Number((s + 0.1).toFixed(2)))),
+          className: "w-6 h-6 rounded flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer transition",
+          title: "Zoom In"
+        },
+        "+"
+      ), /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 font-mono text-[11px] ml-1 font-bold" }, Math.round(previewScale * 100), "%")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => handleOpenEditConsignment(viewingLr),
+          className: "px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-blue-500/20 cursor-pointer transition",
+          title: "Edit Consignee, Invoice #, E-Way Bill #, Weight & Packages"
+        },
+        /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-3.5 h-3.5" }),
+        /* @__PURE__ */ React.createElement("span", null, "Edit LR Details")
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: handlePrintLrIframe,
+          className: "px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 cursor-pointer transition"
+        },
+        /* @__PURE__ */ React.createElement(PrinterIcon, { className: "w-4 h-4" }),
+        /* @__PURE__ */ React.createElement("span", null, "Print A4 / PDF")
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => handleShareWhatsApp(viewingLr),
+          className: "px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition"
+        },
+        /* @__PURE__ */ React.createElement(ShareIcon, { className: "w-3.5 h-3.5" }),
+        /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "WhatsApp")
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => setViewingLr(null),
+          className: "p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition cursor-pointer"
+        },
+        /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" })
+      ))), /* @__PURE__ */ React.createElement("div", { className: "p-3 sm:p-5 overflow-auto flex-1 flex justify-center items-start bg-slate-950/90 min-h-[450px]" }, /* @__PURE__ */ React.createElement(
         "div",
         {
-          id: "lr-printable-area",
           style: {
-            width: "790px",
-            backgroundColor: "#ffffff",
-            color: "#0f172a",
-            padding: "22px 24px",
-            borderRadius: "2px",
-            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
-            fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-            fontSize: "10.5px",
-            lineHeight: 1.35,
-            border: "2px solid #0f172a",
-            position: "relative",
-            overflow: "hidden"
+            transform: "scale(" + previewScale + ")",
+            transformOrigin: "top center",
+            transition: "transform 0.15s ease-out",
+            marginBottom: previewScale < 1 ? "-" + Math.round((1 - previewScale) * 1160) + "px" : "20px"
           }
         },
         /* @__PURE__ */ React.createElement(
           "div",
           {
+            id: "lr-printable-area",
             style: {
-              position: "absolute",
-              top: "52%",
-              left: "50%",
-              transform: "translate(-50%, -50%) rotate(-30deg)",
-              pointerEvents: "none",
-              opacity: 0.035,
-              fontSize: "52px",
-              fontWeight: 900,
-              letterSpacing: "4px",
+              width: "790px",
+              backgroundColor: "#ffffff",
               color: "#0f172a",
-              whiteSpace: "nowrap",
-              userSelect: "none",
-              zIndex: 0
+              padding: "22px 24px",
+              borderRadius: "2px",
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
+              fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+              fontSize: "10.5px",
+              lineHeight: 1.35,
+              border: "2px solid #0f172a",
+              position: "relative",
+              overflow: "hidden"
             }
           },
-          lrCopyType.toUpperCase()
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: { borderBottom: "2px solid #0f172a", paddingBottom: "10px", marginBottom: "10px", position: "relative", zIndex: 1 } },
-          /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "14px" } },
-            /* @__PURE__ */ React.createElement("div", { style: { display: "flex", alignItems: "flex-start", gap: "12px", flex: 1 } },
-              /* @__PURE__ */ React.createElement("img", {
-                src: companySettings.logo_url || "/logo.png",
-                onError: (e) => { e.target.src = "/logo.png"; },
-                alt: "Logo",
-                style: { height: "58px", width: "auto", maxWidth: "74px", objectFit: "contain", border: "1px solid #cbd5e1", borderRadius: "3px", padding: "2px", backgroundColor: "#ffffff" }
-              }),
-              /* @__PURE__ */ React.createElement("div", null,
-                /* @__PURE__ */ React.createElement("h1", { style: { fontSize: "20px", fontWeight: 900, letterSpacing: "0.3px", color: "#0f172a", margin: 0, textTransform: "uppercase" } }, companySettings.company_name),
-                /* @__PURE__ */ React.createElement("p", { style: { fontSize: "9.5px", fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "1.2px", margin: "2px 0 3px" } }, companySettings.tagline || "Goods Transport Operators & Fleet Contractors"),
-                /* @__PURE__ */ React.createElement("p", { style: { fontSize: "9px", color: "#334155", margin: 0, lineHeight: 1.3, maxWidth: "430px" } }, companySettings.company_address),
-                /* @__PURE__ */ React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: "10px", fontSize: "8.8px", color: "#334155", fontWeight: 600, marginTop: "3px" } },
-                  /* @__PURE__ */ React.createElement("span", null, "Ph: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, companySettings.company_phone)),
-                  /* @__PURE__ */ React.createElement("span", { style: { color: "#94a3b8" } }, "|"),
-                  /* @__PURE__ */ React.createElement("span", null, "Email: ", companySettings.company_email),
-                  /* @__PURE__ */ React.createElement("span", { style: { color: "#94a3b8" } }, "|"),
-                  /* @__PURE__ */ React.createElement("span", null, "Web: ", companySettings.company_website)
-                ),
-                /* @__PURE__ */ React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "5px" } },
-                  /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "2px", padding: "1px 6px", fontSize: "8.5px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" } }, "GSTIN: ", companySettings.company_gstin),
-                  /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "2px", padding: "1px 6px", fontSize: "8.5px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" } }, "PAN: ", companySettings.pan_number || companySettings.company_pan),
-                  companySettings.msme_number ? /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "2px", padding: "1px 6px", fontSize: "8.5px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" } }, "MSME: ", companySettings.msme_number) : null
-                )
-              )
-            ),
-            /* @__PURE__ */ React.createElement("div", { style: { textAlign: "right", minWidth: "205px" } },
-              /* @__PURE__ */ React.createElement("div", { style: { backgroundColor: "#0f172a", color: "#ffffff", padding: "6px 12px", borderRadius: "2px", textAlign: "center" } },
-                /* @__PURE__ */ React.createElement("span", { style: { fontSize: "13px", fontWeight: 900, letterSpacing: "1.2px", textTransform: "uppercase", display: "block" } }, "LORRY RECEIPT"),
-                /* @__PURE__ */ React.createElement("span", { style: { fontSize: "8px", fontWeight: 600, letterSpacing: "1px", color: "#cbd5e1", textTransform: "uppercase" } }, "GOODS CONSIGNMENT NOTE")
-              ),
-              /* @__PURE__ */ React.createElement("div", { style: {
-                backgroundColor: "#f8fafc",
-                border: "1.5px solid #0f172a",
+          /* @__PURE__ */ React.createElement(
+            "div",
+            {
+              style: {
+                position: "absolute",
+                top: "52%",
+                left: "50%",
+                transform: "translate(-50%, -50%) rotate(-30deg)",
+                pointerEvents: "none",
+                opacity: 0.035,
+                fontSize: "52px",
+                fontWeight: 900,
+                letterSpacing: "4px",
                 color: "#0f172a",
-                borderRadius: "2px",
-                padding: "3px 8px",
-                marginTop: "5px",
-                textAlign: "center"
-              } },
-                /* @__PURE__ */ React.createElement("span", { style: { fontSize: "10px", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.8px" } }, lrCopyType.toUpperCase())
-              ),
-              /* @__PURE__ */ React.createElement("p", { style: { fontSize: "8px", color: "#475569", margin: "4px 0 0", fontWeight: 600 } }, "Subject to Carriage by Road Act, 2007")
-            )
-          )
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: {
-          display: "grid",
-          gridTemplateColumns: "1.15fr 0.85fr 0.9fr 1fr 1.1fr",
-          border: "1.5px solid #0f172a",
-          backgroundColor: "#f8fafc",
-          marginBottom: "10px",
-          position: "relative",
-          zIndex: 1
-        } },
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "LR / BILTY NO."),
-            /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 900, fontSize: "12.5px", color: "#0f172a" } }, getLrNumber(viewingLr))
+                whiteSpace: "nowrap",
+                userSelect: "none",
+                zIndex: 0
+              }
+            },
+            lrCopyType.toUpperCase()
           ),
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "BOOKING DATE"),
-            /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 800, fontSize: "10.5px", color: "#0f172a" } }, formatTripDate(viewingLr.date))
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "TRIP / MANIFEST ID"),
-            /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 800, fontSize: "10.5px", color: "#0f172a" } }, viewingLr.trip_id || viewingLr.id)
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1", backgroundColor: sealNo !== "-" ? "#fefce8" : "#f8fafc" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "SEAL NUMBER(S)"),
-            /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 900, fontSize: "10.5px", color: sealNo !== "-" ? "#92400e" : "#64748b" } }, sealNo)
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "6px 8px" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "E-WAY BILL NO."),
-            /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 800, fontSize: "10px", color: "#0f172a" } }, goods.ewayBill)
-          )
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: {
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr 1fr",
-          border: "1px solid #cbd5e1",
-          marginBottom: "10px",
-          fontSize: "9.5px",
-          position: "relative",
-          zIndex: 1
-        } },
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "8px 10px", borderRight: "1px solid #cbd5e1", backgroundColor: "#ffffff" } },
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "VEHICLE & DRIVER DETAILS"),
-            /* @__PURE__ */ React.createElement("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", marginBottom: "5px" } },
-              /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f1f5f9", border: "1.5px solid #0f172a", color: "#0f172a", fontWeight: 900, fontFamily: "monospace", fontSize: "11px", padding: "1px 6px", borderRadius: "2px" } }, vehicle.truckNo),
-              vehicle.truckSize ? /* @__PURE__ */ React.createElement("span", { style: { fontSize: "8.5px", color: "#475569", fontWeight: 600 } }, vehicle.truckSize) : null
-            ),
-            /* @__PURE__ */ React.createElement("div", { style: { marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #e2e8f0", lineHeight: 1.4 } },
-              /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { style: { color: "#64748b", fontSize: "8.5px", fontWeight: 700 } }, "Driver: "), /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, vehicle.driverName)),
-              /* @__PURE__ */ React.createElement("div", { style: { fontFamily: "monospace", color: "#334155", fontSize: "9px" } }, "Mob: ", vehicle.driverPhone),
-              vehicle.licenseNo ? /* @__PURE__ */ React.createElement("div", { style: { fontSize: "8.5px", color: "#475569", fontFamily: "monospace" } }, "DL: ", vehicle.licenseNo) : null
-            )
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "8px 10px", borderRight: "1px solid #cbd5e1", backgroundColor: "#ffffff" } },
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "CONSIGNOR (SHIPPER)"),
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", fontSize: "10.5px", margin: "0 0 2px" } }, consignor.name),
-            /* @__PURE__ */ React.createElement("p", { style: { color: "#334155", margin: "0 0 4px", lineHeight: 1.3 } }, consignor.address),
-            /* @__PURE__ */ React.createElement("p", { style: { fontFamily: "monospace", color: "#0f172a", margin: 0, fontSize: "9px" } }, "GSTIN: ", /* @__PURE__ */ React.createElement("b", null, consignor.gstin)),
-            /* @__PURE__ */ React.createElement("p", { style: { color: "#475569", fontSize: "8.5px", margin: "2px 0 0" } }, "State: ", consignor.stateCode, consignor.phone && consignor.phone !== "-" ? " | Ph: " + consignor.phone : "")
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { padding: "8px 10px", backgroundColor: "#ffffff" } },
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "CONSIGNEE (RECEIVER)"),
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", fontSize: "10.5px", margin: "0 0 2px" } }, consignee.name),
-            /* @__PURE__ */ React.createElement("p", { style: { color: "#334155", margin: "0 0 4px", lineHeight: 1.3 } }, consignee.address),
-            /* @__PURE__ */ React.createElement("p", { style: { fontFamily: "monospace", color: "#0f172a", margin: 0, fontSize: "9px" } }, "GSTIN: ", /* @__PURE__ */ React.createElement("b", null, consignee.gstin)),
-            /* @__PURE__ */ React.createElement("p", { style: { color: "#475569", fontSize: "8.5px", margin: "2px 0 0" } }, "Contact: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, consignee.phone))
-          )
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: {
-          backgroundColor: "#f8fafc",
-          border: "1px solid #cbd5e1",
-          padding: "6px 12px",
-          marginBottom: "10px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          fontSize: "9.5px",
-          position: "relative",
-          zIndex: 1
-        } },
-          /* @__PURE__ */ React.createElement("div", { style: { minWidth: "140px" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#64748b", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", display: "block" } }, "FROM (ORIGIN / LOADING)"),
-            /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, color: "#0f172a", fontSize: "11px" } }, routeInfo.origin)
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { flex: 1, display: "flex", alignItems: "center", gap: "8px" } },
-            /* @__PURE__ */ React.createElement("div", { style: { flex: 1, height: "1px", backgroundColor: "#94a3b8" } }),
-            /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#ffffff", border: "1px solid #cbd5e1", padding: "2px 8px", borderRadius: "2px", fontSize: "8.5px", fontWeight: 800, color: "#0f172a", textTransform: "uppercase", whiteSpace: "nowrap" } },
-              viewingLr.kms ? viewingLr.kms + " KM TRANSIT" : "HIGHWAY TRANSIT",
-              viewingLr.trip_status ? " \u2022 " + String(viewingLr.trip_status).toUpperCase() : ""
-            ),
-            /* @__PURE__ */ React.createElement("div", { style: { flex: 1, height: "1px", backgroundColor: "#94a3b8" } }),
-            /* @__PURE__ */ React.createElement("span", { style: { fontSize: "10px", color: "#0f172a", fontWeight: 900, lineHeight: 1 } }, "\u25B6")
-          ),
-          /* @__PURE__ */ React.createElement("div", { style: { textAlign: "right", minWidth: "140px" } },
-            /* @__PURE__ */ React.createElement("span", { style: { color: "#64748b", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", display: "block" } }, "TO (DESTINATION / UNLOADING)"),
-            /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, color: "#0f172a", fontSize: "11px" } }, routeInfo.destination)
-          )
-        ),
-        /* @__PURE__ */ React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", marginBottom: "10px", fontSize: "9.5px", position: "relative", zIndex: 1 } },
-          /* @__PURE__ */ React.createElement("thead", null,
-            /* @__PURE__ */ React.createElement("tr", null,
-              /* @__PURE__ */ React.createElement("th", { style: { width: "26px", textAlign: "center", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "#"),
-              /* @__PURE__ */ React.createElement("th", { style: { width: "115px", textAlign: "center", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Packages & Type"),
-              /* @__PURE__ */ React.createElement("th", { style: { textAlign: "left", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px 8px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Description of Goods (Said to Contain)"),
-              /* @__PURE__ */ React.createElement("th", { style: { width: "115px", textAlign: "center", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Invoice / Challan #"),
-              /* @__PURE__ */ React.createElement("th", { style: { width: "85px", textAlign: "right", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Actual Wt"),
-              /* @__PURE__ */ React.createElement("th", { style: { width: "85px", textAlign: "right", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Charged Wt")
-            )
-          ),
-          /* @__PURE__ */ React.createElement("tbody", null,
-            /* @__PURE__ */ React.createElement("tr", { style: { backgroundColor: "#ffffff" } },
-              /* @__PURE__ */ React.createElement("td", { style: { textAlign: "center", border: "1px solid #cbd5e1", padding: "8px 6px", color: "#0f172a", fontWeight: 700, backgroundColor: "#ffffff" } }, "1"),
-              /* @__PURE__ */ React.createElement("td", { style: { textAlign: "center", fontWeight: 700, border: "1px solid #cbd5e1", padding: "8px 6px", color: "#0f172a", backgroundColor: "#ffffff" } }, goods.packages),
-              /* @__PURE__ */ React.createElement("td", { style: { border: "1px solid #cbd5e1", padding: "8px", backgroundColor: "#ffffff" } },
-                /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 800, color: "#0f172a", display: "block" } }, goods.description),
-                /* @__PURE__ */ React.createElement("span", { style: { display: "block", fontSize: "8px", color: "#64748b", marginTop: "2px" } },
-                  "Said to Contain \u2022 Owner's Risk",
-                  sealNo !== "-" ? " \u2022 Container Seal #: " + sealNo : ""
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: { borderBottom: "2px solid #0f172a", paddingBottom: "10px", marginBottom: "10px", position: "relative", zIndex: 1 } },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "14px" } },
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { style: { display: "flex", alignItems: "flex-start", gap: "12px", flex: 1 } },
+                /* @__PURE__ */ React.createElement("img", {
+                  src: companySettings.logo_url || "/logo.png",
+                  onError: (e) => {
+                    e.target.src = "/logo.png";
+                  },
+                  alt: "Logo",
+                  style: { height: "58px", width: "auto", maxWidth: "74px", objectFit: "contain", border: "1px solid #cbd5e1", borderRadius: "3px", padding: "2px", backgroundColor: "#ffffff" }
+                }),
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  null,
+                  /* @__PURE__ */ React.createElement("h1", { style: { fontSize: "20px", fontWeight: 900, letterSpacing: "0.3px", color: "#0f172a", margin: 0, textTransform: "uppercase" } }, companySettings.company_name),
+                  /* @__PURE__ */ React.createElement("p", { style: { fontSize: "9.5px", fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "1.2px", margin: "2px 0 3px" } }, companySettings.tagline || "Goods Transport Operators & Fleet Contractors"),
+                  /* @__PURE__ */ React.createElement("p", { style: { fontSize: "9px", color: "#334155", margin: 0, lineHeight: 1.3, maxWidth: "430px" } }, companySettings.company_address),
+                  /* @__PURE__ */ React.createElement(
+                    "div",
+                    { style: { display: "flex", flexWrap: "wrap", gap: "10px", fontSize: "8.8px", color: "#334155", fontWeight: 600, marginTop: "3px" } },
+                    /* @__PURE__ */ React.createElement("span", null, "Ph: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, companySettings.company_phone)),
+                    /* @__PURE__ */ React.createElement("span", { style: { color: "#94a3b8" } }, "|"),
+                    /* @__PURE__ */ React.createElement("span", null, "Email: ", companySettings.company_email),
+                    /* @__PURE__ */ React.createElement("span", { style: { color: "#94a3b8" } }, "|"),
+                    /* @__PURE__ */ React.createElement("span", null, "Web: ", companySettings.company_website)
+                  ),
+                  /* @__PURE__ */ React.createElement(
+                    "div",
+                    { style: { display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "5px" } },
+                    /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "2px", padding: "1px 6px", fontSize: "8.5px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" } }, "GSTIN: ", companySettings.company_gstin),
+                    /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "2px", padding: "1px 6px", fontSize: "8.5px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" } }, "PAN: ", companySettings.pan_number || companySettings.company_pan),
+                    companySettings.msme_number ? /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "2px", padding: "1px 6px", fontSize: "8.5px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" } }, "MSME: ", companySettings.msme_number) : null
+                  )
                 )
               ),
-              /* @__PURE__ */ React.createElement("td", { style: { textAlign: "center", fontFamily: "monospace", border: "1px solid #cbd5e1", padding: "8px 6px", fontWeight: 700, color: "#0f172a", backgroundColor: "#ffffff" } }, goods.invoiceNo),
-              /* @__PURE__ */ React.createElement("td", { style: { textAlign: "right", fontFamily: "monospace", border: "1px solid #cbd5e1", padding: "8px 6px", color: "#0f172a", backgroundColor: "#ffffff" } }, goods.actualWeight),
-              /* @__PURE__ */ React.createElement("td", { style: { textAlign: "right", fontFamily: "monospace", fontWeight: 800, color: "#0f172a", border: "1px solid #cbd5e1", padding: "8px 6px", backgroundColor: "#ffffff" } }, goods.chargedWeight)
-            )
-          )
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: "10px", marginBottom: "10px", fontSize: "9.5px", position: "relative", zIndex: 1 } },
-          /* @__PURE__ */ React.createElement("div", { style: { border: "1px solid #cbd5e1", padding: "8px 10px", backgroundColor: "#ffffff" } },
-            /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", display: "block", marginBottom: "4px", fontSize: "8.5px", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px" } }, "CONSIGNMENT & GST DECLARATION"),
-            /* @__PURE__ */ React.createElement("div", { style: { lineHeight: 1.5, color: "#334155" } },
-              /* @__PURE__ */ React.createElement("p", { style: { margin: "0 0 2px" } }, "Billing Mode: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, freight.paymentTerms)),
-              /* @__PURE__ */ React.createElement("p", { style: { margin: "0 0 2px" } }, "GST Liability: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, "Reverse Charge Mechanism (RCM) u/s 9(3) CGST Act, 2017")),
-              /* @__PURE__ */ React.createElement("p", { style: { margin: "0 0 2px" } }, "Transit Risk: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, "Owner's Risk (Goods insured by Consignor / Consignee)")),
-              /* @__PURE__ */ React.createElement("p", { style: { margin: 0, fontSize: "8.5px", color: "#64748b" } }, "Note: Signed Consignee Copy / POD is mandatory for freight settlement.")
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { style: { textAlign: "right", minWidth: "205px" } },
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { style: { backgroundColor: "#0f172a", color: "#ffffff", padding: "6px 12px", borderRadius: "2px", textAlign: "center" } },
+                  /* @__PURE__ */ React.createElement("span", { style: { fontSize: "13px", fontWeight: 900, letterSpacing: "1.2px", textTransform: "uppercase", display: "block" } }, "LORRY RECEIPT"),
+                  /* @__PURE__ */ React.createElement("span", { style: { fontSize: "8px", fontWeight: 600, letterSpacing: "1px", color: "#cbd5e1", textTransform: "uppercase" } }, "GOODS CONSIGNMENT NOTE")
+                ),
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { style: {
+                    backgroundColor: "#f8fafc",
+                    border: "1.5px solid #0f172a",
+                    color: "#0f172a",
+                    borderRadius: "2px",
+                    padding: "3px 8px",
+                    marginTop: "5px",
+                    textAlign: "center"
+                  } },
+                  /* @__PURE__ */ React.createElement("span", { style: { fontSize: "10px", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.8px" } }, lrCopyType.toUpperCase())
+                ),
+                /* @__PURE__ */ React.createElement("p", { style: { fontSize: "8px", color: "#475569", margin: "4px 0 0", fontWeight: 600 } }, "Subject to Carriage by Road Act, 2007")
+              )
             )
           ),
-          /* @__PURE__ */ React.createElement("div", { style: { border: "1px solid #cbd5e1", padding: "8px 10px", backgroundColor: "#f8fafc", display: "flex", flexDirection: "column", justifyContent: "space-between" } },
-            /* @__PURE__ */ React.createElement("div", null,
-              /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", display: "block", marginBottom: "4px", fontSize: "8.5px", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px" } }, "FREIGHT & RATE PARTICULARS"),
-              /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", padding: "2.5px 0" } },
-                /* @__PURE__ */ React.createElement("span", { style: { color: "#334155" } }, "Freight Charges"),
-                /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 800, color: "#0f172a" } }, "AS AGREED")
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: {
+              display: "grid",
+              gridTemplateColumns: "1.15fr 0.85fr 0.9fr 1fr 1.1fr",
+              border: "1.5px solid #0f172a",
+              backgroundColor: "#f8fafc",
+              marginBottom: "10px",
+              position: "relative",
+              zIndex: 1
+            } },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "LR / BILTY NO."),
+              /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 900, fontSize: "12.5px", color: "#0f172a" } }, getLrNumber(viewingLr))
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "BOOKING DATE"),
+              /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 800, fontSize: "10.5px", color: "#0f172a" } }, formatTripDate(viewingLr.date))
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "TRIP / MANIFEST ID"),
+              /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 800, fontSize: "10.5px", color: "#0f172a" } }, viewingLr.trip_id || viewingLr.id)
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "6px 8px", borderRight: "1px solid #cbd5e1", backgroundColor: sealNo !== "-" ? "#fefce8" : "#f8fafc" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "SEAL NUMBER(S)"),
+              /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 900, fontSize: "10.5px", color: sealNo !== "-" ? "#92400e" : "#64748b" } }, sealNo)
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "6px 8px" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#475569", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", letterSpacing: "0.4px", display: "block" } }, "E-WAY BILL NO."),
+              /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 800, fontSize: "10px", color: "#0f172a" } }, goods.ewayBill)
+            )
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: {
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr 1fr",
+              border: "1px solid #cbd5e1",
+              marginBottom: "10px",
+              fontSize: "9.5px",
+              position: "relative",
+              zIndex: 1
+            } },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "8px 10px", borderRight: "1px solid #cbd5e1", backgroundColor: "#ffffff" } },
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "VEHICLE & DRIVER DETAILS"),
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", marginBottom: "5px" } },
+                /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f1f5f9", border: "1.5px solid #0f172a", color: "#0f172a", fontWeight: 900, fontFamily: "monospace", fontSize: "11px", padding: "1px 6px", borderRadius: "2px" } }, vehicle.truckNo),
+                vehicle.truckSize ? /* @__PURE__ */ React.createElement("span", { style: { fontSize: "8.5px", color: "#475569", fontWeight: 600 } }, vehicle.truckSize) : null
               ),
-              /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", padding: "2.5px 0", borderTop: "1px solid #e2e8f0" } },
-                /* @__PURE__ */ React.createElement("span", { style: { color: "#334155" } }, "Hamali / Detention"),
-                /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 700, color: "#0f172a" } }, "AS PER CONTRACT")
-              ),
-              /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", padding: "2.5px 0", borderTop: "1px solid #e2e8f0" } },
-                /* @__PURE__ */ React.createElement("span", { style: { color: "#334155" } }, "Payment Basis"),
-                /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 700, color: "#0f172a" } }, viewingLr.client_payment_status === "Paid" ? "PRE-PAID" : viewingLr.client_payment_status === "To Pay" ? "TO PAY" : "TO BE BILLED (TBB)")
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { style: { marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #e2e8f0", lineHeight: 1.4 } },
+                /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { style: { color: "#64748b", fontSize: "8.5px", fontWeight: 700 } }, "Driver: "), /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, vehicle.driverName)),
+                /* @__PURE__ */ React.createElement("div", { style: { fontFamily: "monospace", color: "#334155", fontSize: "9px" } }, "Mob: ", vehicle.driverPhone),
+                vehicle.licenseNo ? /* @__PURE__ */ React.createElement("div", { style: { fontSize: "8.5px", color: "#475569", fontFamily: "monospace" } }, "DL: ", vehicle.licenseNo) : null
               )
             ),
-            /* @__PURE__ */ React.createElement("div", { style: {
-              display: "flex",
-              justifyContent: "space-between",
-              padding: "6px 0 2px",
-              marginTop: "4px",
-              borderTop: "2px solid #0f172a",
-              fontSize: "10.5px",
-              fontWeight: 900
-            } },
-              /* @__PURE__ */ React.createElement("span", { style: { color: "#0f172a" } }, "TOTAL FREIGHT"),
-              /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", color: "#0f172a", letterSpacing: "0.5px" } }, "AS AGREED")
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "8px 10px", borderRight: "1px solid #cbd5e1", backgroundColor: "#ffffff" } },
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "CONSIGNOR (SHIPPER)"),
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", fontSize: "10.5px", margin: "0 0 2px" } }, consignor.name),
+              /* @__PURE__ */ React.createElement("p", { style: { color: "#334155", margin: "0 0 4px", lineHeight: 1.3 } }, consignor.address),
+              /* @__PURE__ */ React.createElement("p", { style: { fontFamily: "monospace", color: "#0f172a", margin: 0, fontSize: "9px" } }, "GSTIN: ", /* @__PURE__ */ React.createElement("b", null, consignor.gstin)),
+              /* @__PURE__ */ React.createElement("p", { style: { color: "#475569", fontSize: "8.5px", margin: "2px 0 0" } }, "State: ", consignor.stateCode, consignor.phone && consignor.phone !== "-" ? " | Ph: " + consignor.phone : "")
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { padding: "8px 10px", backgroundColor: "#ffffff" } },
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "CONSIGNEE (RECEIVER)"),
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", fontSize: "10.5px", margin: "0 0 2px" } }, consignee.name),
+              /* @__PURE__ */ React.createElement("p", { style: { color: "#334155", margin: "0 0 4px", lineHeight: 1.3 } }, consignee.address),
+              /* @__PURE__ */ React.createElement("p", { style: { fontFamily: "monospace", color: "#0f172a", margin: 0, fontSize: "9px" } }, "GSTIN: ", /* @__PURE__ */ React.createElement("b", null, consignee.gstin)),
+              /* @__PURE__ */ React.createElement("p", { style: { color: "#475569", fontSize: "8.5px", margin: "2px 0 0" } }, "Contact: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, consignee.phone))
             )
-          )
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: {
-          border: "1px solid #cbd5e1",
-          padding: "6px 8px",
-          marginBottom: "10px",
-          backgroundColor: "#f8fafc",
-          fontSize: "8px",
-          lineHeight: 1.35,
-          color: "#475569",
-          position: "relative",
-          zIndex: 1
-        } },
-          /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", margin: "0 0 2px", textTransform: "uppercase" } }, "Terms & Conditions (Carriage by Road Act, 2007):"),
-          /* @__PURE__ */ React.createElement("p", { style: { margin: 0 } }, "1. Consignment is accepted subject to standard carrier terms; goods are carried at Owner's Risk unless insured by consignor/consignee. 2. Carrier is not liable for delays caused by force majeure, traffic/weather disruptions, or statutory RTO/GST inspections. 3. Detention/demurrage charges apply after 24 hours of vehicle reporting at destination.")
-        ),
-        /* @__PURE__ */ React.createElement("div", { style: {
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr 1.2fr",
-          gap: "12px",
-          paddingTop: "8px",
-          borderTop: "1px solid #cbd5e1",
-          fontSize: "8.8px",
-          textAlign: "center",
-          position: "relative",
-          zIndex: 1
-        } },
-          /* @__PURE__ */ React.createElement("div", { style: { paddingTop: "28px", borderTop: "1px solid #94a3b8", marginTop: "8px" } },
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", margin: 0 } }, "CONSIGNOR SIGNATURE"),
-            /* @__PURE__ */ React.createElement("p", { style: { fontSize: "7.5px", color: "#64748b", margin: "2px 0 0" } }, "Shipper Verification & Handover")
           ),
-          /* @__PURE__ */ React.createElement("div", { style: { paddingTop: "28px", borderTop: "1px solid #94a3b8", marginTop: "8px" } },
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", margin: 0 } }, "DRIVER / RECEIVER SIGNATURE"),
-            /* @__PURE__ */ React.createElement("p", { style: { fontSize: "7.5px", color: "#64748b", margin: "2px 0 0" } }, "Vehicle Custody & Seal Intact Receipt")
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: {
+              backgroundColor: "#f8fafc",
+              border: "1px solid #cbd5e1",
+              padding: "6px 12px",
+              marginBottom: "10px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              fontSize: "9.5px",
+              position: "relative",
+              zIndex: 1
+            } },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { minWidth: "140px" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#64748b", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", display: "block" } }, "FROM (ORIGIN / LOADING)"),
+              /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, color: "#0f172a", fontSize: "11px" } }, routeInfo.origin)
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { flex: 1, display: "flex", alignItems: "center", gap: "8px" } },
+              /* @__PURE__ */ React.createElement("div", { style: { flex: 1, height: "1px", backgroundColor: "#94a3b8" } }),
+              /* @__PURE__ */ React.createElement(
+                "span",
+                { style: { backgroundColor: "#ffffff", border: "1px solid #cbd5e1", padding: "2px 8px", borderRadius: "2px", fontSize: "8.5px", fontWeight: 800, color: "#0f172a", textTransform: "uppercase", whiteSpace: "nowrap" } },
+                viewingLr.kms ? viewingLr.kms + " KM TRANSIT" : "HIGHWAY TRANSIT",
+                viewingLr.trip_status ? " \u2022 " + String(viewingLr.trip_status).toUpperCase() : ""
+              ),
+              /* @__PURE__ */ React.createElement("div", { style: { flex: 1, height: "1px", backgroundColor: "#94a3b8" } }),
+              /* @__PURE__ */ React.createElement("span", { style: { fontSize: "10px", color: "#0f172a", fontWeight: 900, lineHeight: 1 } }, "\u25B6")
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { textAlign: "right", minWidth: "140px" } },
+              /* @__PURE__ */ React.createElement("span", { style: { color: "#64748b", fontWeight: 800, fontSize: "7.8px", textTransform: "uppercase", display: "block" } }, "TO (DESTINATION / UNLOADING)"),
+              /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, color: "#0f172a", fontSize: "11px" } }, routeInfo.destination)
+            )
           ),
-          /* @__PURE__ */ React.createElement("div", { style: {
-            border: "1.5px solid #0f172a",
-            backgroundColor: "#f8fafc",
-            borderRadius: "2px",
-            padding: "6px 8px",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between"
-          } },
-            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, color: "#0f172a", margin: 0, fontSize: "8.5px", textTransform: "uppercase" } }, "FOR ", companySettings.company_name),
-            /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0 4px", fontSize: "11px", fontWeight: 800, color: "#0f172a", fontStyle: "italic", fontFamily: "Georgia, serif" } }, companySettings.signatory_name || "Vinod Kumar Rathod"),
-            /* @__PURE__ */ React.createElement("p", { style: { fontSize: "7.5px", fontWeight: 800, color: "#475569", margin: 0, textTransform: "uppercase" } }, companySettings.signatory_title || "Managing Director", " \u2022 AUTHORISED SIGNATORY")
+          /* @__PURE__ */ React.createElement(
+            "table",
+            { style: { width: "100%", borderCollapse: "collapse", marginBottom: "10px", fontSize: "9.5px", position: "relative", zIndex: 1 } },
+            /* @__PURE__ */ React.createElement(
+              "thead",
+              null,
+              /* @__PURE__ */ React.createElement(
+                "tr",
+                null,
+                /* @__PURE__ */ React.createElement("th", { style: { width: "26px", textAlign: "center", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "#"),
+                /* @__PURE__ */ React.createElement("th", { style: { width: "115px", textAlign: "center", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Packages & Type"),
+                /* @__PURE__ */ React.createElement("th", { style: { textAlign: "left", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px 8px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Description of Goods (Said to Contain)"),
+                /* @__PURE__ */ React.createElement("th", { style: { width: "115px", textAlign: "center", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Invoice / Challan #"),
+                /* @__PURE__ */ React.createElement("th", { style: { width: "85px", textAlign: "right", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Actual Wt"),
+                /* @__PURE__ */ React.createElement("th", { style: { width: "85px", textAlign: "right", backgroundColor: "#0f172a", color: "#ffffff", padding: "6px", border: "1px solid #0f172a", fontSize: "8.5px", textTransform: "uppercase" } }, "Charged Wt")
+              )
+            ),
+            /* @__PURE__ */ React.createElement(
+              "tbody",
+              null,
+              /* @__PURE__ */ React.createElement(
+                "tr",
+                { style: { backgroundColor: "#ffffff" } },
+                /* @__PURE__ */ React.createElement("td", { style: { textAlign: "center", border: "1px solid #cbd5e1", padding: "8px 6px", color: "#0f172a", fontWeight: 700, backgroundColor: "#ffffff" } }, "1"),
+                /* @__PURE__ */ React.createElement("td", { style: { textAlign: "center", fontWeight: 700, border: "1px solid #cbd5e1", padding: "8px 6px", color: "#0f172a", backgroundColor: "#ffffff" } }, goods.packages),
+                /* @__PURE__ */ React.createElement(
+                  "td",
+                  { style: { border: "1px solid #cbd5e1", padding: "8px", backgroundColor: "#ffffff" } },
+                  /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 800, color: "#0f172a", display: "block" } }, goods.description),
+                  /* @__PURE__ */ React.createElement(
+                    "span",
+                    { style: { display: "block", fontSize: "8px", color: "#64748b", marginTop: "2px" } },
+                    "Said to Contain \u2022 Owner's Risk",
+                    sealNo !== "-" ? " \u2022 Container Seal #: " + sealNo : ""
+                  )
+                ),
+                /* @__PURE__ */ React.createElement("td", { style: { textAlign: "center", fontFamily: "monospace", border: "1px solid #cbd5e1", padding: "8px 6px", fontWeight: 700, color: "#0f172a", backgroundColor: "#ffffff" } }, goods.invoiceNo),
+                /* @__PURE__ */ React.createElement("td", { style: { textAlign: "right", fontFamily: "monospace", border: "1px solid #cbd5e1", padding: "8px 6px", color: "#0f172a", backgroundColor: "#ffffff" } }, goods.actualWeight),
+                /* @__PURE__ */ React.createElement("td", { style: { textAlign: "right", fontFamily: "monospace", fontWeight: 800, color: "#0f172a", border: "1px solid #cbd5e1", padding: "8px 6px", backgroundColor: "#ffffff" } }, goods.chargedWeight)
+              )
+            )
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: { display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: "10px", marginBottom: "10px", fontSize: "9.5px", position: "relative", zIndex: 1 } },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { border: "1px solid #cbd5e1", padding: "8px 10px", backgroundColor: "#ffffff" } },
+              /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", display: "block", marginBottom: "4px", fontSize: "8.5px", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px" } }, "CONSIGNMENT & GST DECLARATION"),
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { style: { lineHeight: 1.5, color: "#334155" } },
+                /* @__PURE__ */ React.createElement("p", { style: { margin: "0 0 2px" } }, "Billing Mode: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, freight.paymentTerms)),
+                /* @__PURE__ */ React.createElement("p", { style: { margin: "0 0 2px" } }, "GST Liability: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, "Reverse Charge Mechanism (RCM) u/s 9(3) CGST Act, 2017")),
+                /* @__PURE__ */ React.createElement("p", { style: { margin: "0 0 2px" } }, "Transit Risk: ", /* @__PURE__ */ React.createElement("b", { style: { color: "#0f172a" } }, "Owner's Risk (Goods insured by Consignor / Consignee)")),
+                /* @__PURE__ */ React.createElement("p", { style: { margin: 0, fontSize: "8.5px", color: "#64748b" } }, "Note: Signed Consignee Copy / POD is mandatory for freight settlement.")
+              )
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { border: "1px solid #cbd5e1", padding: "8px 10px", backgroundColor: "#f8fafc", display: "flex", flexDirection: "column", justifyContent: "space-between" } },
+              /* @__PURE__ */ React.createElement(
+                "div",
+                null,
+                /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", display: "block", marginBottom: "4px", fontSize: "8.5px", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px" } }, "FREIGHT & RATE PARTICULARS"),
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { style: { display: "flex", justifyContent: "space-between", padding: "2.5px 0" } },
+                  /* @__PURE__ */ React.createElement("span", { style: { color: "#334155" } }, "Freight Charges"),
+                  /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 800, color: "#0f172a" } }, "AS AGREED")
+                ),
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { style: { display: "flex", justifyContent: "space-between", padding: "2.5px 0", borderTop: "1px solid #e2e8f0" } },
+                  /* @__PURE__ */ React.createElement("span", { style: { color: "#334155" } }, "Hamali / Detention"),
+                  /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 700, color: "#0f172a" } }, "AS PER CONTRACT")
+                ),
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { style: { display: "flex", justifyContent: "space-between", padding: "2.5px 0", borderTop: "1px solid #e2e8f0" } },
+                  /* @__PURE__ */ React.createElement("span", { style: { color: "#334155" } }, "Payment Basis"),
+                  /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", fontWeight: 700, color: "#0f172a" } }, viewingLr.client_payment_status === "Paid" ? "PRE-PAID" : viewingLr.client_payment_status === "To Pay" ? "TO PAY" : "TO BE BILLED (TBB)")
+                )
+              ),
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { style: {
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "6px 0 2px",
+                  marginTop: "4px",
+                  borderTop: "2px solid #0f172a",
+                  fontSize: "10.5px",
+                  fontWeight: 900
+                } },
+                /* @__PURE__ */ React.createElement("span", { style: { color: "#0f172a" } }, "TOTAL FREIGHT"),
+                /* @__PURE__ */ React.createElement("span", { style: { fontFamily: "monospace", color: "#0f172a", letterSpacing: "0.5px" } }, "AS AGREED")
+              )
+            )
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: {
+              border: "1px solid #cbd5e1",
+              padding: "6px 8px",
+              marginBottom: "10px",
+              backgroundColor: "#f8fafc",
+              fontSize: "8px",
+              lineHeight: 1.35,
+              color: "#475569",
+              position: "relative",
+              zIndex: 1
+            } },
+            /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", margin: "0 0 2px", textTransform: "uppercase" } }, "Terms & Conditions (Carriage by Road Act, 2007):"),
+            /* @__PURE__ */ React.createElement("p", { style: { margin: 0 } }, "1. Consignment is accepted subject to standard carrier terms; goods are carried at Owner's Risk unless insured by consignor/consignee. 2. Carrier is not liable for delays caused by force majeure, traffic/weather disruptions, or statutory RTO/GST inspections. 3. Detention/demurrage charges apply after 24 hours of vehicle reporting at destination.")
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { style: {
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr 1.2fr",
+              gap: "12px",
+              paddingTop: "8px",
+              borderTop: "1px solid #cbd5e1",
+              fontSize: "8.8px",
+              textAlign: "center",
+              position: "relative",
+              zIndex: 1
+            } },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { paddingTop: "28px", borderTop: "1px solid #94a3b8", marginTop: "8px" } },
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", margin: 0 } }, "CONSIGNOR SIGNATURE"),
+              /* @__PURE__ */ React.createElement("p", { style: { fontSize: "7.5px", color: "#64748b", margin: "2px 0 0" } }, "Shipper Verification & Handover")
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: { paddingTop: "28px", borderTop: "1px solid #94a3b8", marginTop: "8px" } },
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 800, color: "#0f172a", margin: 0 } }, "DRIVER / RECEIVER SIGNATURE"),
+              /* @__PURE__ */ React.createElement("p", { style: { fontSize: "7.5px", color: "#64748b", margin: "2px 0 0" } }, "Vehicle Custody & Seal Intact Receipt")
+            ),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { style: {
+                border: "1.5px solid #0f172a",
+                backgroundColor: "#f8fafc",
+                borderRadius: "2px",
+                padding: "6px 8px",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between"
+              } },
+              /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, color: "#0f172a", margin: 0, fontSize: "8.5px", textTransform: "uppercase" } }, "FOR ", companySettings.company_name),
+              /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0 4px", fontSize: "11px", fontWeight: 800, color: "#0f172a", fontStyle: "italic", fontFamily: "Georgia, serif" } }, companySettings.signatory_name || "Vinod Kumar Rathod"),
+              /* @__PURE__ */ React.createElement("p", { style: { fontSize: "7.5px", fontWeight: 800, color: "#475569", margin: 0, textTransform: "uppercase" } }, companySettings.signatory_title || "Managing Director", " \u2022 AUTHORISED SIGNATORY")
+            )
           )
         )
-      )
-    ))));
-  })(), editLrModalTrip && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-sm flex items-center gap-2" }, /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-4 h-4 text-blue-400" }), /* @__PURE__ */ React.createElement("span", null, "Edit LR Consignment Details")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-0.5 font-mono" }, "Trip: ", editLrModalTrip.trip_id || editLrModalTrip.id, " \u2022 Truck: ", editLrModalTrip.truck_number)), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      onClick: () => setEditLrModalTrip(null),
-      className: "p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition cursor-pointer"
-    },
-    /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" })
-  )), /* @__PURE__ */ React.createElement("div", { className: "p-4 sm:p-6 overflow-y-auto space-y-4 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "LR / Bilty Number"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.lr_number,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, lr_number: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. JBC/26-27/363"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Invoice / Delivery Challan #"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.invoice_number,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, invoice_number: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. INV-88210 / DC-441"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "GST E-Way Bill Number"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.eway_bill_number,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, eway_bill_number: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. 2310-9981-4412"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Container / Truck Seal Number(s)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.seal_number || "",
-      onChange: (e) => setLrEditForm({ ...lrEditForm, seal_number: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. SL-992814"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee (Delivery Receiver Name)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.consignee_name,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_name: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. Delhivery Regional Hub"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee Contact / Dock Master"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.consignee_phone,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_phone: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. +91 98480 12345"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee Delivery Terminal Address"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.consignee_address,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_address: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. Plot 4, Logistics Park, Gulbarga"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee GSTIN (Optional)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.consignee_gstin,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_gstin: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. 29AABCS5678B1Z2"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Packages Count"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "number",
-      value: lrEditForm.packages_count,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, packages_count: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. 120"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Packaging Type"), /* @__PURE__ */ React.createElement(
-    "select",
-    {
-      value: lrEditForm.package_type,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, package_type: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500"
-    },
-    /* @__PURE__ */ React.createElement("option", { value: "Boxes" }, "Boxes"),
-    /* @__PURE__ */ React.createElement("option", { value: "Cartons" }, "Cartons"),
-    /* @__PURE__ */ React.createElement("option", { value: "Pallets" }, "Pallets"),
-    /* @__PURE__ */ React.createElement("option", { value: "Bags" }, "Bags"),
-    /* @__PURE__ */ React.createElement("option", { value: "Drums" }, "Drums"),
-    /* @__PURE__ */ React.createElement("option", { value: "FTL Container Load" }, "FTL Container Load")
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Description of Goods"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "text",
-      value: lrEditForm.goods_description,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, goods_description: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. FMCG Goods / Spares"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Actual Weight (Kg)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "number",
-      value: lrEditForm.actual_weight,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, actual_weight: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. 7200"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Charged Weight (Kg)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "number",
-      value: lrEditForm.charged_weight,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, charged_weight: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. 7500"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Hamali / Extra (\u20B9)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "number",
-      value: lrEditForm.hamali_charges,
-      onChange: (e) => setLrEditForm({ ...lrEditForm, hamali_charges: e.target.value }),
-      className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
-      placeholder: "e.g. 500"
-    }
-  )))), /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-slate-950 border-t border-slate-800 flex justify-end gap-2.5" }, /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      onClick: () => setEditLrModalTrip(null),
-      className: "px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition cursor-pointer"
-    },
-    "Cancel"
-  ), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      onClick: handleSaveConsignmentDetails,
-      disabled: savingLrEdit,
-      className: "px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-blue-500/20 transition cursor-pointer disabled:opacity-50"
-    },
-    savingLrEdit ? "Saving..." : "Save & Update LR"
-  )))), viewingPodDoc && (() => {
-  const docFiles = (viewingPodDoc.files && viewingPodDoc.files.length > 0)
-    ? viewingPodDoc.files
-    : (viewingPodDoc.url ? [viewingPodDoc.url] : []);
-  const activeIdx = Math.max(0, Math.min(viewingPodDoc.activeIndex || 0, Math.max(0, docFiles.length - 1)));
-  const currentFile = docFiles[activeIdx] || null;
-  const isCurrentUrl = currentFile && (currentFile.startsWith("http://") || currentFile.startsWith("https://") || currentFile.startsWith("blob:"));
-  const currentFileUrl = isCurrentUrl ? currentFile : (currentFile && viewingPodDoc.trip ? pb.files.getUrl(viewingPodDoc.trip, currentFile) : viewingPodDoc.url);
-  const isPdf = currentFileUrl && currentFileUrl.toLowerCase().split("?")[0].endsWith(".pdf");
-
-  return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200" },
-    /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 flex flex-col shadow-2xl overflow-hidden transition-all duration-200 " + (podFullscreen ? "fixed inset-0 w-screen h-screen rounded-none max-w-none max-h-none" : "rounded-2xl w-[96vw] max-w-5xl h-[92vh] max-h-[92vh]") },
-      /* Header */
-      /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0" },
-        /* @__PURE__ */ React.createElement("div", { className: "min-w-0" },
-          /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-sm flex items-center gap-2" },
-            /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-4 h-4 text-emerald-400 shrink-0" }),
-            /* @__PURE__ */ React.createElement("span", { className: "truncate" }, "Proof of Delivery (POD) - " + viewingPodDoc.tripId),
-            docFiles.length > 1 ? /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0" }, "Page " + (activeIdx + 1) + " of " + docFiles.length) : null
+      ))));
+    })(),
+    editLrModalTrip && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-sm flex items-center gap-2" }, /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-4 h-4 text-blue-400" }), /* @__PURE__ */ React.createElement("span", null, "Edit LR Consignment Details")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-0.5 font-mono" }, "Trip: ", editLrModalTrip.trip_id || editLrModalTrip.id, " \u2022 Truck: ", editLrModalTrip.truck_number)), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        onClick: () => setEditLrModalTrip(null),
+        className: "p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition cursor-pointer"
+      },
+      /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" })
+    )), /* @__PURE__ */ React.createElement("div", { className: "p-4 sm:p-6 overflow-y-auto space-y-4 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "LR / Bilty Number"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.lr_number,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, lr_number: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. JBC/26-27/363"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Invoice / Delivery Challan #"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.invoice_number,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, invoice_number: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. INV-88210 / DC-441"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "GST E-Way Bill Number"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.eway_bill_number,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, eway_bill_number: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. 2310-9981-4412"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Container / Truck Seal Number(s)"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.seal_number || "",
+        onChange: (e) => setLrEditForm({ ...lrEditForm, seal_number: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. SL-992814"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee (Delivery Receiver Name)"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.consignee_name,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_name: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. Delhivery Regional Hub"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee Contact / Dock Master"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.consignee_phone,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_phone: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. +91 98480 12345"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee Delivery Terminal Address"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.consignee_address,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_address: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. Plot 4, Logistics Park, Gulbarga"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Consignee GSTIN (Optional)"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.consignee_gstin,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, consignee_gstin: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. 29AABCS5678B1Z2"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Packages Count"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "number",
+        value: lrEditForm.packages_count,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, packages_count: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. 120"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Packaging Type"), /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: lrEditForm.package_type,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, package_type: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500"
+      },
+      /* @__PURE__ */ React.createElement("option", { value: "Boxes" }, "Boxes"),
+      /* @__PURE__ */ React.createElement("option", { value: "Cartons" }, "Cartons"),
+      /* @__PURE__ */ React.createElement("option", { value: "Pallets" }, "Pallets"),
+      /* @__PURE__ */ React.createElement("option", { value: "Bags" }, "Bags"),
+      /* @__PURE__ */ React.createElement("option", { value: "Drums" }, "Drums"),
+      /* @__PURE__ */ React.createElement("option", { value: "FTL Container Load" }, "FTL Container Load")
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Description of Goods"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: lrEditForm.goods_description,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, goods_description: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. FMCG Goods / Spares"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Actual Weight (Kg)"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "number",
+        value: lrEditForm.actual_weight,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, actual_weight: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. 7200"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Charged Weight (Kg)"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "number",
+        value: lrEditForm.charged_weight,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, charged_weight: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. 7500"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-[11px] font-bold text-slate-300 mb-1" }, "Hamali / Extra (\u20B9)"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "number",
+        value: lrEditForm.hamali_charges,
+        onChange: (e) => setLrEditForm({ ...lrEditForm, hamali_charges: e.target.value }),
+        className: "w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-blue-500",
+        placeholder: "e.g. 500"
+      }
+    )))), /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-slate-950 border-t border-slate-800 flex justify-end gap-2.5" }, /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        onClick: () => setEditLrModalTrip(null),
+        className: "px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition cursor-pointer"
+      },
+      "Cancel"
+    ), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        onClick: handleSaveConsignmentDetails,
+        disabled: savingLrEdit,
+        className: "px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-blue-500/20 transition cursor-pointer disabled:opacity-50"
+      },
+      savingLrEdit ? "Saving..." : "Save & Update LR"
+    )))),
+    viewingPodDoc && (() => {
+      const docFiles = viewingPodDoc.files && viewingPodDoc.files.length > 0 ? viewingPodDoc.files : viewingPodDoc.url ? [viewingPodDoc.url] : [];
+      const activeIdx = Math.max(0, Math.min(viewingPodDoc.activeIndex || 0, Math.max(0, docFiles.length - 1)));
+      const currentFile = docFiles[activeIdx] || null;
+      const isCurrentUrl = currentFile && (currentFile.startsWith("http://") || currentFile.startsWith("https://") || currentFile.startsWith("blob:"));
+      const currentFileUrl = isCurrentUrl ? currentFile : currentFile && viewingPodDoc.trip ? pb.files.getUrl(viewingPodDoc.trip, currentFile) : viewingPodDoc.url;
+      const isPdf = currentFileUrl && currentFileUrl.toLowerCase().split("?")[0].endsWith(".pdf");
+      return /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "bg-slate-900 border border-slate-800 flex flex-col shadow-2xl overflow-hidden transition-all duration-200 " + (podFullscreen ? "fixed inset-0 w-screen h-screen rounded-none max-w-none max-h-none" : "rounded-2xl w-[96vw] max-w-5xl h-[92vh] max-h-[92vh]") },
+          /* Header */
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0" },
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { className: "min-w-0" },
+              /* @__PURE__ */ React.createElement(
+                "h3",
+                { className: "font-bold text-white text-sm flex items-center gap-2" },
+                /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-4 h-4 text-emerald-400 shrink-0" }),
+                /* @__PURE__ */ React.createElement("span", { className: "truncate" }, "Proof of Delivery (POD) - " + viewingPodDoc.tripId),
+                docFiles.length > 1 ? /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0" }, "Page " + (activeIdx + 1) + " of " + docFiles.length) : null
+              ),
+              /* @__PURE__ */ React.createElement(
+                "p",
+                { className: "text-xs text-slate-400 mt-0.5 truncate" },
+                "Truck: ",
+                viewingPodDoc.truck,
+                " \u2022 Client: ",
+                viewingPodDoc.client
+              )
+            ),
+            /* Interactive Viewer Toolbar */
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { className: "flex items-center gap-1.5 shrink-0" },
+              !isPdf && currentFileUrl ? /* @__PURE__ */ React.createElement(
+                "div",
+                { className: "flex items-center bg-slate-800/90 border border-slate-700/70 rounded-xl p-0.5" },
+                /* @__PURE__ */ React.createElement("button", {
+                  onClick: () => setPodZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2)))),
+                  className: "px-2 py-1 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg cursor-pointer",
+                  title: "Zoom Out"
+                }, "\u2212"),
+                /* @__PURE__ */ React.createElement("button", {
+                  onClick: () => {
+                    setPodZoom(1);
+                    setPodRotate(0);
+                  },
+                  className: "px-2 py-1 text-[11px] font-mono text-amber-300 hover:text-white cursor-pointer",
+                  title: "Fit to Screen (Reset)"
+                }, Math.round(podZoom * 100) + "%"),
+                /* @__PURE__ */ React.createElement("button", {
+                  onClick: () => setPodZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2)))),
+                  className: "px-2 py-1 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg cursor-pointer",
+                  title: "Zoom In"
+                }, "+")
+              ) : null,
+              !isPdf && currentFileUrl ? /* @__PURE__ */ React.createElement("button", {
+                onClick: () => setPodRotate((r) => (r + 90) % 360),
+                className: "px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:text-white rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 transition cursor-pointer",
+                title: "Rotate 90\xB0"
+              }, "\u21BB Rotate") : null,
+              /* @__PURE__ */ React.createElement("button", {
+                onClick: () => setPodFullscreen((f) => !f),
+                className: "px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:text-white rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 transition cursor-pointer",
+                title: podFullscreen ? "Exit Fullscreen" : "Fullscreen"
+              }, podFullscreen ? "\u2922 Exit" : "\u26F6 Full"),
+              /* @__PURE__ */ React.createElement("button", {
+                onClick: () => {
+                  setViewingPodDoc(null);
+                  setPodZoom(1);
+                  setPodRotate(0);
+                  setPodFullscreen(false);
+                },
+                className: "p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-800 hover:bg-rose-600/30 border border-slate-700/70 transition cursor-pointer"
+              }, /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" }))
+            )
           ),
-          /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-0.5 truncate" },
-            "Truck: ", viewingPodDoc.truck, " \u2022 Client: ", viewingPodDoc.client
+          /* Preview Content Area */
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "relative p-3 overflow-auto flex-1 min-h-0 flex items-center justify-center bg-black/80" },
+            !currentFileUrl || currentFileUrl.endsWith("/") ? /* @__PURE__ */ React.createElement(
+              "div",
+              { className: "text-center p-8 text-slate-400" },
+              /* @__PURE__ */ React.createElement("p", { className: "font-bold text-amber-400 text-sm" }, "No Document Uploaded"),
+              /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-1 mb-4" }, "This shipment has not had a signed POD file uploaded yet."),
+              viewingPodDoc.trip ? /* @__PURE__ */ React.createElement(
+                "label",
+                {
+                  className: "px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5 transition shadow"
+                },
+                /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-4 h-4" }),
+                /* @__PURE__ */ React.createElement("span", null, uploadingTripId === viewingPodDoc.trip.id ? "Compressing & Uploading..." : "Upload POD Pages"),
+                /* @__PURE__ */ React.createElement("input", {
+                  type: "file",
+                  multiple: true,
+                  accept: "image/*,application/pdf",
+                  className: "hidden",
+                  onChange: (e) => handleUploadPod(e, viewingPodDoc.trip.id, false)
+                })
+              ) : null
+            ) : isPdf ? /* @__PURE__ */ React.createElement("iframe", {
+              src: currentFileUrl,
+              className: "w-full h-full rounded-xl border border-slate-800",
+              title: "POD PDF Document"
+            }) : /* @__PURE__ */ React.createElement("img", {
+              src: currentFileUrl,
+              alt: "Signed POD",
+              style: {
+                transform: "scale(" + podZoom + ") rotate(" + podRotate + "deg)",
+                transformOrigin: "center center",
+                maxHeight: podZoom === 1 ? podFullscreen ? "calc(100vh - 150px)" : "calc(92vh - 165px)" : "none"
+              },
+              className: "w-auto max-w-full rounded-lg shadow-2xl border border-slate-800 object-contain transition-transform duration-200 select-none"
+            }),
+            /* Previous / Next Overlay Navigation Buttons */
+            docFiles.length > 1 ? /* @__PURE__ */ React.createElement(
+              React.Fragment,
+              null,
+              /* @__PURE__ */ React.createElement("button", {
+                onClick: () => setViewingPodDoc({ ...viewingPodDoc, activeIndex: Math.max(0, activeIdx - 1) }),
+                disabled: activeIdx === 0,
+                className: "absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700 shadow-xl disabled:opacity-20 cursor-pointer transition text-xs font-bold",
+                title: "Previous Page"
+              }, "\u25C0"),
+              /* @__PURE__ */ React.createElement("button", {
+                onClick: () => setViewingPodDoc({ ...viewingPodDoc, activeIndex: Math.min(docFiles.length - 1, activeIdx + 1) }),
+                disabled: activeIdx === docFiles.length - 1,
+                className: "absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700 shadow-xl disabled:opacity-20 cursor-pointer transition text-xs font-bold",
+                title: "Next Page"
+              }, "\u25B6")
+            ) : null
+          ),
+          /* Multi-page Thumbnail Bar with individual delete (one-by-one) */
+          docFiles.length >= 1 ? /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "px-4 py-2 bg-slate-950 border-t border-slate-800 flex items-center gap-2 overflow-x-auto" },
+            docFiles.map((file, idx) => {
+              const thumbIsActive = idx === activeIdx;
+              const thumbIsPdf = file && file.toLowerCase().endsWith(".pdf");
+              const canDeleteThumb = viewingPodDoc.trip && file && !(typeof file === "string" && file.startsWith("http"));
+              return /* @__PURE__ */ React.createElement(
+                "div",
+                {
+                  key: idx,
+                  className: "inline-flex items-center rounded-lg border transition " + (thumbIsActive ? "bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400/40" : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700")
+                },
+                /* @__PURE__ */ React.createElement(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setViewingPodDoc({ ...viewingPodDoc, activeIndex: idx }),
+                    className: "px-2.5 py-1.5 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer",
+                    title: "View Page " + (idx + 1)
+                  },
+                  /* @__PURE__ */ React.createElement("span", null, "Page " + (idx + 1)),
+                  thumbIsPdf ? /* @__PURE__ */ React.createElement("span", { className: "text-[9px] text-rose-400 uppercase font-mono" }, "PDF") : null
+                ),
+                canDeleteThumb ? /* @__PURE__ */ React.createElement("button", {
+                  type: "button",
+                  onClick: (ev) => {
+                    ev.stopPropagation();
+                    handleDeletePodPage(viewingPodDoc.trip, file);
+                  },
+                  className: "pr-2 pl-1 py-1.5 text-rose-400 hover:text-rose-300 text-xs font-bold cursor-pointer",
+                  title: "Delete Page " + (idx + 1)
+                }, "\u2715") : null
+              );
+            })
+          ) : null,
+          /* Footer Actions */
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "p-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap" },
+            /* Left: Delete & Attach More */
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { className: "flex items-center gap-2" },
+              viewingPodDoc.trip && currentFile && !isCurrentUrl ? /* @__PURE__ */ React.createElement(
+                "button",
+                {
+                  onClick: () => handleDeletePodPage(viewingPodDoc.trip, currentFile),
+                  className: "px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-semibold rounded-xl text-xs flex items-center gap-1 transition cursor-pointer",
+                  title: "Delete current page"
+                },
+                /* @__PURE__ */ React.createElement("span", null, "\u{1F5D1}"),
+                /* @__PURE__ */ React.createElement("span", null, "Delete Page")
+              ) : null,
+              viewingPodDoc.trip ? /* @__PURE__ */ React.createElement(
+                "label",
+                {
+                  className: "px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer",
+                  title: "Attach more pages (auto-compressed)"
+                },
+                /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-3.5 h-3.5" }),
+                /* @__PURE__ */ React.createElement("span", null, uploadingTripId === viewingPodDoc.trip.id ? "Compressing & Attaching..." : "+ Attach More"),
+                /* @__PURE__ */ React.createElement("input", {
+                  type: "file",
+                  multiple: true,
+                  accept: "image/*,application/pdf",
+                  className: "hidden",
+                  onChange: (e) => handleUploadPod(e, viewingPodDoc.trip.id, false)
+                })
+              ) : null
+            ),
+            /* Right: Download & Close */
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { className: "flex items-center gap-2" },
+              currentFileUrl ? /* @__PURE__ */ React.createElement(
+                "a",
+                {
+                  href: currentFileUrl,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  download: true,
+                  className: "px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer"
+                },
+                /* @__PURE__ */ React.createElement(DownloadIcon, { className: "w-3.5 h-3.5" }),
+                /* @__PURE__ */ React.createElement("span", null, docFiles.length > 1 ? "Download Page " + (activeIdx + 1) : "Download File")
+              ) : null,
+              /* @__PURE__ */ React.createElement(Button, {
+                variant: "outline",
+                onClick: () => setViewingPodDoc(null),
+                className: "rounded-xl border-slate-700 text-slate-300"
+              }, "Close Preview")
+            )
+          )
+        )
+      );
+    })(),
+    isCreatingLr && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-base flex items-center gap-2" }, /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-5 h-5 text-amber-400" }), /* @__PURE__ */ React.createElement("span", null, "Issue New Lorry Receipt / Consignment Note")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-0.5" }, "Generate official transporter consignment note (LR / Bilty) with automated tracking")), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        onClick: () => setIsCreatingLr(false),
+        className: "p-1 text-slate-400 hover:text-white rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+      },
+      /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" })
+    )), /* @__PURE__ */ React.createElement("form", { onSubmit: handleSubmitCreateLr, className: "p-5 space-y-4 overflow-y-auto text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2" }, /* @__PURE__ */ React.createElement("label", { className: "font-bold text-slate-300 block" }, "Link to Existing Trip Log (Optional - auto-fills details):"), /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: createForm.selectedTripId,
+        onChange: (e) => handleSelectTripForLr(e.target.value),
+        className: "w-full bg-slate-900 border border-slate-700 text-slate-100 rounded-xl p-2.5 outline-none font-mono text-xs focus:border-amber-500 cursor-pointer"
+      },
+      /* @__PURE__ */ React.createElement("option", { value: "" }, "-- Choose active trip from fleet register (or create standalone) --"),
+      trips.slice(0, 30).map((t) => /* @__PURE__ */ React.createElement("option", { key: t.id, value: t.id }, t.trip_id || t.id.slice(0, 8), " \u2022 ", t.truck_number || "Truck", " \u2022 ", getClientName(t), " \u2022 ", formatRoute(t), " (", formatTripDate(t.date), ")"))
+    )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "LR Number *"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        required: true,
+        value: createForm.lrNumber,
+        onChange: (e) => setCreateForm({ ...createForm, lrNumber: e.target.value }),
+        placeholder: "e.g. JBC/26-27/1001",
+        className: "bg-slate-950 border-slate-800 text-amber-400 font-mono font-bold"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "E-Way Bill Number"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.ewayBill,
+        onChange: (e) => setCreateForm({ ...createForm, ewayBill: e.target.value }),
+        placeholder: "e.g. 3412-8901-4521",
+        className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Client / Bill-To Party *"), /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: createForm.clientId,
+        onChange: (e) => {
+          const selId = e.target.value;
+          const cl = clientMap[selId];
+          const name = cl ? cl.company_name && cl.company_name !== "-" ? cl.company_name : cl.client_name || cl.name : "";
+          setCreateForm({
+            ...createForm,
+            clientId: selId,
+            clientName: name,
+            consignorName: name || createForm.consignorName
+          });
+        },
+        className: "w-full bg-slate-950 border border-slate-800 text-slate-100 rounded-xl p-2.5 outline-none text-xs focus:border-amber-500 cursor-pointer"
+      },
+      /* @__PURE__ */ React.createElement("option", { value: "" }, "-- Select Client from Master --"),
+      clientList.map((c) => {
+        const name = c.company_name && c.company_name.trim() !== "-" ? c.company_name : c.client_name || c.name || "Client";
+        return /* @__PURE__ */ React.createElement("option", { key: c.id, value: c.id }, name, " ", clientRequiresPod(c) ? "\u2605 (POD Required)" : "");
+      })
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Truck Number *"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        required: true,
+        value: createForm.truckNumber,
+        onChange: (e) => setCreateForm({ ...createForm, truckNumber: e.target.value }),
+        placeholder: "e.g. TG12U2637",
+        className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Driver Name"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.driverName,
+        onChange: (e) => setCreateForm({ ...createForm, driverName: e.target.value }),
+        placeholder: "e.g. Suresh Edlai",
+        className: "bg-slate-950 border-slate-800 text-slate-100"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Driver Phone"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.driverPhone,
+        onChange: (e) => setCreateForm({ ...createForm, driverPhone: e.target.value }),
+        placeholder: "e.g. +91 98480 12345",
+        className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Origin City / Depot *"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        required: true,
+        value: createForm.origin,
+        onChange: (e) => setCreateForm({ ...createForm, origin: e.target.value }),
+        placeholder: "e.g. Hyderabad",
+        className: "bg-slate-950 border-slate-800 text-slate-100"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Destination City / Terminal *"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        required: true,
+        value: createForm.destination,
+        onChange: (e) => setCreateForm({ ...createForm, destination: e.target.value }),
+        placeholder: "e.g. Warangal",
+        className: "bg-slate-950 border-slate-800 text-slate-100"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Consignor (Shipper Name)"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.consignorName,
+        onChange: (e) => setCreateForm({ ...createForm, consignorName: e.target.value }),
+        placeholder: "e.g. ITC Limited",
+        className: "bg-slate-950 border-slate-800 text-slate-100"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Consignee (Receiver Name)"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.consigneeName,
+        onChange: (e) => setCreateForm({ ...createForm, consigneeName: e.target.value }),
+        placeholder: "e.g. Consignee Logistics Ltd",
+        className: "bg-slate-950 border-slate-800 text-slate-100"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Total Freight (\u20B9) *"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        required: true,
+        type: "number",
+        value: createForm.freight,
+        onChange: (e) => setCreateForm({ ...createForm, freight: e.target.value }),
+        placeholder: "12500",
+        className: "bg-slate-950 border-slate-800 text-emerald-400 font-mono font-bold"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Total Packages"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.packagesCount,
+        onChange: (e) => setCreateForm({ ...createForm, packagesCount: e.target.value }),
+        placeholder: "10",
+        className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
+      }
+    )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Weight (Kg)"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.weightKg,
+        onChange: (e) => setCreateForm({ ...createForm, weightKg: e.target.value }),
+        placeholder: "4500",
+        className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
+      }
+    ))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Goods Description"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: createForm.goodsDescription,
+        onChange: (e) => setCreateForm({ ...createForm, goodsDescription: e.target.value }),
+        placeholder: "e.g. Industrial Materials, Tobacco, FMCG Products",
+        className: "bg-slate-950 border-slate-800 text-slate-100"
+      }
+    )), /* @__PURE__ */ React.createElement("div", { className: "pt-3 border-t border-slate-800 flex items-center justify-end gap-2" }, /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        type: "button",
+        variant: "outline",
+        onClick: () => setIsCreatingLr(false),
+        className: "rounded-xl border-slate-700 text-slate-300"
+      },
+      "Cancel"
+    ), /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        type: "submit",
+        className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
+      },
+      "Create & Issue LR"
+    ))))),
+    courierModalTrip && /* @__PURE__ */ React.createElement("div", {
+      className: "fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4",
+      style: { zIndex: 99999 }
+    }, /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: "bg-[#0b141a] border border-blue-500/30 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl text-slate-100 font-sans"
+      },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "flex items-center justify-between border-b border-slate-800 pb-3" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center gap-2.5" },
+          /* @__PURE__ */ React.createElement("div", { className: "w-9 h-9 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center text-lg" }, "\u{1F69A}"),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            null,
+            /* @__PURE__ */ React.createElement("h3", { className: "font-black text-white text-base" }, "Log POD Courier Dispatch"),
+            /* @__PURE__ */ React.createElement(
+              "p",
+              { className: "text-xs text-slate-400 mt-0.5" },
+              "Trip: ",
+              /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, courierModalTrip.trip_id || courierModalTrip.id?.slice(0, 8)),
+              " \u2022 Truck: ",
+              /* @__PURE__ */ React.createElement("span", { className: "font-mono text-slate-200" }, courierModalTrip.truck_number),
+              " \u2022 Client: ",
+              /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-emerald-400" }, getClientName(courierModalTrip))
+            )
           )
         ),
-        /* Interactive Viewer Toolbar */
-        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
-          !isPdf && currentFileUrl ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center bg-slate-800/90 border border-slate-700/70 rounded-xl p-0.5" },
-            /* @__PURE__ */ React.createElement("button", {
-              onClick: () => setPodZoom(z => Math.max(0.5, Number((z - 0.25).toFixed(2)))),
-              className: "px-2 py-1 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg cursor-pointer",
-              title: "Zoom Out"
-            }, "\u2212"),
-            /* @__PURE__ */ React.createElement("button", {
-              onClick: () => { setPodZoom(1); setPodRotate(0); },
-              className: "px-2 py-1 text-[11px] font-mono text-amber-300 hover:text-white cursor-pointer",
-              title: "Fit to Screen (Reset)"
-            }, Math.round(podZoom * 100) + "%"),
-            /* @__PURE__ */ React.createElement("button", {
-              onClick: () => setPodZoom(z => Math.min(2.5, Number((z + 0.25).toFixed(2)))),
-              className: "px-2 py-1 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg cursor-pointer",
-              title: "Zoom In"
-            }, "+")
-          ) : null,
-          !isPdf && currentFileUrl ? /* @__PURE__ */ React.createElement("button", {
-            onClick: () => setPodRotate(r => (r + 90) % 360),
-            className: "px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:text-white rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 transition cursor-pointer",
-            title: "Rotate 90\xB0"
-          }, "\u21BB Rotate") : null,
+        /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: () => setCourierModalTrip(null),
+          className: "w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-sm font-bold cursor-pointer"
+        }, "\u2715")
+      ),
+      (() => {
+        const req = isTripPodRequired(courierModalTrip);
+        const cName = getClientName(courierModalTrip);
+        return req ? React.createElement(
+          "div",
+          { className: "p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2 font-medium" },
+          "\u26A0\uFE0F POD Required: Client '",
+          cName,
+          "' requires physical hard-copy POD. Log courier docket below."
+        ) : React.createElement(
+          "div",
+          { className: "p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-400 text-xs flex items-center gap-2" },
+          "\u2139\uFE0F POD Optional: Client '",
+          cName,
+          "' has 'POD Required' turned OFF. Physical couriering is not mandatory."
+        );
+      })(),
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "space-y-2 p-3 rounded-2xl bg-slate-900/70 border border-slate-800" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-between gap-2" },
+          /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-200 flex items-center gap-1.5" }, "\u{1F4CD} Select POD Delivery Address:"),
           /* @__PURE__ */ React.createElement("button", {
-            onClick: () => setPodFullscreen(f => !f),
-            className: "px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:text-white rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/70 transition cursor-pointer",
-            title: podFullscreen ? "Exit Fullscreen" : "Fullscreen"
-          }, podFullscreen ? "\u2922 Exit" : "\u26F6 Full"),
-          /* @__PURE__ */ React.createElement("button", {
-            onClick: () => { setViewingPodDoc(null); setPodZoom(1); setPodRotate(0); setPodFullscreen(false); },
-            className: "p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-800 hover:bg-rose-600/30 border border-slate-700/70 transition cursor-pointer"
-          }, /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" }))
+            type: "button",
+            onClick: () => {
+              const cl = getClientForTrip(courierModalTrip);
+              const cName = getClientName(courierModalTrip);
+              setNewCourierAddr({
+                title: "",
+                company_name: cName,
+                attention_to: "Billing & POD Clearance Desk",
+                contact_person: cl?.contact_person || "",
+                phone: cl?.phone || "",
+                address_line1: "",
+                address_line2: "",
+                city: "",
+                state: "",
+                pincode: "",
+                is_default: courierAddresses.filter((a) => !a.is_profile_fallback).length === 0
+              });
+              setShowAddCourierAddr(!showAddCourierAddr);
+            },
+            className: "text-[11px] font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
+          }, showAddCourierAddr ? "\u2715 Close" : "+ Add New Address")
+        ),
+        showAddCourierAddr ? /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "space-y-2 pt-2 border-t border-slate-800" },
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" },
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "Label (e.g. Bangalore Branch)",
+              value: newCourierAddr.title,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, title: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+            }),
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "Mobile / Phone Number *",
+              value: newCourierAddr.phone,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, phone: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+            })
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" },
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "Attention / Desk",
+              value: newCourierAddr.attention_to,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, attention_to: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+            }),
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "Contact Person",
+              value: newCourierAddr.contact_person,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, contact_person: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+            })
+          ),
+          /* @__PURE__ */ React.createElement("input", {
+            type: "text",
+            placeholder: "Address Line 1 *",
+            value: newCourierAddr.address_line1,
+            onChange: (e) => setNewCourierAddr({ ...newCourierAddr, address_line1: e.target.value }),
+            className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+          }),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "grid grid-cols-3 gap-2" },
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "City *",
+              value: newCourierAddr.city,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, city: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+            }),
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "State",
+              value: newCourierAddr.state,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, state: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+            }),
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              placeholder: "Pincode",
+              value: newCourierAddr.pincode,
+              onChange: (e) => setNewCourierAddr({ ...newCourierAddr, pincode: e.target.value }),
+              className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+            })
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "flex items-center justify-between pt-1" },
+            /* @__PURE__ */ React.createElement(
+              "label",
+              { className: "flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" },
+              /* @__PURE__ */ React.createElement("input", {
+                type: "checkbox",
+                checked: newCourierAddr.is_default,
+                onChange: (e) => setNewCourierAddr({ ...newCourierAddr, is_default: e.target.checked })
+              }),
+              "Make Default"
+            ),
+            /* @__PURE__ */ React.createElement("button", {
+              type: "button",
+              disabled: savingNewCourierAddr,
+              onClick: handleSaveQuickCourierAddress,
+              className: "px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+            }, savingNewCourierAddr ? "Saving..." : "Save & Select")
+          )
+        ) : loadingCourierAddresses ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "Loading client POD addresses...") : courierAddresses.length === 0 ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "No saved addresses found. Click + Add New Address above.") : /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "space-y-1.5 max-h-40 overflow-y-auto pr-1" },
+          courierAddresses.map((addr) => {
+            const isSelected = selectedCourierAddressId === addr.id;
+            return /* @__PURE__ */ React.createElement(
+              "div",
+              {
+                key: addr.id,
+                onClick: () => handleSelectCourierAddress(addr),
+                className: "p-2.5 rounded-xl border cursor-pointer transition text-xs flex items-start gap-2.5 " + (isSelected ? "bg-blue-500/15 border-blue-500 text-white" : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600")
+              },
+              /* @__PURE__ */ React.createElement("input", {
+                type: "radio",
+                name: "pod_courier_addr",
+                checked: isSelected,
+                onChange: () => handleSelectCourierAddress(addr),
+                className: "mt-0.5 accent-blue-500 cursor-pointer"
+              }),
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { className: "min-w-0 flex-1 space-y-0.5" },
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { className: "flex items-center gap-1.5 flex-wrap" },
+                  /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white" }, addr.title || addr.company_name),
+                  addr.is_default ? /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-bold uppercase" }, "Default") : null
+                ),
+                /* @__PURE__ */ React.createElement(
+                  "p",
+                  { className: "text-[11px] text-slate-300 leading-snug" },
+                  [addr.address_line1, addr.address_line2, addr.city, addr.state].filter(Boolean).join(", ") + (addr.pincode ? " - " + addr.pincode : "")
+                ),
+                addr.phone ? /* @__PURE__ */ React.createElement("p", { className: "text-[11px] font-mono font-bold text-emerald-400" }, "\u{1F4DE} " + addr.phone + (addr.contact_person ? " \u2022 " + addr.contact_person : "")) : null
+              )
+            );
+          })
         )
       ),
-
-      /* Preview Content Area */
-      /* @__PURE__ */ React.createElement("div", { className: "relative p-3 overflow-auto flex-1 min-h-0 flex items-center justify-center bg-black/80" },
-        (!currentFileUrl || currentFileUrl.endsWith("/")) ? (
-          /* @__PURE__ */ React.createElement("div", { className: "text-center p-8 text-slate-400" },
-            /* @__PURE__ */ React.createElement("p", { className: "font-bold text-amber-400 text-sm" }, "No Document Uploaded"),
-            /* @__PURE__ */ React.createElement("p", { className: "text-xs mt-1 mb-4" }, "This shipment has not had a signed POD file uploaded yet."),
-            viewingPodDoc.trip ? /* @__PURE__ */ React.createElement("label", {
-              className: "px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5 transition shadow"
-            },
-              /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-4 h-4" }),
-              /* @__PURE__ */ React.createElement("span", null, uploadingTripId === viewingPodDoc.trip.id ? "Compressing & Uploading..." : "Upload POD Pages"),
-              /* @__PURE__ */ React.createElement("input", {
-                type: "file",
-                multiple: true,
-                accept: "image/*,application/pdf",
-                className: "hidden",
-                onChange: (e) => handleUploadPod(e, viewingPodDoc.trip.id, false)
-              })
-            ) : null
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "space-y-1.5" },
+        /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Courier Company:"),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex flex-wrap gap-1.5" },
+          ["DTDC", "Trackon", "Professional", "BlueDart", "Delhivery", "Speed Post", "Hand Delivery"].map(
+            (p) => /* @__PURE__ */ React.createElement("button", {
+              key: p,
+              type: "button",
+              onClick: () => setCourierForm({ ...courierForm, partner: p }),
+              className: "px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer " + (courierForm.partner === p ? "bg-blue-600 text-white shadow-md scale-105" : "bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800")
+            }, p)
           )
-        ) : isPdf ? (
-          /* @__PURE__ */ React.createElement("iframe", {
-            src: currentFileUrl,
-            className: "w-full h-full rounded-xl border border-slate-800",
-            title: "POD PDF Document"
-          })
-        ) : (
-          /* @__PURE__ */ React.createElement("img", {
-            src: currentFileUrl,
-            alt: "Signed POD",
-            style: {
-              transform: "scale(" + podZoom + ") rotate(" + podRotate + "deg)",
-              transformOrigin: "center center",
-              maxHeight: podZoom === 1 ? (podFullscreen ? "calc(100vh - 150px)" : "calc(92vh - 165px)") : "none"
-            },
-            className: "w-auto max-w-full rounded-lg shadow-2xl border border-slate-800 object-contain transition-transform duration-200 select-none"
-          })
-        ),
-
-        /* Previous / Next Overlay Navigation Buttons */
-        docFiles.length > 1 ? /* @__PURE__ */ React.createElement(React.Fragment, null,
-          /* @__PURE__ */ React.createElement("button", {
-            onClick: () => setViewingPodDoc({ ...viewingPodDoc, activeIndex: Math.max(0, activeIdx - 1) }),
-            disabled: activeIdx === 0,
-            className: "absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700 shadow-xl disabled:opacity-20 cursor-pointer transition text-xs font-bold",
-            title: "Previous Page"
-          }, "\u25C0"),
-          /* @__PURE__ */ React.createElement("button", {
-            onClick: () => setViewingPodDoc({ ...viewingPodDoc, activeIndex: Math.min(docFiles.length - 1, activeIdx + 1) }),
-            disabled: activeIdx === docFiles.length - 1,
-            className: "absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700 shadow-xl disabled:opacity-20 cursor-pointer transition text-xs font-bold",
-            title: "Next Page"
-          }, "\u25B6")
+        )
+      ),
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "space-y-1.5" },
+        /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Docket / AWB Tracking Number:"),
+        /* @__PURE__ */ React.createElement("input", {
+          type: "text",
+          value: courierForm.awb,
+          onChange: (e) => setCourierForm({ ...courierForm, awb: e.target.value }),
+          placeholder: "e.g. D123456789 / 76543210",
+          className: "w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+        }),
+        courierForm.awb.trim() ? /* @__PURE__ */ React.createElement(
+          "p",
+          { className: "text-[11px] text-blue-400 font-mono" },
+          "Live tracking link will be generated automatically for " + courierForm.partner
         ) : null
       ),
-
-      /* Multi-page Thumbnail Bar with individual delete (one-by-one) */
-      docFiles.length >= 1 ? /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-slate-950 border-t border-slate-800 flex items-center gap-2 overflow-x-auto" },
-        docFiles.map((file, idx) => {
-          const thumbIsActive = idx === activeIdx;
-          const thumbIsPdf = file && file.toLowerCase().endsWith(".pdf");
-          const canDeleteThumb = viewingPodDoc.trip && file && !(typeof file === "string" && file.startsWith("http"));
-          return /* @__PURE__ */ React.createElement("div", {
-            key: idx,
-            className: "inline-flex items-center rounded-lg border transition " + (
-              thumbIsActive
-                ? "bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400/40"
-                : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700"
-            )
-          },
-            /* @__PURE__ */ React.createElement("button", {
-              type: "button",
-              onClick: () => setViewingPodDoc({ ...viewingPodDoc, activeIndex: idx }),
-              className: "px-2.5 py-1.5 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer",
-              title: "View Page " + (idx + 1)
-            },
-              /* @__PURE__ */ React.createElement("span", null, "Page " + (idx + 1)),
-              thumbIsPdf ? /* @__PURE__ */ React.createElement("span", { className: "text-[9px] text-rose-400 uppercase font-mono" }, "PDF") : null
-            ),
-            canDeleteThumb ? /* @__PURE__ */ React.createElement("button", {
-              type: "button",
-              onClick: (ev) => { ev.stopPropagation(); handleDeletePodPage(viewingPodDoc.trip, file); },
-              className: "pr-2 pl-1 py-1.5 text-rose-400 hover:text-rose-300 text-xs font-bold cursor-pointer",
-              title: "Delete Page " + (idx + 1)
-            }, "\u2715") : null
-          );
-        })
-      ) : null,
-
-      /* Footer Actions */
-      /* @__PURE__ */ React.createElement("div", { className: "p-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap" },
-        /* Left: Delete & Attach More */
-        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
-          (viewingPodDoc.trip && currentFile && !isCurrentUrl) ? /* @__PURE__ */ React.createElement("button", {
-            onClick: () => handleDeletePodPage(viewingPodDoc.trip, currentFile),
-            className: "px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-semibold rounded-xl text-xs flex items-center gap-1 transition cursor-pointer",
-            title: "Delete current page"
-          },
-            /* @__PURE__ */ React.createElement("span", null, "\uD83D\uDDD1"),
-            /* @__PURE__ */ React.createElement("span", null, "Delete Page")
-          ) : null,
-          viewingPodDoc.trip ? /* @__PURE__ */ React.createElement("label", {
-            className: "px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer",
-            title: "Attach more pages (auto-compressed)"
-          },
-            /* @__PURE__ */ React.createElement(UploadIcon, { className: "w-3.5 h-3.5" }),
-            /* @__PURE__ */ React.createElement("span", null, uploadingTripId === viewingPodDoc.trip.id ? "Compressing & Attaching..." : "+ Attach More"),
-            /* @__PURE__ */ React.createElement("input", {
-              type: "file",
-              multiple: true,
-              accept: "image/*,application/pdf",
-              className: "hidden",
-              onChange: (e) => handleUploadPod(e, viewingPodDoc.trip.id, false)
-            })
-          ) : null
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "space-y-1" },
+          /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Dispatch Date:"),
+          /* @__PURE__ */ React.createElement("input", {
+            type: "date",
+            value: courierForm.date,
+            onChange: (e) => setCourierForm({ ...courierForm, date: e.target.value }),
+            className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none"
+          })
         ),
-
-        /* Right: Download & Close */
-        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
-          currentFileUrl ? /* @__PURE__ */ React.createElement("a", {
-            href: currentFileUrl,
-            target: "_blank",
-            rel: "noopener noreferrer",
-            download: true,
-            className: "px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer"
-          },
-            /* @__PURE__ */ React.createElement(DownloadIcon, { className: "w-3.5 h-3.5" }),
-            /* @__PURE__ */ React.createElement("span", null, docFiles.length > 1 ? ("Download Page " + (activeIdx + 1)) : "Download File")
-          ) : null,
-          /* @__PURE__ */ React.createElement(Button, {
-            variant: "outline",
-            onClick: () => setViewingPodDoc(null),
-            className: "rounded-xl border-slate-700 text-slate-300"
-          }, "Close Preview")
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "space-y-1" },
+          /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Billing Desk / Attention:"),
+          /* @__PURE__ */ React.createElement("input", {
+            type: "text",
+            value: courierForm.recipient,
+            onChange: (e) => setCourierForm({ ...courierForm, recipient: e.target.value }),
+            placeholder: "e.g. Regional Billing Desk",
+            className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none"
+          })
+        )
+      ),
+      /* @__PURE__ */ React.createElement(
+        "label",
+        { className: "flex items-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer text-xs" },
+        /* @__PURE__ */ React.createElement("input", {
+          type: "checkbox",
+          checked: courierForm.isDelivered,
+          onChange: (e) => setCourierForm({ ...courierForm, isDelivered: e.target.checked }),
+          className: "rounded border-slate-700 text-emerald-500 focus:ring-0"
+        }),
+        /* @__PURE__ */ React.createElement("span", { className: "text-slate-200 font-medium" }, "Mark as officially received/acknowledged by client billing desk")
+      ),
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "flex items-center justify-between gap-2 pt-2 border-t border-slate-800" },
+        /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: () => handleSendCourierWhatsApp(courierModalTrip, courierForm),
+          disabled: !courierForm.awb.trim(),
+          className: "px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+        }, "\u{1F4F2} WhatsApp Client Notice"),
+        /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: () => handlePrintCourierSlip(courierModalTrip, courierForm),
+          className: "px-3 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+        }, "\u{1F5A8}\uFE0F Print Address Slip"),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center gap-2" },
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            onClick: () => setCourierModalTrip(null),
+            className: "px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
+          }, "Cancel"),
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            onClick: handleSaveCourier,
+            disabled: savingCourier,
+            className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md shadow-blue-600/30 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          }, savingCourier ? "Saving..." : "\u{1F4BE} Save Courier Details")
         )
       )
-    )
-  );
-})(), isCreatingLr && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-base flex items-center gap-2" }, /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-5 h-5 text-amber-400" }), /* @__PURE__ */ React.createElement("span", null, "Issue New Lorry Receipt / Consignment Note")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-0.5" }, "Generate official transporter consignment note (LR / Bilty) with automated tracking")), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      onClick: () => setIsCreatingLr(false),
-      className: "p-1 text-slate-400 hover:text-white rounded-lg bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
-    },
-    /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" })
-  )), /* @__PURE__ */ React.createElement("form", { onSubmit: handleSubmitCreateLr, className: "p-5 space-y-4 overflow-y-auto text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2" }, /* @__PURE__ */ React.createElement("label", { className: "font-bold text-slate-300 block" }, "Link to Existing Trip Log (Optional - auto-fills details):"), /* @__PURE__ */ React.createElement(
-    "select",
-    {
-      value: createForm.selectedTripId,
-      onChange: (e) => handleSelectTripForLr(e.target.value),
-      className: "w-full bg-slate-900 border border-slate-700 text-slate-100 rounded-xl p-2.5 outline-none font-mono text-xs focus:border-amber-500 cursor-pointer"
-    },
-    /* @__PURE__ */ React.createElement("option", { value: "" }, "-- Choose active trip from fleet register (or create standalone) --"),
-    trips.slice(0, 30).map((t) => /* @__PURE__ */ React.createElement("option", { key: t.id, value: t.id }, t.trip_id || t.id.slice(0, 8), " \u2022 ", t.truck_number || "Truck", " \u2022 ", getClientName(t), " \u2022 ", formatRoute(t), " (", formatTripDate(t.date), ")"))
-  )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "LR Number *"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      required: true,
-      value: createForm.lrNumber,
-      onChange: (e) => setCreateForm({ ...createForm, lrNumber: e.target.value }),
-      placeholder: "e.g. JBC/26-27/1001",
-      className: "bg-slate-950 border-slate-800 text-amber-400 font-mono font-bold"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "E-Way Bill Number"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.ewayBill,
-      onChange: (e) => setCreateForm({ ...createForm, ewayBill: e.target.value }),
-      placeholder: "e.g. 3412-8901-4521",
-      className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Client / Bill-To Party *"), /* @__PURE__ */ React.createElement(
-    "select",
-    {
-      value: createForm.clientId,
-      onChange: (e) => {
-        const selId = e.target.value;
-        const cl = clientMap[selId];
-        const name = cl ? cl.company_name && cl.company_name !== "-" ? cl.company_name : cl.client_name || cl.name : "";
-        setCreateForm({
-          ...createForm,
-          clientId: selId,
-          clientName: name,
-          consignorName: name || createForm.consignorName
-        });
+    )),
+    editLrTrip && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl" }, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-base" }, "Edit Lorry Receipt (LR) #"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "Trip: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono text-slate-200" }, editLrTrip.trip_id || editLrTrip.id), " \u2022 Truck: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono text-slate-200" }, editLrTrip.truck_number)), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "text-xs text-slate-400 block mb-1.5 font-medium" }, "New LR Number:"), /* @__PURE__ */ React.createElement(
+      Input,
+      {
+        value: newLrNumber,
+        onChange: (e) => setNewLrNumber(e.target.value),
+        placeholder: "e.g. JBC/26-27/1234",
+        className: "bg-slate-950 border-slate-700 font-mono text-amber-400 font-bold"
+      }
+    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        variant: "outline",
+        onClick: () => setEditLrTrip(null),
+        className: "rounded-xl border-slate-700 text-slate-300"
       },
-      className: "w-full bg-slate-950 border border-slate-800 text-slate-100 rounded-xl p-2.5 outline-none text-xs focus:border-amber-500 cursor-pointer"
-    },
-    /* @__PURE__ */ React.createElement("option", { value: "" }, "-- Select Client from Master --"),
-    clientList.map((c) => {
-      const name = c.company_name && c.company_name.trim() !== "-" ? c.company_name : c.client_name || c.name || "Client";
-      return /* @__PURE__ */ React.createElement("option", { key: c.id, value: c.id }, name, " ", clientRequiresPod(c) ? "\u2605 (POD Required)" : "");
-    })
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Truck Number *"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      required: true,
-      value: createForm.truckNumber,
-      onChange: (e) => setCreateForm({ ...createForm, truckNumber: e.target.value }),
-      placeholder: "e.g. TG12U2637",
-      className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Driver Name"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.driverName,
-      onChange: (e) => setCreateForm({ ...createForm, driverName: e.target.value }),
-      placeholder: "e.g. Suresh Edlai",
-      className: "bg-slate-950 border-slate-800 text-slate-100"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Driver Phone"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.driverPhone,
-      onChange: (e) => setCreateForm({ ...createForm, driverPhone: e.target.value }),
-      placeholder: "e.g. +91 98480 12345",
-      className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Origin City / Depot *"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      required: true,
-      value: createForm.origin,
-      onChange: (e) => setCreateForm({ ...createForm, origin: e.target.value }),
-      placeholder: "e.g. Hyderabad",
-      className: "bg-slate-950 border-slate-800 text-slate-100"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Destination City / Terminal *"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      required: true,
-      value: createForm.destination,
-      onChange: (e) => setCreateForm({ ...createForm, destination: e.target.value }),
-      placeholder: "e.g. Warangal",
-      className: "bg-slate-950 border-slate-800 text-slate-100"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Consignor (Shipper Name)"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.consignorName,
-      onChange: (e) => setCreateForm({ ...createForm, consignorName: e.target.value }),
-      placeholder: "e.g. ITC Limited",
-      className: "bg-slate-950 border-slate-800 text-slate-100"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Consignee (Receiver Name)"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.consigneeName,
-      onChange: (e) => setCreateForm({ ...createForm, consigneeName: e.target.value }),
-      placeholder: "e.g. Consignee Logistics Ltd",
-      className: "bg-slate-950 border-slate-800 text-slate-100"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Total Freight (\u20B9) *"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      required: true,
-      type: "number",
-      value: createForm.freight,
-      onChange: (e) => setCreateForm({ ...createForm, freight: e.target.value }),
-      placeholder: "12500",
-      className: "bg-slate-950 border-slate-800 text-emerald-400 font-mono font-bold"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Total Packages"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.packagesCount,
-      onChange: (e) => setCreateForm({ ...createForm, packagesCount: e.target.value }),
-      placeholder: "10",
-      className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
-    }
-  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Weight (Kg)"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.weightKg,
-      onChange: (e) => setCreateForm({ ...createForm, weightKg: e.target.value }),
-      placeholder: "4500",
-      className: "bg-slate-950 border-slate-800 text-slate-100 font-mono"
-    }
-  ))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "font-semibold text-slate-400 block mb-1" }, "Goods Description"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: createForm.goodsDescription,
-      onChange: (e) => setCreateForm({ ...createForm, goodsDescription: e.target.value }),
-      placeholder: "e.g. Industrial Materials, Tobacco, FMCG Products",
-      className: "bg-slate-950 border-slate-800 text-slate-100"
-    }
-  )), /* @__PURE__ */ React.createElement("div", { className: "pt-3 border-t border-slate-800 flex items-center justify-end gap-2" }, /* @__PURE__ */ React.createElement(
-    Button,
-    {
-      type: "button",
-      variant: "outline",
-      onClick: () => setIsCreatingLr(false),
-      className: "rounded-xl border-slate-700 text-slate-300"
-    },
-    "Cancel"
-  ), /* @__PURE__ */ React.createElement(
-    Button,
-    {
-      type: "submit",
-      className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
-    },
-    "Create & Issue LR"
-  ))))), courierModalTrip && /* @__PURE__ */ React.createElement("div", {
-  className: "fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4",
-  style: { zIndex: 99999 }
-}, /* @__PURE__ */ React.createElement("div", {
-  className: "bg-[#0b141a] border border-blue-500/30 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl text-slate-100 font-sans"
-},
-  /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3" },
-    /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" },
-      /* @__PURE__ */ React.createElement("div", { className: "w-9 h-9 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center text-lg" }, "🚚"),
-      /* @__PURE__ */ React.createElement("div", null,
-        /* @__PURE__ */ React.createElement("h3", { className: "font-black text-white text-base" }, "Log POD Courier Dispatch"),
-        /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-0.5" },
-          "Trip: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, courierModalTrip.trip_id || courierModalTrip.id?.slice(0, 8)),
-          " • Truck: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono text-slate-200" }, courierModalTrip.truck_number),
-          " • Client: ", /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-emerald-400" }, getClientName(courierModalTrip))
-        )
-      )
-    ),
-    /* @__PURE__ */ React.createElement("button", {
-      type: "button",
-      onClick: () => setCourierModalTrip(null),
-      className: "w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-sm font-bold cursor-pointer"
-    }, "✕")
-  ),
-  
-  (() => {
-    const req = isTripPodRequired(courierModalTrip);
-    const cName = getClientName(courierModalTrip);
-    return req
-      ? React.createElement("div", { className: "p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2 font-medium" },
-          "⚠️ POD Required: Client '", cName, "' requires physical hard-copy POD. Log courier docket below."
-        )
-      : React.createElement("div", { className: "p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-400 text-xs flex items-center gap-2" },
-          "ℹ️ POD Optional: Client '", cName, "' has 'POD Required' turned OFF. Physical couriering is not mandatory."
-        );
-  })(),
-  
-  /* @__PURE__ */ React.createElement("div", { className: "space-y-2 p-3 rounded-2xl bg-slate-900/70 border border-slate-800" },
-    /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" },
-      /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-200 flex items-center gap-1.5" }, "📍 Select POD Delivery Address:"),
-      /* @__PURE__ */ React.createElement("button", {
-        type: "button",
-        onClick: () => {
-          const cl = getClientForTrip(courierModalTrip);
-          const cName = getClientName(courierModalTrip);
-          setNewCourierAddr({
-            title: "",
-            company_name: cName,
-            attention_to: "Billing & POD Clearance Desk",
-            contact_person: cl?.contact_person || "",
-            phone: cl?.phone || "",
-            address_line1: "",
-            address_line2: "",
-            city: "",
-            state: "",
-            pincode: "",
-            is_default: courierAddresses.filter(a => !a.is_profile_fallback).length === 0
-          });
-          setShowAddCourierAddr(!showAddCourierAddr);
-        },
-        className: "text-[11px] font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
-      }, showAddCourierAddr ? "✕ Close" : "+ Add New Address")
-    ),
-    showAddCourierAddr ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2 pt-2 border-t border-slate-800" },
-      /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" },
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "Label (e.g. Bangalore Branch)",
-          value: newCourierAddr.title,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, title: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-        }),
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "Mobile / Phone Number *",
-          value: newCourierAddr.phone,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, phone: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
-        })
-      ),
-      /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" },
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "Attention / Desk",
-          value: newCourierAddr.attention_to,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, attention_to: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-        }),
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "Contact Person",
-          value: newCourierAddr.contact_person,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, contact_person: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-        })
-      ),
-      /* @__PURE__ */ React.createElement("input", {
-        type: "text",
-        placeholder: "Address Line 1 *",
-        value: newCourierAddr.address_line1,
-        onChange: (e) => setNewCourierAddr({ ...newCourierAddr, address_line1: e.target.value }),
-        className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-      }),
-      /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-2" },
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "City *",
-          value: newCourierAddr.city,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, city: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-        }),
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "State",
-          value: newCourierAddr.state,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, state: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-        }),
-        /* @__PURE__ */ React.createElement("input", {
-          type: "text",
-          placeholder: "Pincode",
-          value: newCourierAddr.pincode,
-          onChange: (e) => setNewCourierAddr({ ...newCourierAddr, pincode: e.target.value }),
-          className: "h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
-        })
-      ),
-      /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pt-1" },
-        /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" },
-          /* @__PURE__ */ React.createElement("input", {
-            type: "checkbox",
-            checked: newCourierAddr.is_default,
-            onChange: (e) => setNewCourierAddr({ ...newCourierAddr, is_default: e.target.checked })
-          }),
-          "Make Default"
-        ),
-        /* @__PURE__ */ React.createElement("button", {
-          type: "button",
-          disabled: savingNewCourierAddr,
-          onClick: handleSaveQuickCourierAddress,
-          className: "px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
-        }, savingNewCourierAddr ? "Saving..." : "Save & Select")
-      )
-    ) : loadingCourierAddresses ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "Loading client POD addresses...") : courierAddresses.length === 0 ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "No saved addresses found. Click + Add New Address above.") : /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5 max-h-40 overflow-y-auto pr-1" },
-      courierAddresses.map(addr => {
-        const isSelected = selectedCourierAddressId === addr.id;
-        return /* @__PURE__ */ React.createElement("div", {
-          key: addr.id,
-          onClick: () => handleSelectCourierAddress(addr),
-          className: "p-2.5 rounded-xl border cursor-pointer transition text-xs flex items-start gap-2.5 " + (isSelected ? "bg-blue-500/15 border-blue-500 text-white" : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600")
-        },
-          /* @__PURE__ */ React.createElement("input", {
-            type: "radio",
-            name: "pod_courier_addr",
-            checked: isSelected,
-            onChange: () => handleSelectCourierAddress(addr),
-            className: "mt-0.5 accent-blue-500 cursor-pointer"
-          }),
-          /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 space-y-0.5" },
-            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" },
-              /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white" }, addr.title || addr.company_name),
-              addr.is_default ? /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-bold uppercase" }, "Default") : null
-            ),
-            /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-300 leading-snug" },
-              [addr.address_line1, addr.address_line2, addr.city, addr.state].filter(Boolean).join(", ") + (addr.pincode ? " - " + addr.pincode : "")
-            ),
-            addr.phone ? /* @__PURE__ */ React.createElement("p", { className: "text-[11px] font-mono font-bold text-emerald-400" }, "📞 " + addr.phone + (addr.contact_person ? " • " + addr.contact_person : "")) : null
-          )
-        );
-      })
-    )
-  ),
-
-  /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" },
-    /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Courier Company:"),
-    /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap gap-1.5" },
-      ["DTDC", "Trackon", "Professional", "BlueDart", "Delhivery", "Speed Post", "Hand Delivery"].map(p =>
-        /* @__PURE__ */ React.createElement("button", {
-          key: p,
-          type: "button",
-          onClick: () => setCourierForm({ ...courierForm, partner: p }),
-          className: "px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer " + (courierForm.partner === p ? "bg-blue-600 text-white shadow-md scale-105" : "bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800")
-        }, p)
-      )
-    )
-  ),
-  
-  /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" },
-    /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Docket / AWB Tracking Number:"),
-    /* @__PURE__ */ React.createElement("input", {
-      type: "text",
-      value: courierForm.awb,
-      onChange: (e) => setCourierForm({ ...courierForm, awb: e.target.value }),
-      placeholder: "e.g. D123456789 / 76543210",
-      className: "w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-    }),
-    courierForm.awb.trim() ? /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-blue-400 font-mono" },
-      "Live tracking link will be generated automatically for " + courierForm.partner
-    ) : null
-  ),
-  
-  /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
-    /* @__PURE__ */ React.createElement("div", { className: "space-y-1" },
-      /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Dispatch Date:"),
-      /* @__PURE__ */ React.createElement("input", {
-        type: "date",
-        value: courierForm.date,
-        onChange: (e) => setCourierForm({ ...courierForm, date: e.target.value }),
-        className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none"
-      })
-    ),
-    /* @__PURE__ */ React.createElement("div", { className: "space-y-1" },
-      /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Billing Desk / Attention:"),
-      /* @__PURE__ */ React.createElement("input", {
-        type: "text",
-        value: courierForm.recipient,
-        onChange: (e) => setCourierForm({ ...courierForm, recipient: e.target.value }),
-        placeholder: "e.g. Regional Billing Desk",
-        className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none"
-      })
-    )
-  ),
-  
-  /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer text-xs" },
-    /* @__PURE__ */ React.createElement("input", {
-      type: "checkbox",
-      checked: courierForm.isDelivered,
-      onChange: (e) => setCourierForm({ ...courierForm, isDelivered: e.target.checked }),
-      className: "rounded border-slate-700 text-emerald-500 focus:ring-0"
-    }),
-    /* @__PURE__ */ React.createElement("span", { className: "text-slate-200 font-medium" }, "Mark as officially received/acknowledged by client billing desk")
-  ),
-  
-  /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 pt-2 border-t border-slate-800" },
-    /* @__PURE__ */ React.createElement("button", {
-      type: "button",
-      onClick: () => handleSendCourierWhatsApp(courierModalTrip, courierForm),
-      disabled: !courierForm.awb.trim(),
-      className: "px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-    }, "📲 WhatsApp Client Notice"),
-    /* @__PURE__ */ React.createElement("button", {
-      type: "button",
-      onClick: () => handlePrintCourierSlip(courierModalTrip, courierForm),
-      className: "px-3 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-    }, "🖨️ Print Address Slip"),
-    
-    /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
-      /* @__PURE__ */ React.createElement("button", {
-        type: "button",
-        onClick: () => setCourierModalTrip(null),
-        className: "px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
-      }, "Cancel"),
-      /* @__PURE__ */ React.createElement("button", {
-        type: "button",
-        onClick: handleSaveCourier,
-        disabled: savingCourier,
-        className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-md shadow-blue-600/30 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-      }, savingCourier ? "Saving..." : "💾 Save Courier Details")
-    )
-  )
-)),
-editLrTrip && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl" }, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-base" }, "Edit Lorry Receipt (LR) #"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "Trip: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono text-slate-200" }, editLrTrip.trip_id || editLrTrip.id), " \u2022 Truck: ", /* @__PURE__ */ React.createElement("span", { className: "font-mono text-slate-200" }, editLrTrip.truck_number)), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "text-xs text-slate-400 block mb-1.5 font-medium" }, "New LR Number:"), /* @__PURE__ */ React.createElement(
-    Input,
-    {
-      value: newLrNumber,
-      onChange: (e) => setNewLrNumber(e.target.value),
-      placeholder: "e.g. JBC/26-27/1234",
-      className: "bg-slate-950 border-slate-700 font-mono text-amber-400 font-bold"
-    }
-  )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement(
-    Button,
-    {
-      variant: "outline",
-      onClick: () => setEditLrTrip(null),
-      className: "rounded-xl border-slate-700 text-slate-300"
-    },
-    "Cancel"
-  ), /* @__PURE__ */ React.createElement(
-    Button,
-    {
-      onClick: handleSaveLrNumber,
-      className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
-    },
-    "Save LR Number"
-  )))));
+      "Cancel"
+    ), /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        onClick: handleSaveLrNumber,
+        className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
+      },
+      "Save LR Number"
+    ))))
+  );
 }
 export { LorryReceiptsPodHubPage as default };
