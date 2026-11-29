@@ -161,11 +161,15 @@ function EnterpriseUserManagementPage() {
         showToast(editingUser ? "Workforce profile updated successfully" : "New employee onboarded successfully");
         setUserModalOpen(false);
         setEditingUser(null);
+        return { success: true };
       } else {
-        showToast(data.error || "Failed to save user", "error");
+        const msg = data.error || "Failed to save user";
+        showToast(msg, "error");
+        return { success: false, error: msg };
       }
     } catch (e) {
       showToast("Error communicating with server", "error");
+      return { success: false, error: "Error communicating with server" };
     }
   };
   const handleRevokeAccess = async () => {
@@ -842,17 +846,22 @@ function UserFormModal({ user, roles, teams, allUsers, onClose, onSave }) {
   });
   const [showPwd, setShowPwd] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [formError, setFormError] = React.useState("");
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
     if (!formData.name.trim() || !formData.email.trim()) {
+      setFormError("Name and Email are required");
       showToast("Name and Email are required", "warning");
       return;
     }
     if (!user && formData.password.trim().length < 8) {
+      setFormError("Login Password must be at least 8 characters");
       showToast("Login Password must be at least 8 characters", "warning");
       return;
     }
     if (user && formData.password.trim().length > 0 && formData.password.trim().length < 8) {
+      setFormError("New password must be at least 8 characters");
       showToast("New password must be at least 8 characters", "warning");
       return;
     }
@@ -861,13 +870,14 @@ function UserFormModal({ user, roles, teams, allUsers, onClose, onSave }) {
     const manager = allUsers.find((u) => u.id === formData.manager_id);
     setSaving(true);
     try {
-      await onSave({
+      const res = await onSave({
         ...formData,
         role_name: role ? role.name : "Operations Lead",
         role_slug: role ? role.slug : "operations_lead",
         team_name: team ? team.name : "Logistics & Freight Operations Division",
         manager_name: manager ? manager.name : "Executive Board"
       });
+      if (res && res.success === false) setFormError(res.error || "Failed to save user");
     } finally {
       setSaving(false);
     }
@@ -954,7 +964,7 @@ function UserFormModal({ user, roles, teams, allUsers, onClose, onSave }) {
     },
     /* @__PURE__ */ React.createElement("option", { value: "" }, "None / Executive Board (Top-Level)"),
     allUsers.filter((u) => u.id !== formData.id).map((u) => /* @__PURE__ */ React.createElement("option", { key: u.id, value: u.id }, u.name, " \u2014 ", u.designation, " (Level ", u.hierarchy_level || 1, ")"))
-  )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-2 pt-4 border-t border-slate-800" }, /* @__PURE__ */ React.createElement(
+  )), formError && /* @__PURE__ */ React.createElement("div", { className: "p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold" }, "\u26A0\uFE0F ", formError), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-2 pt-4 border-t border-slate-800" }, /* @__PURE__ */ React.createElement(
     "button",
     {
       type: "button",

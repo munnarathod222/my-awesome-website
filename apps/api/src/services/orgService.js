@@ -340,15 +340,28 @@ function saveUsers() {
   try { fs.writeFileSync(USERS_FILE, JSON.stringify(usersCache, null, 2), 'utf8'); } catch (e) {}
 }
 
-function mapRoleSlugToPbRole(slug) {
-  switch (String(slug || '').toLowerCase()) {
-    case 'superuser': return 'admin';
-    case 'financial_controller': return 'accounts';
-    case 'operations_lead': return 'operations';
-    case 'fleet_engineer': return 'manager';
-    case 'driver_lead': return 'driver';
-    default: return slug || 'staff';
+function mapRoleSlugToPbRole(slug, allowedValues) {
+  const s = String(slug || '').toLowerCase();
+  let candidate = 'manager';
+  if (s === 'superuser') candidate = 'admin';
+  else if (s === 'financial_controller') candidate = 'accounts';
+  else if (s === 'operations_lead') candidate = 'operations';
+  else if (s === 'fleet_engineer') candidate = 'manager';
+  else if (s === 'driver_lead') candidate = 'driver';
+
+  if (Array.isArray(allowedValues) && allowedValues.length > 0) {
+    if (allowedValues.includes(candidate)) return candidate;
+    const fallbacks = candidate === 'admin'
+      ? ['super_admin', 'admin', 'manager', 'staff']
+      : candidate === 'driver'
+        ? ['driver', 'staff', 'user', 'manager']
+        : ['manager', 'staff', 'user', 'admin'];
+    for (const fb of fallbacks) {
+      if (allowedValues.includes(fb)) return fb;
+    }
+    return allowedValues[0];
   }
+  return candidate;
 }
 
 async function getPbClient() {
@@ -364,14 +377,25 @@ async function syncUserToPocketBase(record, password) {
   const pb = await getPbClient();
   if (!pb) return null;
 
-  const pbRole = mapRoleSlugToPbRole(record.role_slug);
+  let allowedRoles = null;
+  try {
+    const col = await pb.collections.getOne('users', { $autoCancel: false });
+    const roleField = (col?.fields || col?.schema || []).find(f => f.name === 'role');
+    if (roleField && Array.isArray(roleField.values) && roleField.values.length > 0) {
+      allowedRoles = roleField.values;
+    }
+  } catch (_) {}
+
+  const pbRole = mapRoleSlugToPbRole(record.role_slug, allowedRoles);
   const pbPayload = {
     name: record.name,
+    full_name: record.name,
     email: record.email,
     emailVisibility: true,
     verified: record.status === 'ACTIVE',
     role: pbRole,
     phone: record.phone || '',
+    phone_number: record.phone || '',
     designation: record.designation || ''
   };
 
@@ -388,24 +412,35 @@ async function syncUserToPocketBase(record, password) {
     } catch (_) {}
   }
 
-  if (existing) {
-    const updateData = { ...pbPayload };
-    if (password && password.length >= 8) {
-      updateData.password = password;
-      updateData.passwordConfirm = password;
+  try {
+    if (existing) {
+      const updateData = { ...pbPayload };
+      if (password && password.length >= 8) {
+        updateData.password = password;
+        updateData.passwordConfirm = password;
+      }
+      const updated = await pb.collection('users').update(existing.id, updateData, { $autoCancel: false });
+      return updated.id;
+    } else {
+      if (!password || password.length < 8) {
+        throw new Error('Password (minimum 8 characters) is required to create a login account');
+      }
+      const created = await pb.collection('users').create({
+        ...pbPayload,
+        password,
+        passwordConfirm: password
+      }, { $autoCancel: false });
+      return created.id;
     }
-    const updated = await pb.collection('users').update(existing.id, updateData, { $autoCancel: false });
-    return updated.id;
-  } else {
-    if (!password || password.length < 8) {
-      throw new Error('Password (minimum 8 characters) is required to create a login account');
+  } catch (err) {
+    const dataErr = err?.response?.data;
+    if (dataErr && typeof dataErr === 'object') {
+      const details = Object.entries(dataErr)
+        .map(([k, v]) => `${k}: ${v?.message || JSON.stringify(v)}`)
+        .join('; ');
+      if (details) throw new Error(details);
     }
-    const created = await pb.collection('users').create({
-      ...pbPayload,
-      password,
-      passwordConfirm: password
-    }, { $autoCancel: false });
-    return created.id;
+    throw err;
   }
 }
 
