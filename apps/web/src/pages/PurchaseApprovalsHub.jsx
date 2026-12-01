@@ -2,7 +2,8 @@ import { r as React, u as useNavigate } from "./vendor-react-Bs5V2qFE.js";
 import { a9 as apiClient, u as useAuth, t as toast } from "./index-DLxf9dwO.js";
 import { g as generatePdf, a as generateExcel, d as downloadBlob } from "./downloadUtils-2aSgxB0V.js";
 
-const { useState, useEffect, useMemo, useCallback } = React;
+const { useState, useEffect, useMemo, useCallback, lazy, Suspense } = React;
+const EmbeddedEmployeePurchasePortal = lazy(() => import("./EmployeePurchasePortal-v1.js?v=20261201_purchase_v1"));
 
 const CATEGORY_LABELS = {
   STATIONERY: "Stationery",
@@ -251,7 +252,7 @@ export default function PurchaseApprovalsHub() {
           <p className="text-xs text-slate-400 mt-1">Review employee requisitions for stationery, fuel cards, repairs & equipment; approve/reject from desktop or phone & settle POs.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => navigate("/my-purchases")} className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer">
+          <button type="button" onClick={() => setTab("my_requests")} className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer">
             + Submit Request
           </button>
           <button type="button" onClick={() => navigate("/owner-inbox")} className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/15 border border-amber-500/30 text-amber-300 cursor-pointer">
@@ -280,10 +281,11 @@ export default function PurchaseApprovalsHub() {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-2 pb-1">
         {[
           { id: "pending_my_action", label: `⚡ Pending My Approval (${summary.pending_my_action ?? 0})` },
           { id: "all", label: "📋 All Requisitions" },
+          { id: "my_requests", label: "➕ Submit / My Requests" },
           { id: "orders", label: "🧾 Purchase Orders & Finance" },
           { id: "vendors", label: "🏪 Vendors" },
           { id: "rules", label: "⚙️ Policy Thresholds" },
@@ -379,6 +381,13 @@ export default function PurchaseApprovalsHub() {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Submit / My Requests Tab */}
+      {tab === "my_requests" && (
+        <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Loading Purchase Request form...</div>}>
+          <EmbeddedEmployeePurchasePortal />
+        </Suspense>
       )}
 
       {/* Orders Tab */}

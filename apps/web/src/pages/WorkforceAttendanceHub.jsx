@@ -64,7 +64,7 @@ async function wfFetch(path, opts = {}) {
   return data;
 }
 
-export default function WorkforceAttendanceHub({ initialTab = "overview" }) {
+export default function WorkforceAttendanceHub({ initialTab = "overview", embedded = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
@@ -79,6 +79,7 @@ export default function WorkforceAttendanceHub({ initialTab = "overview" }) {
 
   const switchTab = (tabId) => {
     setActiveTab(tabId);
+    if (embedded && location.pathname.startsWith("/attendance")) return;
     const t = TABS.find(x => x.id === tabId);
     if (t && location.pathname !== t.path) navigate(t.path);
   };
@@ -353,9 +354,11 @@ export default function WorkforceAttendanceHub({ initialTab = "overview" }) {
           <p className="text-xs text-slate-400 mt-1">Hardware-agnostic ZKTeco ADMS / API / LAN punch synchronization, shift policies, leave approvals, corrections & payroll readiness.</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button type="button" onClick={() => navigate("/dashboard/attendance")} className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer">
-            🚛 Fleet Driver Hub
-          </button>
+          {!embedded && (
+            <button type="button" onClick={() => navigate("/dashboard/attendance")} className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer">
+              🚛 Fleet Driver Hub
+            </button>
+          )}
           <button type="button" onClick={() => loadTab(activeTab)} className="px-3 py-2 rounded-xl text-xs font-bold bg-primary text-slate-950 hover:opacity-90 cursor-pointer">
             {loading ? "Refreshing..." : "🔄 Refresh"}
           </button>
@@ -375,7 +378,7 @@ export default function WorkforceAttendanceHub({ initialTab = "overview" }) {
       )}
 
       {/* 11 Admin Subsections Tab Strip */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+      <div className="flex flex-wrap items-center gap-1.5">
         {TABS.map(tab => (
           <button
             key={tab.id}
