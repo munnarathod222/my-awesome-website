@@ -378,15 +378,28 @@ async function syncUserToPocketBase(record, password) {
   if (!pb) return null;
 
   let allowedRoles = null;
+  let allowedStatuses = null;
   try {
     const col = await pb.collections.getOne('users', { $autoCancel: false });
-    const roleField = (col?.fields || col?.schema || []).find(f => f.name === 'role');
+    const fields = col?.fields || col?.schema || [];
+    const roleField = fields.find(f => f.name === 'role');
     if (roleField && Array.isArray(roleField.values) && roleField.values.length > 0) {
       allowedRoles = roleField.values;
+    }
+    const statusField = fields.find(f => f.name === 'status');
+    if (statusField && Array.isArray(statusField.values) && statusField.values.length > 0) {
+      allowedStatuses = statusField.values;
     }
   } catch (_) {}
 
   const pbRole = mapRoleSlugToPbRole(record.role_slug, allowedRoles);
+  const desiredStatus = record.status === 'ACTIVE' ? 'active' : 'inactive';
+  let pbStatus = desiredStatus;
+  if (Array.isArray(allowedStatuses) && allowedStatuses.length > 0) {
+    const matched = allowedStatuses.find(v => String(v).toLowerCase() === desiredStatus);
+    pbStatus = matched || allowedStatuses[0];
+  }
+
   const pbPayload = {
     name: record.name,
     full_name: record.name,
@@ -396,7 +409,8 @@ async function syncUserToPocketBase(record, password) {
     role: pbRole,
     phone: record.phone || '',
     phone_number: record.phone || '',
-    designation: record.designation || ''
+    designation: record.designation || '',
+    status: pbStatus
   };
 
   let existing = null;
