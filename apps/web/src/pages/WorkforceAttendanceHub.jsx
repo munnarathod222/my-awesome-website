@@ -59,6 +59,7 @@ async function wfFetch(path, opts = {}) {
   if (!res.ok || data.success === false) {
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.code = data.code;
+    err.status = res.status;
     throw err;
   }
   return data;
@@ -136,10 +137,14 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
   const loadHealth = useCallback(async () => {
     try {
       const h = await wfFetch("/health");
-      setHealth({ loading: false, ...h });
+      setHealth({ loading: false, authError: "", ...h });
       return h;
     } catch (e) {
-      setHealth({ loading: false, configured: false, schemaReady: false, error: e.message });
+      if (e.status === 401 || e.status === 403) {
+        setHealth({ loading: false, configured: true, schemaReady: true, authError: e.message });
+      } else {
+        setHealth({ loading: false, configured: false, schemaReady: false, error: e.message });
+      }
       return null;
     }
   }, []);
@@ -365,8 +370,17 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
         </div>
       </div>
 
-      {/* Schema / Setup Banner if Supabase SQL not run yet */}
-      {!health.loading && (!health.configured || !health.schemaReady) && (
+      {/* Auth or Schema Banner */}
+      {!health.loading && health.authError && (
+        <div className="p-4 rounded-2xl border border-rose-500/40 bg-rose-950/25 text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div className="font-bold text-sm">🔒 Session Verification Needed</div>
+            <p className="text-xs text-rose-100/90 mt-0.5">{health.authError}</p>
+          </div>
+          <button type="button" onClick={() => navigate("/login")} className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0 cursor-pointer">Sign In Again</button>
+        </div>
+      )}
+      {!health.loading && !health.authError && (!health.configured || !health.schemaReady) && (
         <div className="p-4 rounded-2xl border border-amber-500/40 bg-amber-950/25 text-amber-200 space-y-2">
           <div className="font-bold text-sm flex items-center gap-2">⚠️ Database Setup Required on Supabase</div>
           <p className="text-xs text-amber-100/90">
