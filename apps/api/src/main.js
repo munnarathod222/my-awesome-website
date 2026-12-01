@@ -244,6 +244,16 @@ orgRouter.get('/state', async (req, res) => {
   }
 });
 
+orgRouter.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    const result = await orgService.authenticateOrgUser(email, password);
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.status || 401).json({ success: false, error: err.message });
+  }
+});
+
 orgRouter.post('/user/save', async (req, res) => {
   try {
     const actor = {

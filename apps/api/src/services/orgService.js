@@ -1,8 +1,34 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as auditService from './auditService.js';
+
+function hashOrgPassword(plainPassword) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(plainPassword), salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$${salt}$${derived.toString('hex')}`;
+}
+
+function verifyOrgPassword(plainPassword, storedHash) {
+  try {
+    if (!storedHash || typeof storedHash !== 'string') return false;
+    const parts = storedHash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const derived = crypto.scryptSync(String(plainPassword), parts[1], 64, { N: 16384, r: 8, p: 1 });
+    const orig = Buffer.from(parts[2], 'hex');
+    return derived.length === orig.length && crypto.timingSafeEqual(derived, orig);
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeUser(u) {
+  if (!u || typeof u !== 'object') return u;
+  const { password_hash, ...rest } = u;
+  return rest;
+}
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -517,25 +543,23 @@ function saveUsers(syncCloud = true) {
 function mapRoleSlugToPbRole(slug, allowedValues) {
   const s = String(slug || '').toLowerCase();
   let candidate = 'manager';
-  if (s === 'superuser') candidate = 'admin';
-  else if (s === 'financial_controller') candidate = 'accounts';
-  else if (s === 'operations_lead') candidate = 'operations';
+  if (s === 'superuser' || s === 'super_admin') candidate = 'super_admin';
+  else if (s === 'admin') candidate = 'admin';
+  else if (s === 'financial_controller' || s === 'accounts' || s === 'accountant') candidate = 'manager';
+  else if (s === 'operations_lead' || s === 'dispatcher') candidate = 'dispatcher';
   else if (s === 'fleet_engineer') candidate = 'manager';
-  else if (s === 'driver_lead') candidate = 'driver';
+  else if (s === 'driver_lead' || s === 'driver') candidate = 'dispatcher';
 
-  if (Array.isArray(allowedValues) && allowedValues.length > 0) {
-    if (allowedValues.includes(candidate)) return candidate;
-    const fallbacks = candidate === 'admin'
-      ? ['super_admin', 'admin', 'manager', 'staff']
-      : candidate === 'driver'
-        ? ['driver', 'staff', 'user', 'manager']
-        : ['manager', 'staff', 'user', 'admin'];
-    for (const fb of fallbacks) {
-      if (allowedValues.includes(fb)) return fb;
-    }
-    return allowedValues[0];
+  const defaults = ['super_admin', 'admin', 'manager', 'dispatcher', 'client', 'Client'];
+  const pool = Array.isArray(allowedValues) && allowedValues.length > 0 ? allowedValues : defaults;
+  if (pool.includes(candidate)) return candidate;
+  const fallbacks = (candidate === 'super_admin' || candidate === 'admin')
+    ? ['super_admin', 'admin', 'manager', 'dispatcher']
+    : ['manager', 'dispatcher', 'admin', 'super_admin'];
+  for (const fb of fallbacks) {
+    if (pool.includes(fb)) return fb;
   }
-  return candidate;
+  return pool[0];
 }
 
 async function getPbClient() {
@@ -544,6 +568,25 @@ async function getPbClient() {
     return mod.default || mod.pocketbaseClient;
   } catch (_) {
     return null;
+  }
+}
+
+async function verifyPbPasswordWorks(email, password) {
+  const host = (process.env.POCKETBASE_URL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${host}/api/collections/users/auth-with-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: email, password }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data?.token && data?.record?.id) return { ok: true, data };
+    }
+    return { ok: false, status: res.status };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -577,7 +620,7 @@ async function syncUserToPocketBase(record, password) {
   const pbPayload = {
     name: record.name,
     full_name: record.name,
-    email: record.email,
+    email: String(record.email || '').trim().toLowerCase(),
     emailVisibility: true,
     verified: record.status === 'ACTIVE',
     role: pbRole,
@@ -595,11 +638,17 @@ async function syncUserToPocketBase(record, password) {
   }
   if (!existing) {
     try {
-      const escapedEmail = String(record.email).replace(/"/g, '\\"');
+      const escapedEmail = pbPayload.email.replace(/"/g, '\\"');
       existing = await pb.collection('users').getFirstListItem(`email="${escapedEmail}"`, { $autoCancel: false });
-    } catch (_) {}
+    } catch (_) {
+      try {
+        const allPbUsers = await pb.collection('users').getFullList({ $autoCancel: false });
+        existing = allPbUsers.find(u => String(u.email || '').trim().toLowerCase() === pbPayload.email) || null;
+      } catch (_) {}
+    }
   }
 
+  let savedId = null;
   try {
     if (existing) {
       const updateData = { ...pbPayload };
@@ -608,7 +657,7 @@ async function syncUserToPocketBase(record, password) {
         updateData.passwordConfirm = password;
       }
       const updated = await pb.collection('users').update(existing.id, updateData, { $autoCancel: false });
-      return updated.id;
+      savedId = updated.id;
     } else {
       if (!password || password.length < 8) {
         throw new Error('Password (minimum 8 characters) is required to create a login account');
@@ -618,8 +667,22 @@ async function syncUserToPocketBase(record, password) {
         password,
         passwordConfirm: password
       }, { $autoCancel: false });
-      return created.id;
+      savedId = created.id;
     }
+
+    // Ensure login immediately verifies against PocketBase auth-with-password (self-heal verified/password if unauthenticated create ignored verified)
+    if (savedId && password && record.status === 'ACTIVE') {
+      const check = await verifyPbPasswordWorks(pbPayload.email, password);
+      if (!check.ok) {
+        await pb.collection('users').update(savedId, {
+          verified: true,
+          status: pbStatus,
+          password,
+          passwordConfirm: password,
+        }, { $autoCancel: false }).catch(() => {});
+      }
+    }
+    return savedId;
   } catch (err) {
     const dataErr = err?.response?.data;
     if (dataErr && typeof dataErr === 'object') {
@@ -642,15 +705,18 @@ export async function getOrgState() {
     success: true,
     teams: teamsCache,
     roles: rolesCache,
-    users: usersCache
+    users: (usersCache || []).map(sanitizeUser)
   };
 }
 
 export async function saveUser(userData, actor) {
   loadStores();
+  if (!_cloudHydrated) {
+    await downloadOrgStoreFromSupabase();
+  }
   const cleanName = (userData.name || '').trim();
   const cleanEmail = (userData.email || '').trim().toLowerCase();
-  const rawPassword = typeof userData.password === 'string' ? userData.password.trim() : '';
+  const rawPassword = typeof userData.password === 'string' ? userData.password : '';
 
   if (!cleanName) throw new Error('Full Name is required');
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -666,10 +732,10 @@ export async function saveUser(userData, actor) {
     throw new Error(`A user with email "${cleanEmail}" already exists (${dupEmail.name})`);
   }
 
-  if (isNew && rawPassword.length < 8) {
+  if (isNew && rawPassword.trim().length < 8) {
     throw new Error('Password must be at least 8 characters long for new users');
   }
-  if (!isNew && rawPassword.length > 0 && rawPassword.length < 8) {
+  if (!isNew && rawPassword.length > 0 && rawPassword.trim().length < 8) {
     throw new Error('New password must be at least 8 characters long');
   }
 
@@ -685,9 +751,11 @@ export async function saveUser(userData, actor) {
   const team = teamsCache.find(t => t.id === userData.team_id) || teamsCache[0];
   const role = rolesCache.find(r => r.id === userData.role_id || r.slug === userData.role_slug) || rolesCache[0];
 
+  const existingUser = existingIdx !== -1 ? usersCache[existingIdx] : null;
+  const effectivePassword = rawPassword.length >= 8 ? rawPassword : '';
   const updatedRecord = {
     id: userId,
-    pb_user_id: existingIdx !== -1 ? (usersCache[existingIdx].pb_user_id || null) : null,
+    pb_user_id: existingUser?.pb_user_id || null,
     name: cleanName,
     email: cleanEmail,
     phone: (userData.phone || '').trim(),
@@ -699,26 +767,27 @@ export async function saveUser(userData, actor) {
     manager_id: userData.manager_id || null,
     manager_name: manager ? manager.name : (hierarchyLevel === 1 ? 'Executive Board' : 'Unassigned'),
     hierarchy_level: hierarchyLevel,
-    status: userData.status || (existingIdx !== -1 ? usersCache[existingIdx].status : 'ACTIVE'),
+    status: userData.status || (existingUser ? existingUser.status : 'ACTIVE'),
     designation: (userData.designation || '').trim() || (role ? role.name : 'Team Member'),
     avatar_color: userData.avatar_color || (team ? team.color : 'blue'),
-    created_at: existingIdx !== -1 ? usersCache[existingIdx].created_at : new Date().toISOString(),
-    last_login: existingIdx !== -1 ? usersCache[existingIdx].last_login : null,
-    custom_permissions: userData.custom_permissions || null
+    created_at: existingUser ? existingUser.created_at : new Date().toISOString(),
+    last_login: existingUser ? existingUser.last_login : null,
+    custom_permissions: userData.custom_permissions || null,
+    password_hash: effectivePassword ? hashOrgPassword(effectivePassword) : (existingUser?.password_hash || null),
   };
 
   // Sync real login account to PocketBase users collection
   try {
-    const pbId = await syncUserToPocketBase(updatedRecord, rawPassword);
+    const pbId = await syncUserToPocketBase(updatedRecord, effectivePassword);
     if (pbId) updatedRecord.pb_user_id = pbId;
   } catch (pbErr) {
     throw new Error(pbErr?.response?.message || pbErr?.message || 'Failed to provision user login account');
   }
 
   if (existingIdx !== -1) {
-    const prev = usersCache[existingIdx];
+    const prev = sanitizeUser(usersCache[existingIdx]);
     usersCache[existingIdx] = updatedRecord;
-    saveUsers();
+    saveUsers(false);
 
     auditService.ingestEvent({
       module: 'AUTH',
@@ -729,7 +798,7 @@ export async function saveUser(userData, actor) {
       details: `Superuser updated profile and hierarchy for ${updatedRecord.name} (${updatedRecord.email})`,
       actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
       previous_values: prev,
-      new_values: updatedRecord
+      new_values: sanitizeUser(updatedRecord)
     });
   } else {
     deletedUserEmails.delete(cleanEmail);
@@ -744,12 +813,85 @@ export async function saveUser(userData, actor) {
       severity: 'INFO',
       details: `New workforce member onboarded: ${updatedRecord.name} (${updatedRecord.role_name}) in ${updatedRecord.team_name}`,
       actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
-      new_values: updatedRecord
+      new_values: sanitizeUser(updatedRecord)
     });
   }
 
   await persistOrgNow();
-  return { success: true, user: updatedRecord, users: usersCache };
+  return { success: true, user: sanitizeUser(updatedRecord), users: (usersCache || []).map(sanitizeUser) };
+}
+
+export async function authenticateOrgUser(email, password) {
+  loadStores();
+  if (!_cloudHydrated) {
+    await downloadOrgStoreFromSupabase();
+  }
+  await reconcileWithPocketBaseUsers();
+
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const plain = typeof password === 'string' ? password : '';
+  if (!cleanEmail || !plain) {
+    const err = new Error('Email address and password are required.');
+    err.status = 400;
+    throw err;
+  }
+
+  const user = (usersCache || []).find(u => String(u.email || '').trim().toLowerCase() === cleanEmail);
+  if (user && user.status === 'REVOKED') {
+    const err = new Error('Your portal access has been revoked. Contact Administrator.');
+    err.status = 403;
+    throw err;
+  }
+
+  // 1. Try PocketBase users directly first
+  const direct = await verifyPbPasswordWorks(cleanEmail, plain);
+  if (direct.ok) {
+    if (user) {
+      user.last_login = new Date().toISOString();
+      saveUsers(false);
+    }
+    return { success: true, token: direct.data.token, record: direct.data.record, user: sanitizeUser(user) };
+  }
+
+  // 2. Fallback: verify against persistent scrypt password_hash in org_store (handles PocketBase restarts/drift)
+  const matchedExact = user?.password_hash && verifyOrgPassword(plain, user.password_hash);
+  const matchedTrim = !matchedExact && plain !== plain.trim() && user?.password_hash && verifyOrgPassword(plain.trim(), user.password_hash);
+  if (matchedExact || matchedTrim) {
+    const effectivePlain = matchedExact ? plain : plain.trim();
+    // Self-heal PocketBase user record and re-authenticate to issue a genuine PocketBase JWT
+    try {
+      const pbId = await syncUserToPocketBase(user, effectivePlain);
+      if (pbId) user.pb_user_id = pbId;
+      user.last_login = new Date().toISOString();
+      saveUsers(false);
+      await persistOrgNow();
+      const healed = await verifyPbPasswordWorks(cleanEmail, effectivePlain);
+      if (healed.ok) {
+        return { success: true, token: healed.data.token, record: healed.data.record, user: sanitizeUser(user) };
+      }
+    } catch (_) {}
+
+    // Fallback synthetic record if PocketBase is temporarily unavailable
+    return {
+      success: true,
+      token: '',
+      record: {
+        id: user.pb_user_id || user.id,
+        email: user.email,
+        name: user.name,
+        full_name: user.name,
+        role: mapRoleSlugToPbRole(user.role_slug),
+        status: 'active',
+        verified: true,
+        collectionName: 'users',
+      },
+      user: sanitizeUser(user),
+    };
+  }
+
+  const err = new Error('Invalid email address or password. Please check your credentials.');
+  err.status = 401;
+  throw err;
 }
 
 export async function revokeAccess(userId, reason, actor) {
@@ -788,7 +930,7 @@ export async function revokeAccess(userId, reason, actor) {
   });
 
   await persistOrgNow();
-  return { success: true, user, users: usersCache };
+  return { success: true, user: sanitizeUser(user), users: (usersCache || []).map(sanitizeUser) };
 }
 
 export async function restoreAccess(userId, actor) {
@@ -826,7 +968,7 @@ export async function restoreAccess(userId, actor) {
   });
 
   await persistOrgNow();
-  return { success: true, user, users: usersCache };
+  return { success: true, user: sanitizeUser(user), users: (usersCache || []).map(sanitizeUser) };
 }
 
 export async function deleteUser(userId, actor) {
@@ -884,7 +1026,7 @@ export async function deleteUser(userId, actor) {
   });
 
   await persistOrgNow();
-  return { success: true, users: usersCache };
+  return { success: true, users: (usersCache || []).map(sanitizeUser) };
 }
 
 export function saveRole(roleData, actor) {
@@ -1053,5 +1195,5 @@ export function updateHierarchy(hierarchyChanges, actor) {
     });
   }
 
-  return { success: true, users: usersCache };
+  return { success: true, users: (usersCache || []).map(sanitizeUser) };
 }
