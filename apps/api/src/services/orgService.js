@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as auditService from './auditService.js';
+import getWorkforceDb from './supabaseWorkforceClient.js';
 
 function hashOrgPassword(plainPassword) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -245,15 +246,138 @@ let deletedUserEmails = new Set();
 let _cloudHydrated = false;
 let _cloudHydratePromise = null;
 
+let _lastCloudUploadOk = false;
+let _lastCloudError = null;
+let _lastPostgresReady = false;
+
+const PROTECTED_ROOT_EMAILS = new Set(['munnarathod222@gmail.com', 'operations@jaibhavanicargo.com']);
+function isProtectedRootUser(u) {
+  if (!u) return false;
+  if (u.id === 'usr_vinod_admin' || u.id === 'usr_pb_usr_ops_superadmin') return true;
+  return PROTECTED_ROOT_EMAILS.has(String(u.email || '').trim().toLowerCase());
+}
+
 function getSupabaseBackupConfig() {
   const url = (process.env.SUPABASE_URL || 'https://bwyashgnriarmuhosqov.supabase.co').trim().replace(/\/+$/, '');
   const key = (process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET || '').trim();
   return { url, key, enabled: Boolean(url && key) };
 }
 
+function toPgUserRow(u) {
+  return {
+    id: String(u.id),
+    pb_user_id: u.pb_user_id || '',
+    name: u.name || '',
+    email: String(u.email || '').trim().toLowerCase(),
+    phone: u.phone || '',
+    designation: u.designation || '',
+    role_id: u.role_id || '',
+    role_name: u.role_name || '',
+    role_slug: u.role_slug || 'operations_lead',
+    team_id: u.team_id || '',
+    team_name: u.team_name || '',
+    manager_id: u.manager_id || null,
+    manager_name: u.manager_name || '',
+    hierarchy_level: Number(u.hierarchy_level || 3),
+    status: u.status || 'ACTIVE',
+    password_hash: u.password_hash || null,
+    revocation_reason: u.revocation_reason || '',
+    revoked_at: u.revoked_at || null,
+    revoked_by: u.revoked_by || '',
+    is_deleted: false,
+    custom_permissions: u.custom_permissions || null,
+    avatar_color: u.avatar_color || 'blue',
+    last_login: u.last_login || null,
+    created_at: u.created_at || new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+async function syncUserToPostgres(userRecord) {
+  const db = getWorkforceDb();
+  if (!db.isConfigured() || !userRecord?.email) return false;
+  try {
+    await db.upsert('org_users', toPgUserRow(userRecord), { onConflict: 'email' });
+    _lastPostgresReady = true;
+    return true;
+  } catch (err) {
+    if (err.code === '42P01' || String(err.message).includes('does not exist')) {
+      _lastPostgresReady = false;
+    }
+    return false;
+  }
+}
+
+async function markUserDeletedInPostgres(email) {
+  const db = getWorkforceDb();
+  if (!db.isConfigured() || !email) return false;
+  try {
+    await db.update('org_users', { email: `eq.${String(email).trim().toLowerCase()}` }, {
+      is_deleted: true,
+      status: 'REVOKED',
+      updated_at: new Date().toISOString(),
+    });
+    _lastPostgresReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function hydrateOrgFromPostgres() {
+  const db = getWorkforceDb();
+  if (!db.isConfigured()) return { ok: false, schemaReady: false };
+  try {
+    const rows = await db.select('org_users', { select: '*', limit: '1000' });
+    _lastPostgresReady = true;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      // Seed existing local/storage users up to Postgres cleanly on first run
+      for (const u of usersCache || []) {
+        await db.upsert('org_users', toPgUserRow(u), { onConflict: 'email' }).catch(() => {});
+      }
+      return { ok: true, schemaReady: true, count: (usersCache || []).length };
+    }
+
+    const uMap = new Map();
+    for (const u of usersCache || []) {
+      const em = String(u?.email || '').trim().toLowerCase();
+      if (em && !DUMMY_USER_IDS.has(u.id)) uMap.set(em, u);
+    }
+    for (const r of rows) {
+      const em = String(r.email || '').trim().toLowerCase();
+      if (!em) continue;
+      if (r.is_deleted) {
+        deletedUserEmails.add(em);
+        uMap.delete(em);
+        continue;
+      }
+      if (deletedUserEmails.has(em)) continue;
+      const existing = uMap.get(em);
+      uMap.set(em, {
+        ...(existing || {}),
+        ...r,
+        password_hash: r.password_hash || existing?.password_hash || null,
+      });
+    }
+    if (uMap.size > 0) {
+      usersCache = Array.from(uMap.values());
+      saveUsers(false);
+    }
+    return { ok: true, schemaReady: true, count: rows.filter(x => !x.is_deleted).length };
+  } catch (err) {
+    if (err.code === '42P01' || String(err.message).includes('does not exist')) {
+      _lastPostgresReady = false;
+    }
+    return { ok: false, schemaReady: false, error: err.message };
+  }
+}
+
 export async function uploadOrgStoreToSupabase() {
   const { url, key, enabled } = getSupabaseBackupConfig();
-  if (!enabled) return false;
+  if (!enabled) {
+    _lastCloudError = 'Supabase URL/Key missing in environment';
+    return false;
+  }
   try {
     loadStores();
     const payload = JSON.stringify({
@@ -263,7 +387,8 @@ export async function uploadOrgStoreToSupabase() {
       deleted_emails: Array.from(deletedUserEmails),
       updated_at: new Date().toISOString(),
     });
-    const res = await fetch(`${url}/storage/v1/object/backups/org_store_v1.json`, {
+    const bodyBuf = Buffer.from(payload, 'utf8');
+    let res = await fetch(`${url}/storage/v1/object/backups/org_store_v1.json`, {
       method: 'POST',
       headers: {
         apikey: key,
@@ -271,11 +396,34 @@ export async function uploadOrgStoreToSupabase() {
         'Content-Type': 'application/json',
         'x-upsert': 'true',
       },
-      body: payload,
+      body: bodyBuf,
       signal: AbortSignal.timeout(10000),
     });
-    return res.ok;
+    if (!res.ok) {
+      res = await fetch(`${url}/storage/v1/object/backups/org_store_v1.json`, {
+        method: 'PUT',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+        },
+        body: bodyBuf,
+        signal: AbortSignal.timeout(10000),
+      });
+    }
+    if (res.ok) {
+      _lastCloudUploadOk = true;
+      _lastCloudError = null;
+      return true;
+    }
+    const errTxt = await res.text().catch(() => res.statusText);
+    _lastCloudUploadOk = false;
+    _lastCloudError = `HTTP ${res.status}: ${errTxt}`;
+    console.warn('[OrgService] Supabase Storage upload failed:', _lastCloudError);
+    return false;
   } catch (err) {
+    _lastCloudUploadOk = false;
+    _lastCloudError = err.message;
     console.warn('[OrgService] Supabase org store upload warning:', err.message);
     return false;
   }
@@ -286,70 +434,104 @@ export async function downloadOrgStoreFromSupabase() {
   _cloudHydratePromise = (async () => {
     loadStores();
     const { url, key, enabled } = getSupabaseBackupConfig();
-    if (!enabled) {
-      _cloudHydrated = true;
-      return false;
-    }
+    let anySuccess = false;
+    let pgRes = { ok: false };
+
     try {
-      const res = await fetch(`${url}/storage/v1/object/authenticated/backups/org_store_v1.json`, {
-        headers: { apikey: key, Authorization: `Bearer ${key}` },
-        signal: AbortSignal.timeout(10000),
-      });
-      if (res.ok) {
-        const remote = await res.json().catch(() => null);
-        if (remote && typeof remote === 'object') {
-          if (Array.isArray(remote.deleted_emails)) {
-            remote.deleted_emails.forEach(em => deletedUserEmails.add(String(em || '').toLowerCase()));
-          }
-          if (Array.isArray(remote.teams) && remote.teams.length > 0) {
-            const tMap = new Map();
-            [...remote.teams, ...(teamsCache || [])].forEach(t => { if (t?.id) tMap.set(t.id, t); });
-            teamsCache = Array.from(tMap.values());
-            saveTeams(false);
-          }
-          if (Array.isArray(remote.roles) && remote.roles.length > 0) {
-            const rMap = new Map();
-            [...remote.roles, ...(rolesCache || [])].forEach(r => { if (r?.id) rMap.set(r.id, r); });
-            rolesCache = Array.from(rMap.values());
-            saveRoles(false);
-          }
-          if (Array.isArray(remote.users) && remote.users.length > 0) {
-            const uMap = new Map();
-            [...remote.users, ...(usersCache || [])].forEach(u => {
-              if (!u || !u.email || DUMMY_USER_IDS.has(u.id)) return;
-              const em = String(u.email).trim().toLowerCase();
-              if (deletedUserEmails.has(em)) return;
-              uMap.set(em, u);
-            });
-            if (uMap.size > 0) {
-              usersCache = Array.from(uMap.values());
-              saveUsers(false);
+      pgRes = await hydrateOrgFromPostgres();
+      if (pgRes.ok) anySuccess = true;
+    } catch (_) {}
+
+    if (enabled) {
+      try {
+        let res = await fetch(`${url}/storage/v1/object/backups/org_store_v1.json`, {
+          headers: { apikey: key, Authorization: `Bearer ${key}` },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) {
+          res = await fetch(`${url}/storage/v1/object/authenticated/backups/org_store_v1.json`, {
+            headers: { apikey: key, Authorization: `Bearer ${key}` },
+            signal: AbortSignal.timeout(10000),
+          });
+        }
+        if (res.ok) {
+          anySuccess = true;
+          const remote = await res.json().catch(() => null);
+          if (remote && typeof remote === 'object') {
+            if (Array.isArray(remote.deleted_emails)) {
+              remote.deleted_emails.forEach(em => deletedUserEmails.add(String(em || '').toLowerCase()));
+            }
+            if (Array.isArray(remote.teams) && remote.teams.length > 0) {
+              const tMap = new Map();
+              [...remote.teams, ...(teamsCache || [])].forEach(t => { if (t?.id) tMap.set(t.id, t); });
+              teamsCache = Array.from(tMap.values());
+              saveTeams(false);
+            }
+            if (Array.isArray(remote.roles) && remote.roles.length > 0) {
+              const rMap = new Map();
+              [...remote.roles, ...(rolesCache || [])].forEach(r => { if (r?.id) rMap.set(r.id, r); });
+              rolesCache = Array.from(rMap.values());
+              saveRoles(false);
+            }
+            if (Array.isArray(remote.users) && remote.users.length > 0) {
+              const uMap = new Map();
+              [...remote.users, ...(usersCache || [])].forEach(u => {
+                if (!u || !u.email || DUMMY_USER_IDS.has(u.id)) return;
+                const em = String(u.email).trim().toLowerCase();
+                if (deletedUserEmails.has(em)) return;
+                const prev = uMap.get(em);
+                uMap.set(em, { ...(prev || {}), ...u, password_hash: u.password_hash || prev?.password_hash || null });
+              });
+              if (uMap.size > 0) {
+                usersCache = Array.from(uMap.values());
+                saveUsers(false);
+              }
             }
           }
+        } else if (res.status === 404 || res.status === 400) {
+          anySuccess = true; // Bucket reachable, file just not created yet
         }
+      } catch (err) {
+        console.warn('[OrgService] Supabase org store download warning:', err.message);
       }
-      _cloudHydrated = true;
-      return true;
-    } catch (err) {
-      console.warn('[OrgService] Supabase org store download warning:', err.message);
-      _cloudHydrated = true;
-      return false;
-    } finally {
-      _cloudHydratePromise = null;
+    } else if (!pgRes.ok) {
+      // No cloud configured; allow local store cleanly
+      anySuccess = true;
     }
+
+    if (anySuccess) _cloudHydrated = true;
+    _cloudHydratePromise = null;
+    return anySuccess;
   })();
   return _cloudHydratePromise;
 }
 
-async function persistOrgNow() {
-  try {
-    await uploadOrgStoreToSupabase();
-  } catch (_) {}
+async function persistOrgNow(changedUser = null) {
+  const results = { postgres: false, storage: false, pbDb: false };
+  if (changedUser) {
+    results.postgres = await syncUserToPostgres(changedUser);
+  }
+  results.storage = await uploadOrgStoreToSupabase();
   try {
     if (typeof global.uploadDatabaseToSupabase === 'function' && global.dbFilePath) {
-      await global.uploadDatabaseToSupabase(global.dbFilePath).catch(() => {});
+      results.pbDb = Boolean(await global.uploadDatabaseToSupabase(global.dbFilePath).catch(() => false));
     }
   } catch (_) {}
+  return results;
+}
+
+export async function getOrgHealth() {
+  loadStores();
+  const { enabled } = getSupabaseBackupConfig();
+  return {
+    success: true,
+    cloudHydrated: _cloudHydrated,
+    postgresReady: _lastPostgresReady,
+    storageConfigured: enabled,
+    lastStorageUploadOk: _lastCloudUploadOk,
+    lastCloudError: _lastCloudError,
+    userCount: (usersCache || []).length,
+  };
 }
 
 async function reconcileWithPocketBaseUsers() {
@@ -357,10 +539,12 @@ async function reconcileWithPocketBaseUsers() {
     const pb = await getPbClient();
     if (!pb) return;
     const pbUsers = await pb.collection('users').getFullList({ $autoCancel: false }).catch(() => []);
-    if (!Array.isArray(pbUsers) || pbUsers.length === 0) return;
+    if (!Array.isArray(pbUsers)) return;
 
     const existingEmails = new Set((usersCache || []).map(u => String(u.email || '').trim().toLowerCase()));
+    const pbByEmail = new Map(pbUsers.map(p => [String(p.email || '').trim().toLowerCase(), p]));
     let added = false;
+
     for (const pu of pbUsers) {
       const em = String(pu.email || '').trim().toLowerCase();
       const roleStr = String(pu.role || '').trim().toLowerCase();
@@ -375,7 +559,7 @@ async function reconcileWithPocketBaseUsers() {
         rolesCache[0];
 
       const defaultTeam = teamsCache.find(t => t.id === 'team_operations') || teamsCache[0];
-      usersCache.push({
+      const imported = {
         id: `usr_pb_${pu.id}`,
         pb_user_id: pu.id,
         name: pu.full_name || pu.name || em.split('@')[0],
@@ -395,10 +579,23 @@ async function reconcileWithPocketBaseUsers() {
         created_at: pu.created || new Date().toISOString(),
         last_login: null,
         custom_permissions: null,
-      });
+      };
+      usersCache.push(imported);
+      await syncUserToPostgres(imported).catch(() => {});
       existingEmails.add(em);
       added = true;
     }
+
+    // Reverse check: if org_users/Storage restored an employee missing from PocketBase users (after container wipe), remove stale deleted user or flag PB link
+    for (const u of usersCache || []) {
+      const em = String(u.email || '').trim().toLowerCase();
+      if (!em || deletedUserEmails.has(em) || isProtectedRootUser(u)) continue;
+      if (!pbByEmail.has(em) && u.pb_user_id) {
+        // Clear stale pb_user_id so authenticateOrgUser will cleanly re-create PB account on login
+        u.pb_user_id = null;
+      }
+    }
+
     if (added) {
       saveUsers(false);
       await uploadOrgStoreToSupabase().catch(() => {});
@@ -449,6 +646,7 @@ function writeSqliteSetting(key, val) {
     db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
     db.prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))")
       .run(key, JSON.stringify(val));
+    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch (_) {}
     db.close();
     return true;
   } catch (_) {
@@ -817,8 +1015,8 @@ export async function saveUser(userData, actor) {
     });
   }
 
-  await persistOrgNow();
-  return { success: true, user: sanitizeUser(updatedRecord), users: (usersCache || []).map(sanitizeUser) };
+  const persisted = await persistOrgNow(updatedRecord);
+  return { success: true, persisted, user: sanitizeUser(updatedRecord), users: (usersCache || []).map(sanitizeUser) };
 }
 
 export async function authenticateOrgUser(email, password) {
@@ -898,7 +1096,7 @@ export async function revokeAccess(userId, reason, actor) {
   loadStores();
   const user = usersCache.find(u => u.id === userId);
   if (!user) throw new Error('User not found');
-  if (user.role_slug === 'superuser') throw new Error('Cannot revoke access for primary Superuser');
+  if (isProtectedRootUser(user)) throw new Error('Cannot revoke access for primary Superuser');
 
   user.status = 'REVOKED';
   user.revocation_reason = reason || 'Administrative access revocation by Superuser';
@@ -929,7 +1127,7 @@ export async function revokeAccess(userId, reason, actor) {
     new_values: { status: 'REVOKED', revoked_at: user.revoked_at, reason: user.revocation_reason }
   });
 
-  await persistOrgNow();
+  await persistOrgNow(user);
   return { success: true, user: sanitizeUser(user), users: (usersCache || []).map(sanitizeUser) };
 }
 
@@ -973,13 +1171,17 @@ export async function restoreAccess(userId, actor) {
 
 export async function deleteUser(userId, actor) {
   loadStores();
+  if (!_cloudHydrated) {
+    await downloadOrgStoreFromSupabase();
+  }
   const idx = usersCache.findIndex(u => u.id === userId);
   if (idx === -1) throw new Error('User not found');
   const user = usersCache[idx];
-  if (user.role_slug === 'superuser') throw new Error('Cannot delete primary Superuser account');
+  if (isProtectedRootUser(user)) throw new Error('Cannot delete primary Superuser account');
 
   if (user.email) {
     deletedUserEmails.add(String(user.email).trim().toLowerCase());
+    await markUserDeletedInPostgres(user.email);
   }
 
   // Reassign direct reports & team leads to superuser

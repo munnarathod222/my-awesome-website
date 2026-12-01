@@ -139,3 +139,78 @@ CREATE POLICY "service_role_all_hr_document_alerts" ON public.hr_document_alerts
 
 DROP POLICY IF EXISTS "service_role_all_employee_exit_checklists" ON public.employee_exit_checklists;
 CREATE POLICY "service_role_all_employee_exit_checklists" ON public.employee_exit_checklists FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+-- ── 9. Persistent Organization Users, Roles & Teams (Zero Data Loss) ─────────
+CREATE TABLE IF NOT EXISTS public.org_users (
+  id text PRIMARY KEY,
+  pb_user_id text DEFAULT '',
+  name text NOT NULL,
+  email text NOT NULL UNIQUE,
+  phone text DEFAULT '',
+  designation text DEFAULT '',
+  role_id text DEFAULT '',
+  role_name text DEFAULT '',
+  role_slug text NOT NULL DEFAULT 'operations_lead',
+  team_id text DEFAULT '',
+  team_name text DEFAULT '',
+  manager_id text NULL,
+  manager_name text DEFAULT '',
+  hierarchy_level integer NOT NULL DEFAULT 3,
+  status text NOT NULL DEFAULT 'ACTIVE',
+  password_hash text NULL,
+  revocation_reason text DEFAULT '',
+  revoked_at timestamptz NULL,
+  revoked_by text DEFAULT '',
+  is_deleted boolean NOT NULL DEFAULT false,
+  custom_permissions jsonb NULL,
+  avatar_color text DEFAULT 'blue',
+  last_login timestamptz NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_users_email ON public.org_users(email);
+CREATE INDEX IF NOT EXISTS idx_org_users_deleted ON public.org_users(is_deleted);
+
+CREATE TABLE IF NOT EXISTS public.org_roles (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  slug text NOT NULL UNIQUE,
+  tier integer NOT NULL DEFAULT 3,
+  tier_name text DEFAULT '',
+  badge_color text DEFAULT '',
+  description text DEFAULT '',
+  is_system boolean NOT NULL DEFAULT false,
+  permissions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.org_teams (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  code text NOT NULL,
+  icon text DEFAULT 'Users',
+  color text DEFAULT 'blue',
+  lead_id text NULL,
+  lead_name text DEFAULT '',
+  description text DEFAULT '',
+  cost_center text DEFAULT '',
+  is_system boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.org_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.org_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.org_teams ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "service_role_all_org_users" ON public.org_users;
+CREATE POLICY "service_role_all_org_users" ON public.org_users FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_org_roles" ON public.org_roles;
+CREATE POLICY "service_role_all_org_roles" ON public.org_roles FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_org_teams" ON public.org_teams;
+CREATE POLICY "service_role_all_org_teams" ON public.org_teams FOR ALL TO service_role USING (true) WITH CHECK (true);
+

@@ -32,18 +32,19 @@ export default function EmployeeDocsUnifiedPage() {
   const [loadingAlerts, setLoadingAlerts] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [sevFilter, setSevFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("open");
 
   const loadAlerts = useCallback(async () => {
     setLoadingAlerts(true);
     try {
-      const res = await complianceFetch(`/alerts?status=open&severity=${encodeURIComponent(sevFilter)}`);
+      const res = await complianceFetch(`/alerts?status=${encodeURIComponent(statusFilter)}&severity=${encodeURIComponent(sevFilter)}`);
       setAlerts(res.alerts || []);
     } catch (err) {
       console.warn("Compliance alerts load error:", err.message);
     } finally {
       setLoadingAlerts(false);
     }
-  }, [sevFilter]);
+  }, [sevFilter, statusFilter]);
 
   useEffect(() => {
     loadAlerts();
@@ -139,28 +140,40 @@ export default function EmployeeDocsUnifiedPage() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: "all", label: `All (${alerts.length})` },
-              { id: "expired", label: "Expired (< 0d)" },
-              { id: "critical_7d", label: "<= 7 Days" },
-              { id: "warning_15d", label: "<= 15 Days" },
-              { id: "upcoming_30d", label: "<= 30 Days" },
-              { id: "upcoming_60d", label: "<= 60 Days" },
-              { id: "missing_doc", label: "Missing Docs" },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setSevFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
-                  sevFilter === f.id
-                    ? "bg-slate-800 border-blue-500 text-white"
-                    : "bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: "all", label: `All (${alerts.length})` },
+                { id: "expired", label: "Expired (< 0d)" },
+                { id: "critical_7d", label: "<= 7 Days" },
+                { id: "warning_15d", label: "<= 15 Days" },
+                { id: "upcoming_30d", label: "<= 30 Days" },
+                { id: "upcoming_60d", label: "<= 60 Days" },
+                { id: "missing_doc", label: "Missing Docs" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setSevFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
+                    sevFilter === f.id
+                      ? "bg-slate-800 border-blue-500 text-white"
+                      : "bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-semibold"
+            >
+              <option value="open">Open Alerts</option>
+              <option value="snoozed">Snoozed</option>
+              <option value="renewed">Renewed History</option>
+              <option value="all">All Statuses</option>
+            </select>
           </div>
 
           {loadingAlerts ? (
