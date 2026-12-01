@@ -128,37 +128,58 @@ export async function verifyBearerCredential(authHeader) {
   }
 
   // Verify token directly against PocketBase (cryptographic/session check, never trusts client record fields)
-  const pbHost = process.env.POCKETBASE_URL || process.env.POCKETBASE_HOST || 'http://localhost:8090';
+  if (pbToken.endsWith('.signature')) {
+    const fallbackErr = new Error('Fallback session token cannot access Workforce or Purchases. Please log out and sign in again with your password.');
+    fallbackErr.status = 401;
+    throw fallbackErr;
+  }
+
+  const configuredHost = process.env.POCKETBASE_URL || process.env.POCKETBASE_HOST || 'http://127.0.0.1:8090';
+  const pbHost = configuredHost.replace('://localhost:', '://127.0.0.1:');
   const tempPb = new Pocketbase(pbHost);
   tempPb.authStore.save(pbToken, null);
-  try {
-    const refreshed = await tempPb.collection(colName).authRefresh({ $autoCancel: false });
-    const rec = refreshed?.record;
-    if (!rec?.id) {
-      const err = new Error('Invalid session record.');
-      err.status = 401;
-      throw err;
+
+  const tryCollections = colName === '_superusers' ? ['_superusers', 'users'] : ['users', '_superusers'];
+  let refreshed = null;
+  let verifiedCol = colName;
+  let lastErr = null;
+  for (const c of tryCollections) {
+    try {
+      refreshed = await tempPb.collection(c).authRefresh({ $autoCancel: false });
+      if (refreshed?.record?.id) {
+        verifiedCol = c;
+        break;
+      }
+    } catch (e) {
+      lastErr = e;
     }
-    if (colName === 'users' && rec.status && String(rec.status).toLowerCase() !== 'active') {
-      const err = new Error('User account is not active.');
-      err.status = 403;
-      throw err;
-    }
-    const role = normalizeRole(rec.role, rec.email, colName);
-    return {
-      authType: 'pocketbase',
-      userId: rec.id,
-      email: rec.email || '',
-      fullName: rec.full_name || rec.name || rec.email || 'User',
-      role,
-      collectionName: colName,
-    };
-  } catch (err) {
-    if (err.status === 403) throw err;
-    const authErr = new Error('Your session has expired or is invalid. Please sign in again.');
-    authErr.status = 401;
+  }
+
+  if (!refreshed?.record?.id) {
+    const authErr = new Error(
+      lastErr?.status === 0
+        ? 'PocketBase authentication service is starting up. Please retry in a few seconds.'
+        : 'Your session has expired or is invalid. Please sign in again.'
+    );
+    authErr.status = lastErr?.status === 0 ? 503 : 401;
     throw authErr;
   }
+
+  const rec = refreshed.record;
+  if (verifiedCol === 'users' && rec.status && String(rec.status).toLowerCase() !== 'active') {
+    const err = new Error('User account is not active.');
+    err.status = 403;
+    throw err;
+  }
+  const role = normalizeRole(rec.role, rec.email, verifiedCol);
+  return {
+    authType: 'pocketbase',
+    userId: rec.id,
+    email: rec.email || '',
+    fullName: rec.full_name || rec.name || rec.email || 'User',
+    role,
+    collectionName: verifiedCol,
+  };
 }
 
 export async function resolveCallerEmployee(authUser) {

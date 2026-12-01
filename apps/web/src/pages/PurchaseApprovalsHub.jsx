@@ -45,6 +45,7 @@ async function prFetch(path, opts = {}) {
   if (!res.ok || data.success === false) {
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.code = data.code;
+    err.status = res.status;
     throw err;
   }
   return data;
@@ -113,6 +114,9 @@ export default function PurchaseApprovalsHub() {
         setAuditLogs(aRes.logs || []);
       }
     } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        setHealth({ configured: true, schemaReady: true, authError: err.message });
+      }
       toast.error(err.message);
     } finally {
       setLoading(false);
@@ -137,6 +141,9 @@ export default function PurchaseApprovalsHub() {
       setRejectReason("");
       loadTab();
     } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        setHealth({ configured: true, schemaReady: true, authError: err.message });
+      }
       toast.error(err.message);
     }
   };
@@ -172,6 +179,9 @@ export default function PurchaseApprovalsHub() {
       setPoModal(null);
       loadTab();
     } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        setHealth({ configured: true, schemaReady: true, authError: err.message });
+      }
       toast.error(err.message);
     }
   };
@@ -182,6 +192,9 @@ export default function PurchaseApprovalsHub() {
       toast.success(`Updated approval threshold rule for ${rule.category}`);
       loadTab();
     } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        setHealth({ configured: true, schemaReady: true, authError: err.message });
+      }
       toast.error(err.message);
     }
   };
@@ -194,6 +207,9 @@ export default function PurchaseApprovalsHub() {
       setVendorForm({ name: "", category: "GENERAL", contact_person: "", phone: "", gstin: "", upi_or_bank_note: "" });
       loadTab();
     } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        setHealth({ configured: true, schemaReady: true, authError: err.message });
+      }
       toast.error(err.message);
     }
   };
@@ -225,6 +241,18 @@ export default function PurchaseApprovalsHub() {
 
   const summary = queueData.summary || {};
   const canFinanceSettle = ["superuser", "super_admin", "owner", "admin", "accounts", "accountant"].includes(String(currentUser?.role || "").toLowerCase());
+
+  if (health.authError) {
+    return (
+      <div className="p-6 max-w-4xl mx-auto text-slate-100">
+        <div className="p-6 rounded-2xl bg-slate-900 border border-rose-500/40 space-y-3">
+          <h1 className="text-xl font-black text-rose-400">Session Verification Needed</h1>
+          <p className="text-xs sm:text-sm text-slate-300">{health.authError}</p>
+          <button type="button" onClick={() => navigate("/login")} className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">Sign In Again</button>
+        </div>
+      </div>
+    );
+  }
 
   if (!health.configured || !health.schemaReady) {
     return (
