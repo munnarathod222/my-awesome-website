@@ -222,7 +222,7 @@ function EnterpriseUserManagementPage() {
     }
   };
   const openDeleteUserModal = (user) => {
-    const isProtected = user.id === "usr_vinod_admin" || user.id === "usr_pb_usr_ops_superadmin" || ["munnarathod222@gmail.com", "operations@jaibhavanicargo.com"].includes(String(user.email || "").toLowerCase());
+    const isProtected = user.id === "usr_pb_usr_ops_superadmin" || user.pb_user_id === "usr_ops_superadmin" || String(user.email || "").trim().toLowerCase() === "operations@jaibhavanicargo.com";
     if (isProtected) {
       showToast("Primary Superuser account is permanent and cannot be deleted", "error");
       return;
@@ -511,7 +511,7 @@ function EnterpriseUserManagementPage() {
     "Clear Filters"
   ))), /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "bg-slate-950/80 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Personnel & Contact"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Assigned Department"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Role & Privilege Tier"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Reporting Line"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Access Status"), /* @__PURE__ */ React.createElement("th", { className: "p-4 text-right" }, "Superuser Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60" }, filteredUsers.length === 0 ? /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", { colSpan: 6, className: "text-center py-12 text-slate-500" }, "No workforce members match your search filters.")) : filteredUsers.map((user) => {
     const isSuper = user.role_slug === "superuser";
-    const isProtectedRoot = user.id === "usr_vinod_admin" || user.id === "usr_pb_usr_ops_superadmin" || ["munnarathod222@gmail.com", "operations@jaibhavanicargo.com"].includes(String(user.email || "").toLowerCase());
+    const isProtectedRoot = user.id === "usr_pb_usr_ops_superadmin" || user.pb_user_id === "usr_ops_superadmin" || String(user.email || "").trim().toLowerCase() === "operations@jaibhavanicargo.com";
     const isRevoked = user.status === "REVOKED";
     return /* @__PURE__ */ React.createElement("tr", { key: user.id, className: "hover:bg-slate-850/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: cn(
       "w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm uppercase shrink-0 border shadow-sm",
@@ -535,7 +535,7 @@ function EnterpriseUserManagementPage() {
       {
         onClick: () => {
           setReassignTargetUser(user);
-          setSelectedNewManagerId(user.manager_id || "usr_vinod_admin");
+          setSelectedNewManagerId(user.manager_id || "usr_pb_usr_ops_superadmin");
           setReassignModalOpen(true);
         },
         className: "p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer",
@@ -580,7 +580,7 @@ function EnterpriseUserManagementPage() {
       onClick: () => {
         if (users.length > 0) {
           setReassignTargetUser(users[1] || users[0]);
-          setSelectedNewManagerId("usr_vinod_admin");
+          setSelectedNewManagerId("usr_pb_usr_ops_superadmin");
           setReassignModalOpen(true);
         }
       },
@@ -619,7 +619,7 @@ function EnterpriseUserManagementPage() {
           {
             onClick: () => {
               setReassignTargetUser(user);
-              setSelectedNewManagerId(user.manager_id || "usr_vinod_admin");
+              setSelectedNewManagerId(user.manager_id || "usr_pb_usr_ops_superadmin");
               setReassignModalOpen(true);
             },
             className: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition flex items-center gap-1 cursor-pointer"

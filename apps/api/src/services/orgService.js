@@ -48,8 +48,10 @@ const DUMMY_USER_IDS = new Set([
   'usr_fin_lead',
   'usr_ops_lead',
   'usr_fleet_lead',
-  'usr_dayanand_driver'
+  'usr_dayanand_driver',
+  'usr_vinod_admin'
 ]);
+const RETIRED_EMAILS = new Set(['munnarathod222@gmail.com']);
 
 const DEFAULT_TEAMS = [
   {
@@ -58,8 +60,8 @@ const DEFAULT_TEAMS = [
     code: "FIN",
     icon: "Wallet",
     color: "emerald",
-    lead_id: "usr_vinod_admin",
-    lead_name: "Vinod Kumar Rathod",
+    lead_id: "usr_pb_usr_ops_superadmin",
+    lead_name: "Jai Bhavani Operations",
     description: "Ledger maintenance, cashbook disbursements, FASTag, diesel reconciliation, GST filing, and client invoicing.",
     cost_center: "CC-FIN-101",
     is_system: true,
@@ -71,8 +73,8 @@ const DEFAULT_TEAMS = [
     code: "OPS",
     icon: "Truck",
     color: "blue",
-    lead_id: "usr_vinod_admin",
-    lead_name: "Vinod Kumar Rathod",
+    lead_id: "usr_pb_usr_ops_superadmin",
+    lead_name: "Jai Bhavani Operations",
     description: "Freight dispatch, consignment scheduling, route optimization, POD digitization, and carrier bidding.",
     cost_center: "CC-OPS-202",
     is_system: true,
@@ -84,8 +86,8 @@ const DEFAULT_TEAMS = [
     code: "FLT",
     icon: "Wrench",
     color: "amber",
-    lead_id: "usr_vinod_admin",
-    lead_name: "Vinod Kumar Rathod",
+    lead_id: "usr_pb_usr_ops_superadmin",
+    lead_name: "Jai Bhavani Operations",
     description: "Heavy commercial vehicle fitness, workshop job cards, tyre tread rotation, and breakdown roadside assistance.",
     cost_center: "CC-FLT-303",
     is_system: true,
@@ -97,8 +99,8 @@ const DEFAULT_TEAMS = [
     code: "CMP",
     icon: "ShieldCheck",
     color: "purple",
-    lead_id: "usr_vinod_admin",
-    lead_name: "Vinod Kumar Rathod",
+    lead_id: "usr_pb_usr_ops_superadmin",
+    lead_name: "Jai Bhavani Operations",
     description: "Corporate vault governance, National Goods Permits, RTO road taxes, insurance policies, and enterprise security.",
     cost_center: "CC-EXEC-001",
     is_system: true,
@@ -110,8 +112,8 @@ const DEFAULT_TEAMS = [
     code: "CRM",
     icon: "Headphones",
     color: "cyan",
-    lead_id: "usr_vinod_admin",
-    lead_name: "Vinod Kumar Rathod",
+    lead_id: "usr_pb_usr_ops_superadmin",
+    lead_name: "Jai Bhavani Operations",
     description: "B2B client portal assistance, demurrage dispute arbitration, SLA tracking, and rate quotation desk.",
     cost_center: "CC-CRM-404",
     is_system: true,
@@ -219,22 +221,23 @@ const DEFAULT_ROLES = [
 
 const DEFAULT_USERS = [
   {
-    id: "usr_vinod_admin",
-    name: "Vinod Kumar Rathod",
-    email: "munnarathod222@gmail.com",
-    phone: "+91 98765 43210",
+    id: "usr_pb_usr_ops_superadmin",
+    pb_user_id: "usr_ops_superadmin",
+    name: "Jai Bhavani Operations",
+    email: "operations@jaibhavanicargo.com",
+    phone: "",
     role_id: "role_superuser",
     role_name: "Superuser / Managing Director",
     role_slug: "superuser",
-    team_id: "team_compliance",
-    team_name: "Executive Legal, Audit & Regulatory Division",
+    team_id: "team_operations",
+    team_name: "Logistics & Freight Operations Division",
     manager_id: null,
     manager_name: "Executive Board",
     hierarchy_level: 1,
     status: "ACTIVE",
-    designation: "Managing Director & CEO",
+    designation: "Superuser / Managing Director",
     avatar_color: "purple",
-    created_at: "2026-01-01T00:00:00.000Z",
+    created_at: "2026-08-31 21:44:59.880Z",
     last_login: new Date().toISOString()
   }
 ];
@@ -250,11 +253,44 @@ let _lastCloudUploadOk = false;
 let _lastCloudError = null;
 let _lastPostgresReady = false;
 
-const PROTECTED_ROOT_EMAILS = new Set(['munnarathod222@gmail.com', 'operations@jaibhavanicargo.com']);
+const PROTECTED_ROOT_EMAILS = new Set(['operations@jaibhavanicargo.com']);
 function isProtectedRootUser(u) {
   if (!u) return false;
-  if (u.id === 'usr_vinod_admin' || u.id === 'usr_pb_usr_ops_superadmin') return true;
+  if (u.id === 'usr_pb_usr_ops_superadmin' || u.pb_user_id === 'usr_ops_superadmin') return true;
   return PROTECTED_ROOT_EMAILS.has(String(u.email || '').trim().toLowerCase());
+}
+
+function normalizeRootSuperuser(list) {
+  const cleaned = (Array.isArray(list) ? list : []).filter(u => {
+    if (!u || !u.email) return false;
+    const em = String(u.email).trim().toLowerCase();
+    return !DUMMY_USER_IDS.has(u.id) && !RETIRED_EMAILS.has(em) && !deletedUserEmails.has(em);
+  });
+  let hasRoot = false;
+  const mapped = cleaned.map(u => {
+    const em = String(u.email || '').trim().toLowerCase();
+    if (em === 'operations@jaibhavanicargo.com' || u.id === 'usr_pb_usr_ops_superadmin') {
+      hasRoot = true;
+      return {
+        ...u,
+        id: 'usr_pb_usr_ops_superadmin',
+        pb_user_id: u.pb_user_id || 'usr_ops_superadmin',
+        role_id: 'role_superuser',
+        role_name: 'Superuser / Managing Director',
+        role_slug: 'superuser',
+        manager_id: null,
+        manager_name: 'Executive Board',
+        hierarchy_level: 1,
+        status: 'ACTIVE',
+      };
+    }
+    if (u.manager_id === 'usr_vinod_admin') {
+      return { ...u, manager_id: 'usr_pb_usr_ops_superadmin', manager_name: 'Jai Bhavani Operations' };
+    }
+    return u;
+  });
+  if (!hasRoot) mapped.unshift({ ...DEFAULT_USERS[0] });
+  return mapped;
 }
 
 function getSupabaseBackupConfig() {
@@ -346,9 +382,12 @@ async function hydrateOrgFromPostgres() {
     for (const r of rows) {
       const em = String(r.email || '').trim().toLowerCase();
       if (!em) continue;
-      if (r.is_deleted) {
+      if (r.is_deleted || RETIRED_EMAILS.has(em) || DUMMY_USER_IDS.has(r.id)) {
         deletedUserEmails.add(em);
         uMap.delete(em);
+        if (!r.is_deleted && RETIRED_EMAILS.has(em)) {
+          await markUserDeletedInPostgres(em).catch(() => {});
+        }
         continue;
       }
       if (deletedUserEmails.has(em)) continue;
@@ -359,11 +398,9 @@ async function hydrateOrgFromPostgres() {
         password_hash: r.password_hash || existing?.password_hash || null,
       });
     }
-    if (uMap.size > 0) {
-      usersCache = Array.from(uMap.values());
-      saveUsers(false);
-    }
-    return { ok: true, schemaReady: true, count: rows.filter(x => !x.is_deleted).length };
+    usersCache = normalizeRootSuperuser(Array.from(uMap.values()));
+    saveUsers(false);
+    return { ok: true, schemaReady: true, count: usersCache.length };
   } catch (err) {
     if (err.code === '42P01' || String(err.message).includes('does not exist')) {
       _lastPostgresReady = false;
@@ -478,14 +515,12 @@ export async function downloadOrgStoreFromSupabase() {
               [...remote.users, ...(usersCache || [])].forEach(u => {
                 if (!u || !u.email || DUMMY_USER_IDS.has(u.id)) return;
                 const em = String(u.email).trim().toLowerCase();
-                if (deletedUserEmails.has(em)) return;
+                if (deletedUserEmails.has(em) || RETIRED_EMAILS.has(em)) return;
                 const prev = uMap.get(em);
                 uMap.set(em, { ...(prev || {}), ...u, password_hash: u.password_hash || prev?.password_hash || null });
               });
-              if (uMap.size > 0) {
-                usersCache = Array.from(uMap.values());
-                saveUsers(false);
-              }
+              usersCache = normalizeRootSuperuser(Array.from(uMap.values()));
+              saveUsers(false);
             }
           }
         } else if (res.status === 404 || res.status === 400) {
@@ -548,9 +583,11 @@ async function reconcileWithPocketBaseUsers() {
     for (const pu of pbUsers) {
       const em = String(pu.email || '').trim().toLowerCase();
       const roleStr = String(pu.role || '').trim().toLowerCase();
-      if (!em || existingEmails.has(em) || deletedUserEmails.has(em) || roleStr === 'client' || roleStr === 'customer') continue;
+      if (!em || existingEmails.has(em) || deletedUserEmails.has(em) || RETIRED_EMAILS.has(em) || roleStr === 'client' || roleStr === 'customer') continue;
 
+      const isRootOps = em === 'operations@jaibhavanicargo.com' || pu.id === 'usr_ops_superadmin';
       const matchedRole =
+        (isRootOps ? rolesCache.find(r => r.slug === 'superuser') : null) ||
         rolesCache.find(r => r.slug === roleStr) ||
         (roleStr === 'accounts' || roleStr === 'accountant' ? rolesCache.find(r => r.slug === 'financial_controller') : null) ||
         (roleStr === 'driver' ? rolesCache.find(r => r.slug === 'driver_lead') : null) ||
@@ -560,7 +597,7 @@ async function reconcileWithPocketBaseUsers() {
 
       const defaultTeam = teamsCache.find(t => t.id === 'team_operations') || teamsCache[0];
       const imported = {
-        id: `usr_pb_${pu.id}`,
+        id: isRootOps ? 'usr_pb_usr_ops_superadmin' : `usr_pb_${pu.id}`,
         pb_user_id: pu.id,
         name: pu.full_name || pu.name || em.split('@')[0],
         email: em,
@@ -570,12 +607,12 @@ async function reconcileWithPocketBaseUsers() {
         role_slug: matchedRole?.slug || 'operations_lead',
         team_id: defaultTeam?.id || 'team_operations',
         team_name: defaultTeam?.name || 'Logistics & Freight Operations Division',
-        manager_id: 'usr_vinod_admin',
-        manager_name: 'Vinod Kumar Rathod',
-        hierarchy_level: 2,
-        status: String(pu.status || 'active').toLowerCase() === 'active' ? 'ACTIVE' : 'REVOKED',
+        manager_id: isRootOps ? null : 'usr_pb_usr_ops_superadmin',
+        manager_name: isRootOps ? 'Executive Board' : 'Jai Bhavani Operations',
+        hierarchy_level: isRootOps ? 1 : 2,
+        status: isRootOps ? 'ACTIVE' : (String(pu.status || 'active').toLowerCase() === 'active' ? 'ACTIVE' : 'REVOKED'),
         designation: pu.designation || matchedRole?.name || 'Staff Member',
-        avatar_color: defaultTeam?.color || 'blue',
+        avatar_color: isRootOps ? 'purple' : (defaultTeam?.color || 'blue'),
         created_at: pu.created || new Date().toISOString(),
         last_login: null,
         custom_permissions: null,
@@ -669,14 +706,13 @@ function loadStores() {
     } catch (_) {
       teamsCache = [...DEFAULT_TEAMS];
     }
-    // Strip dummy lead references on migration
-    teamsCache = teamsCache.map(t => (
-      DUMMY_USER_IDS.has(t.lead_id)
-        ? { ...t, lead_id: 'usr_vinod_admin', lead_name: 'Vinod Kumar Rathod' }
-        : t
-    ));
     saveTeams(false);
   }
+  teamsCache = teamsCache.map(t => (
+    DUMMY_USER_IDS.has(t.lead_id)
+      ? { ...t, lead_id: 'usr_pb_usr_ops_superadmin', lead_name: 'Jai Bhavani Operations' }
+      : t
+  ));
 
   // 2. Roles
   const sqlRoles = readSqliteSetting('org_roles_v1');
@@ -695,10 +731,14 @@ function loadStores() {
     saveRoles(false);
   }
 
-  // 3. Users (SQLite first -> never re-seed dummy users!)
+  // 3. Users (SQLite first -> never re-seed dummy/retired users, normalize primary root Superuser)
+  const delSet = readSqliteSetting('org_deleted_emails_v1');
+  if (Array.isArray(delSet)) {
+    delSet.forEach(em => deletedUserEmails.add(String(em || '').toLowerCase()));
+  }
   const sqlUsers = readSqliteSetting('org_users_v1');
   if (Array.isArray(sqlUsers)) {
-    usersCache = sqlUsers;
+    usersCache = normalizeRootSuperuser(sqlUsers);
   } else {
     let loaded = null;
     try {
@@ -706,17 +746,7 @@ function loadStores() {
         loaded = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
       }
     } catch (_) {}
-    if (Array.isArray(loaded)) {
-      // Remove legacy dummy users during migration to SQLite
-      usersCache = loaded.filter(u => !DUMMY_USER_IDS.has(u.id));
-      if (usersCache.length === 0) usersCache = [...DEFAULT_USERS];
-    } else {
-      usersCache = [...DEFAULT_USERS];
-    }
-    const delSet = readSqliteSetting('org_deleted_emails_v1');
-    if (Array.isArray(delSet)) {
-      delSet.forEach(em => deletedUserEmails.add(String(em || '').toLowerCase()));
-    }
+    usersCache = normalizeRootSuperuser(loaded);
     saveUsers(false);
   }
 }
@@ -994,7 +1024,7 @@ export async function saveUser(userData, actor) {
       action: 'UPDATE',
       severity: 'MEDIUM',
       details: `Superuser updated profile and hierarchy for ${updatedRecord.name} (${updatedRecord.email})`,
-      actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
+      actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' },
       previous_values: prev,
       new_values: sanitizeUser(updatedRecord)
     });
@@ -1010,7 +1040,7 @@ export async function saveUser(userData, actor) {
       action: 'CREATE',
       severity: 'INFO',
       details: `New workforce member onboarded: ${updatedRecord.name} (${updatedRecord.role_name}) in ${updatedRecord.team_name}`,
-      actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
+      actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' },
       new_values: sanitizeUser(updatedRecord)
     });
   }
@@ -1101,7 +1131,7 @@ export async function revokeAccess(userId, reason, actor) {
   user.status = 'REVOKED';
   user.revocation_reason = reason || 'Administrative access revocation by Superuser';
   user.revoked_at = new Date().toISOString();
-  user.revoked_by = actor?.name || 'Vinod Kumar Rathod';
+  user.revoked_by = actor?.name || 'Jai Bhavani Operations';
   saveUsers(false);
 
   try {
@@ -1123,7 +1153,7 @@ export async function revokeAccess(userId, reason, actor) {
     action: 'REVOKE_ACCESS',
     severity: 'CRITICAL',
     details: `🚨 ACCESS REVOKED: All permissions and sessions terminated for ${user.name} (${user.email}). Reason: ${user.revocation_reason}`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' },
     new_values: { status: 'REVOKED', revoked_at: user.revoked_at, reason: user.revocation_reason }
   });
 
@@ -1161,7 +1191,7 @@ export async function restoreAccess(userId, actor) {
     action: 'RESTORE_ACCESS',
     severity: 'HIGH',
     details: `Access privileges restored for workforce account ${user.name} (${user.email}) by Superuser`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' },
     new_values: { status: 'ACTIVE' }
   });
 
@@ -1187,15 +1217,15 @@ export async function deleteUser(userId, actor) {
   // Reassign direct reports & team leads to superuser
   usersCache.forEach(u => {
     if (u.manager_id === userId) {
-      u.manager_id = 'usr_vinod_admin';
-      u.manager_name = 'Vinod Kumar Rathod';
+      u.manager_id = 'usr_pb_usr_ops_superadmin';
+      u.manager_name = 'Jai Bhavani Operations';
     }
   });
   let teamsChanged = false;
   teamsCache.forEach(t => {
     if (t.lead_id === userId) {
-      t.lead_id = 'usr_vinod_admin';
-      t.lead_name = 'Vinod Kumar Rathod';
+      t.lead_id = 'usr_pb_usr_ops_superadmin';
+      t.lead_name = 'Jai Bhavani Operations';
       teamsChanged = true;
     }
   });
@@ -1224,7 +1254,7 @@ export async function deleteUser(userId, actor) {
     action: 'DELETE',
     severity: 'HIGH',
     details: `User record deleted from organization: ${user.name} (${user.email}). Direct reports reassigned to Superuser.`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' }
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' }
   });
 
   await persistOrgNow();
@@ -1271,7 +1301,7 @@ export function saveRole(roleData, actor) {
     action: existingIdx !== -1 ? 'UPDATE' : 'CREATE',
     severity: 'MEDIUM',
     details: `Superuser ${existingIdx !== -1 ? 'updated' : 'created'} custom role: "${newRole.name}" (${newRole.slug})`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' },
     new_values: newRole
   });
 
@@ -1295,7 +1325,7 @@ export function deleteRole(roleId, actor) {
     action: 'DELETE',
     severity: 'MEDIUM',
     details: `Superuser deleted custom role: "${role.name}" (${role.slug})`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' }
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' }
   });
 
   return { success: true, roles: rolesCache };
@@ -1334,7 +1364,7 @@ export function saveTeam(teamData, actor) {
     action: existingIdx !== -1 ? 'UPDATE' : 'CREATE',
     severity: 'INFO',
     details: `Superuser ${existingIdx !== -1 ? 'updated' : 'created'} team group: "${newTeam.name}" (${newTeam.code})`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' },
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' },
     new_values: newTeam
   });
 
@@ -1366,7 +1396,7 @@ export function deleteTeam(teamId, actor) {
     action: 'DELETE',
     severity: 'MEDIUM',
     details: `Superuser deleted team group: "${team.name}" (${team.code}). Members reassigned to Logistics & Freight Operations Division.`,
-    actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' }
+    actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' }
   });
 
   return { success: true, teams: teamsCache };
@@ -1393,7 +1423,7 @@ export function updateHierarchy(hierarchyChanges, actor) {
       action: 'UPDATE',
       severity: 'HIGH',
       details: `Superuser restructured enterprise reporting hierarchy across ${hierarchyChanges.length} reporting lines`,
-      actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' }
+      actor: actor || { id: 'usr_pb_usr_ops_superadmin', name: 'Jai Bhavani Operations', email: 'operations@jaibhavanicargo.com', role: 'superuser' }
     });
   }
 
