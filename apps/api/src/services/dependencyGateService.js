@@ -12,7 +12,7 @@ import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 import getWorkforceDb from './supabaseWorkforceClient.js';
 import * as auditService from './auditService.js';
-import { getExitAuditSummary } from './exitChecklistService.js';
+import { getEmployeeAssets } from './assetService.js';
 
 const SUPERUSER_SET = new Set(['superuser', 'super_admin', 'owner']);
 
@@ -156,9 +156,9 @@ async function runCheckByKey(checkKey, entityType, entityId, ctx = {}) {
         limit: '1',
       }).catch(() => []);
       const empId = checklist?.[0]?.pb_employee_id || entityId;
-      const summary = await getExitAuditSummary(empId).catch(() => null);
-      if (summary && summary.assets_pending_count > 0 && summary.unreturned_deduction_amount <= 0) {
-        return { passed: false, detail: `${summary.assets_pending_count} assigned asset(s)/key(s) not returned or marked for salary deduction.` };
+      const heldAssets = await getEmployeeAssets(empId).catch(() => []);
+      if (Array.isArray(heldAssets) && heldAssets.length > 0 && Number(checklist?.[0]?.unreturned_asset_deduction || 0) <= 0) {
+        return { passed: false, detail: `${heldAssets.length} assigned asset(s)/key(s) not returned or marked for salary deduction.` };
       }
       return { passed: true, detail: 'All assigned assets, keys & cards accounted for' };
     }
