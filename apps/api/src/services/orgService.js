@@ -451,7 +451,7 @@ function loadStores() {
         ? { ...t, lead_id: 'usr_vinod_admin', lead_name: 'Vinod Kumar Rathod' }
         : t
     ));
-    saveTeams();
+    saveTeams(false);
   }
 
   // 2. Roles
@@ -468,7 +468,7 @@ function loadStores() {
     } catch (_) {
       rolesCache = [...DEFAULT_ROLES];
     }
-    saveRoles();
+    saveRoles(false);
   }
 
   // 3. Users (SQLite first -> never re-seed dummy users!)

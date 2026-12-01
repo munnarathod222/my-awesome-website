@@ -25,8 +25,11 @@ import { startMonthEndCron } from './cron/monthEndProcessor.js';
 import { startTripClosureCron } from './cron/tripClosureWorker.js';
 import { startEscalationCron } from './cron/escalationEngine.js';
 import { startAttendanceCrons } from './cron/attendanceCron.js';
+import { startHrComplianceCron } from './cron/hrComplianceCron.js';
 import workforceRouter from './routes/workforce.js';
 import purchasesRouter from './routes/purchases.js';
+import assetsRouter from './routes/assets.js';
+import hrComplianceRouter from './routes/hrCompliance.js';
 import iclockRouter from './routes/iclock.js';
 import * as auditService from './services/auditService.js';
 import * as productivityService from './services/productivityService.js';
@@ -2205,12 +2208,14 @@ const triggerDebouncedCloudSync = (delayMs = 4000) => {
 
 global.triggerDebouncedCloudSync = triggerDebouncedCloudSync;
 
-// Auto-restore recruitment & bidding & quotes & org data stores on boot
+// Auto-restore recruitment & bidding & quotes data stores on boot (orgStore hydrates cleanly post-listen)
 downloadRecruitmentStoreFromSupabase().catch(() => {});
 downloadBidsStoreFromSupabase().catch(() => {});
 downloadBiddingCompaniesFromSupabase().catch(() => {});
 downloadQuotesStoreFromSupabase().catch(() => {});
-orgService.downloadOrgStoreFromSupabase().catch(() => {});
+setTimeout(() => {
+  orgService.downloadOrgStoreFromSupabase().catch(() => {});
+}, 8000).unref();
 
 const pruneOldLocalBackups = (dbFilePath) => {
   try {
@@ -4235,6 +4240,7 @@ startMonthEndCron();
 // startTripClosureCron(); // Disabled: auto-close and 10-minute timer removed per user request
 startEscalationCron();
 startAttendanceCrons();
+startHrComplianceCron();
 
 // Diagnostic endpoint — executes pocketbase migrate up manually on Render
 
@@ -6910,6 +6916,10 @@ app.use('/api/workforce', workforceRouter);
 app.use('/hcgi/api/workforce', workforceRouter);
 app.use('/api/purchases', purchasesRouter);
 app.use('/hcgi/api/purchases', purchasesRouter);
+app.use('/api/assets', assetsRouter);
+app.use('/hcgi/api/assets', assetsRouter);
+app.use('/api/hr-compliance', hrComplianceRouter);
+app.use('/hcgi/api/hr-compliance', hrComplianceRouter);
 app.use('/iclock', iclockRouter);
 app.use('/hcgi/iclock', iclockRouter);
 app.use('/api/driver', driverRouter);

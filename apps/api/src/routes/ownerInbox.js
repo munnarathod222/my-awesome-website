@@ -17,6 +17,8 @@ import logger from '../utils/logger.js';
 import { ingestEvent } from '../services/auditService.js';
 import { verifyBearerCredential, ADMIN_ROLES } from '../middleware/workforceAuth.js';
 import { syncOwnerInboxPurchaseDecision } from '../services/purchaseService.js';
+import { listDocumentAlerts } from '../services/hrComplianceService.js';
+import { listExitChecklists } from '../services/exitChecklistService.js';
 
 const router = express.Router();
 
@@ -226,6 +228,57 @@ router.get('/feed', async (req, res) => {
       }
     } catch (vaultErr) {
       logger.warn('[OwnerInbox] Company Vault feed warning: ' + vaultErr.message);
+    }
+
+    // Map HR Employee Document Expiry & Missing Docs Alerts to Exceptions
+    try {
+      const hrRes = await listDocumentAlerts({ status: 'open' }).catch(() => ({ alerts: [] }));
+      (hrRes.alerts || []).slice(0, 30).forEach((al) => {
+        const urgency = ['expired', 'critical_7d'].includes(al.severity) ? 'Critical' : ['warning_15d', 'missing_doc'].includes(al.severity) ? 'High' : 'Normal';
+        const statusTxt = al.severity === 'missing_doc'
+          ? 'Missing Mandatory Document'
+          : al.days_remaining < 0
+            ? `Expired ${Math.abs(al.days_remaining)} day(s) ago`
+            : al.days_remaining === 0
+              ? 'Expires today'
+              : `Expires in ${al.days_remaining} day(s)`;
+        feed.push({
+          id: `hrdoc_${al.alert_key || al.id}`,
+          itemType: 'EXCEPTION',
+          type: 'HR_DOC_EXPIRY',
+          category: 'HR Document Compliance',
+          urgency,
+          title: `${al.severity === 'expired' ? '🔴 EXPIRED' : al.severity === 'missing_doc' ? '📄 MISSING' : '⚠️ EXPIRING'}: ${al.employee_name} — ${al.doc_type}`,
+          subtitle: `${(al.employee_type || 'Staff').toUpperCase()} • ${statusTxt}${al.expiry_date ? ` (${al.expiry_date})` : ''}`,
+          amount: 0,
+          requesterName: al.employee_name || 'HR Compliance',
+          timestamp: al.expiry_date ? new Date(al.expiry_date + 'T00:00:00Z').toISOString() : new Date().toISOString(),
+          relatedEntityType: 'hr_document_alerts',
+          relatedEntityId: al.id || al.alert_key,
+          actions: ['OPEN_EMPLOYEE_DOCS']
+        });
+      });
+
+      const inProgExits = await listExitChecklists({ status: 'in_progress' }).catch(() => []);
+      (inProgExits || []).forEach((ex) => {
+        feed.push({
+          id: `exit_${ex.id}`,
+          itemType: 'DECISION',
+          type: 'EXIT_CHECKLIST_PENDING',
+          category: 'Employee Exit Clearance',
+          urgency: ex.unreturned_assets_count > 0 ? 'High' : 'Normal',
+          title: `Exit Clearance Pending: ${ex.employee_name} (${ex.checklist_code})`,
+          subtitle: `${ex.exit_type} • ${ex.unreturned_assets_count || 0} asset(s) pending/deducted • Net F&F ₹${Number(ex.net_settlement_amount || 0).toLocaleString('en-IN')}`,
+          amount: Number(ex.net_settlement_amount || 0),
+          requesterName: ex.employee_name,
+          timestamp: ex.updated_at || new Date().toISOString(),
+          relatedEntityType: 'employee_exit_checklists',
+          relatedEntityId: ex.id,
+          actions: ['OPEN_EXIT_CHECKLIST']
+        });
+      });
+    } catch (hrErr) {
+      logger.warn('[OwnerInbox] HR compliance feed warning: ' + hrErr.message);
     }
 
     // Sort: Critical first, then High, then Normal, newest first
