@@ -24,6 +24,9 @@ import { BodyLimit } from './constants/common.js';
 import { startMonthEndCron } from './cron/monthEndProcessor.js';
 import { startTripClosureCron } from './cron/tripClosureWorker.js';
 import { startEscalationCron } from './cron/escalationEngine.js';
+import { startAttendanceCrons } from './cron/attendanceCron.js';
+import workforceRouter from './routes/workforce.js';
+import iclockRouter from './routes/iclock.js';
 import * as auditService from './services/auditService.js';
 import * as productivityService from './services/productivityService.js';
 import ownerInboxRouter from './routes/ownerInbox.js';
@@ -4225,6 +4228,7 @@ runPocketBase();
 startMonthEndCron();
 // startTripClosureCron(); // Disabled: auto-close and 10-minute timer removed per user request
 startEscalationCron();
+startAttendanceCrons();
 
 // Diagnostic endpoint — executes pocketbase migrate up manually on Render
 
@@ -6896,6 +6900,10 @@ app.use('/hcgi/api/office/driver-access', driverRouter);
 
 app.use('/api/owner-inbox', ownerInboxRouter);
 app.use('/hcgi/api/owner-inbox', ownerInboxRouter);
+app.use('/api/workforce', workforceRouter);
+app.use('/hcgi/api/workforce', workforceRouter);
+app.use('/iclock', iclockRouter);
+app.use('/hcgi/iclock', iclockRouter);
 app.use('/api/driver', driverRouter);
 app.use('/hcgi/api/driver', driverRouter);
 app.use('/api/trucks', driverRouter);
