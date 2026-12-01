@@ -7,7 +7,10 @@
  */
 
 import crypto from 'node:crypto';
-import * as XLSX from 'xlsx';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const XLSX = require('xlsx');
 
 function cleanCell(v) {
   if (v === undefined || v === null) return '';
