@@ -1,4 +1,5 @@
 import { r as React } from "./vendor-react-Bs5V2qFE.js";
+import { a9 as apiClient } from "./index-DLxf9dwO.js";
 
 const { useState, useEffect, useCallback, useMemo } = React;
 
@@ -116,19 +117,21 @@ export default function OwnerInboxPage() {
     try {
       const payload = {
         action: actionType,
+        actionType: actionType,
         itemId: item.id,
+        workflowId: item.workflowId || item.id,
         category: item.categoryGroup,
         reason: reason
       };
 
-      const response = await fetch('/api/owner-inbox/action', {
+      const response = await apiClient.fetch('/owner-inbox/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
-      if (!response.ok) throw new Error(`Server returned ${response.status}`);
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) throw new Error(result.error || `Server returned ${response.status}`);
 
       showToast(result.message || 'Action executed successfully', 'success');
 
@@ -342,6 +345,11 @@ export default function OwnerInboxPage() {
                   React.createElement(Icons.CheckCircle2, { className: "w-4 h-4" }),
                   "Approve & Disburse"
                 ),
+                item.relatedEntityType === 'purchase_requests' && React.createElement("button", {
+                  type: "button",
+                  onClick: () => navigate('/purchase-approvals'),
+                  className: "px-3 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1 active:scale-95 transition-all shadow-xs"
+                }, "Inspect PR ↗"),
                 React.createElement("button", {
                   type: "button",
                   disabled: isProcessing,
