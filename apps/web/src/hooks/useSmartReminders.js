@@ -124,6 +124,47 @@ export const useSmartReminders = (currentUser) => {
         }
       }
 
+      // 3b. Process Company Vault Documents Expiry
+      try {
+        let csDoc = null;
+        try {
+          csDoc = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false });
+        } catch {
+          const lst = await pb.collection('company_settings').getList(1, 1, { $autoCancel: false }).catch(() => ({ items: [] }));
+          csDoc = lst?.items?.[0] || null;
+        }
+        if (csDoc && csDoc.company_docs_json) {
+          const vaultDocs = JSON.parse(csDoc.company_docs_json || '[]');
+          if (Array.isArray(vaultDocs)) {
+            for (const doc of vaultDocs) {
+              if (!doc || !doc.expiry_date || existingDocIds.has(doc.id)) continue;
+              const iso = String(doc.expiry_date).split('T')[0].split(' ')[0];
+              if (!iso || iso.startsWith('2099-')) continue;
+              const expDate = new Date(iso + 'T00:00:00');
+              if (isNaN(expDate.getTime())) continue;
+              const daysToExpiry = differenceInDays(expDate, startOfDay(new Date()));
+              if (daysToExpiry <= 60) {
+                const priority = daysToExpiry <= 15 ? 'High' : daysToExpiry <= 30 ? 'Medium' : 'Low';
+                await pb.collection('reminders').create({
+                  title: `Company Vault ${daysToExpiry < 0 ? 'Expired' : 'Expiring'}: ${doc.title || 'Document'}`,
+                  description: `${doc.category || 'Company Vault'} document "${doc.title}" ${daysToExpiry < 0 ? `expired ${Math.abs(daysToExpiry)} days ago` : `expires on ${format(expDate, 'MMM dd, yyyy')} (${daysToExpiry} days left)`}.`,
+                  reminder_type: 'Manual',
+                  reminder_date: expDate.toISOString(),
+                  priority,
+                  status: 'Active',
+                  created_by: currentUser.id,
+                  user_id: currentUser.id,
+                  linked_document_id: doc.id
+                }, { $autoCancel: false });
+                newCount++;
+              }
+            }
+          }
+        }
+      } catch (vErr) {
+        console.warn('Company Vault reminder check skipped:', vErr?.message);
+      }
+
       // 4. Process Credit Card Payments
       const paymentDueDates = await pb.collection('payment_due_dates').getFullList({
         filter: `user_id = "${currentUser.id}"`,

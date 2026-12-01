@@ -117,6 +117,56 @@ export async function processEscalations() {
         }
       }
     }
+
+    // ── 3. Company Vault Expiring / Expired Documents ─────────────────────────
+    let cs = null;
+    try {
+      cs = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false });
+    } catch {
+      const lst = await pb.collection('company_settings').getList(1, 1, { $autoCancel: false }).catch(() => ({ items: [] }));
+      cs = lst?.items?.[0] || null;
+    }
+    if (cs && cs.company_docs_json) {
+      const vDocs = JSON.parse(cs.company_docs_json || '[]');
+      const todayDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (Array.isArray(vDocs)) {
+        for (const doc of vDocs) {
+          if (!doc || !doc.expiry_date || !doc.id) continue;
+          const iso = String(doc.expiry_date).split('T')[0].split(' ')[0];
+          if (!iso || iso.startsWith('2099-')) continue;
+          const expDay = new Date(iso + 'T00:00:00');
+          if (isNaN(expDay.getTime())) continue;
+          const daysLeft = Math.round((expDay.getTime() - todayDay.getTime()) / 86400000);
+          if (daysLeft <= 15) {
+            const existingVault = await pb.collection('operations_tasks').getList(1, 1, {
+              filter: `related_entity_id = "${doc.id}" && related_entity_type = "company_vault" && status != "Completed"`,
+              $autoCancel: false,
+            }).catch(() => ({ totalItems: 0 }));
+            if (existingVault.totalItems === 0) {
+              const isCritical = daysLeft <= 0;
+              const taskNum = `ESC-VLT-${Date.now().toString(36).toUpperCase()}`;
+              await pb.collection('operations_tasks').create({
+                task_number: taskNum,
+                title: `${isCritical ? '🔴 EXPIRED VAULT DOC' : '⚠️ VAULT DOC EXPIRING'}: ${doc.title || 'Company Document'}`,
+                description: `Company Vault document (${doc.category || 'Compliance'}) ${daysLeft < 0 ? `expired ${Math.abs(daysLeft)} day(s) ago` : daysLeft === 0 ? 'expires today' : `expires in ${daysLeft} day(s)`} on ${iso}. Upload renewed copy in Company Vault.`,
+                category: 'Compliance & Legal',
+                department: 'Administration',
+                priority: isCritical ? 'Critical' : 'High',
+                status: 'Pending',
+                due_date: new Date(iso + 'T18:00:00').toISOString(),
+                escalation_level: isCritical ? 'Level 2' : 'Level 1',
+                assigned_to_name: 'Compliance & Accounts',
+                accountable_owner_name: 'Vinod kumar Rathod',
+                related_entity_type: 'company_vault',
+                related_entity_id: String(doc.id),
+                created_by_name: 'Operations Escalation Engine',
+              }, { $autoCancel: false }).catch(() => {});
+              logger.info(`[EscalationEngine] Dispatched vault expiry task ${taskNum} for "${doc.title}" (${iso})`);
+            }
+          }
+        }
+      }
+    }
   } catch (err) {
     logger.error(`[EscalationEngine Error] ${err.message}`);
   }
