@@ -179,6 +179,53 @@ router.get('/feed', async (req, res) => {
       logger.warn('[OwnerInbox] Tickets feed warning: ' + tktErr.message);
     }
 
+    // Map Company Vault Expiring / Expired Documents to Exceptions
+    try {
+      let cs = null;
+      try {
+        cs = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false });
+      } catch {
+        const lst = await pb.collection('company_settings').getList(1, 1, { $autoCancel: false }).catch(() => ({ items: [] }));
+        cs = lst?.items?.[0] || null;
+      }
+      if (cs && cs.company_docs_json) {
+        const vDocs = JSON.parse(cs.company_docs_json || '[]');
+        const todayDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        if (Array.isArray(vDocs)) {
+          vDocs.forEach(doc => {
+            if (!doc || !doc.expiry_date) return;
+            const iso = String(doc.expiry_date).split('T')[0].split(' ')[0];
+            if (!iso || iso.startsWith('2099-')) return;
+            const expDay = new Date(iso + 'T00:00:00');
+            if (isNaN(expDay.getTime())) return;
+            const daysLeft = Math.round((expDay.getTime() - todayDay.getTime()) / 86400000);
+            if (daysLeft <= 60) {
+              const urgency = daysLeft <= 7 ? 'Critical' : daysLeft <= 30 ? 'High' : 'Normal';
+              const statusTxt = daysLeft < 0 ? `Expired ${Math.abs(daysLeft)} day(s) ago` : daysLeft === 0 ? 'Expires today' : `Expires in ${daysLeft} day(s)`;
+              feed.push({
+                id: `vault_${doc.id || iso}`,
+                itemType: 'EXCEPTION',
+                type: 'COMPANY_VAULT_EXPIRY',
+                category: 'Company Vault Expiry',
+                urgency,
+                title: `${daysLeft <= 0 ? '🔴 EXPIRED' : '⚠️ EXPIRING'}: ${doc.title || 'Company Document'}`,
+                subtitle: `${doc.category || 'Company Vault'} • ${statusTxt} (${iso})`,
+                truck_number: doc.category || 'Company Vault',
+                amount: 0,
+                requesterName: 'Company Vault Compliance',
+                timestamp: expDay.toISOString(),
+                relatedEntityType: 'company_vault',
+                relatedEntityId: doc.id || '',
+                actions: ['OPEN_VAULT', 'DISMISS']
+              });
+            }
+          });
+        }
+      }
+    } catch (vaultErr) {
+      logger.warn('[OwnerInbox] Company Vault feed warning: ' + vaultErr.message);
+    }
+
     // Sort: Critical first, then High, then Normal, newest first
     const urgencyOrder = { Critical: 3, High: 2, Normal: 1 };
     feed.sort((a, b) => {
@@ -188,16 +235,19 @@ router.get('/feed', async (req, res) => {
     });
 
     const pendingApprovalsAmount = pendingWorkflows.reduce((sum, wf) => sum + Number(wf.amount || 0), 0);
+    const approvals = feed.filter(x => x.itemType === 'APPROVAL');
+    const exceptions = feed.filter(x => x.itemType === 'EXCEPTION');
+    const decisions = feed.filter(x => x.itemType === 'DECISION');
 
     const summary = {
       totalActionable: feed.length,
       pendingApprovalsCount: pendingWorkflows.length,
       pendingApprovalsAmount,
-      activeExceptionsCount: delayedTrips.length + openBreakdowns.length,
+      activeExceptionsCount: exceptions.length,
       decisionsCount: pendingQuotes.length
     };
 
-    res.json({ success: true, summary, feed });
+    res.json({ success: true, summary, feed, approvals, exceptions, decisions });
   } catch (err) {
     logger.error(`[OwnerInbox Error] ${err.message}`);
     res.status(500).json({ success: false, error: err.message });

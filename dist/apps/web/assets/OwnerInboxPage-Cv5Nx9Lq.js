@@ -370,10 +370,15 @@ export default function OwnerInboxPage() {
                 ),
                 React.createElement("h4", { className: "text-base sm:text-lg font-bold text-foreground" }, item.title || `${item.route || 'Shipment'} Delay Notice`),
                 React.createElement("p", { className: "text-xs sm:text-sm text-muted-foreground" },
-                  `Driver: ${item.driver_name || 'Assigned Driver'}${item.driver_phone ? ` (${item.driver_phone})` : ''} • Route: ${item.route || 'Highway Corridor'}`
+                  item.subtitle || `Driver: ${item.driver_name || 'Assigned Driver'}${item.driver_phone ? ` (${item.driver_phone})` : ''} • Route: ${item.route || 'Highway Corridor'}`
                 )
               ),
               React.createElement("div", { className: "flex items-center gap-2 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-border/40" },
+                item.relatedEntityType === 'company_vault' && React.createElement("button", {
+                  type: "button",
+                  onClick: () => navigate('/company-vault'),
+                  className: "px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white flex items-center gap-1.5 active:scale-95 transition-all shadow-xs"
+                }, "Open Company Vault ↗"),
                 item.driver_phone && React.createElement("a", {
                   href: `https://wa.me/91${String(item.driver_phone).replace(/\\D/g, '')}?text=${encodeURIComponent(`Jai Bhavani Cargo Operational Alert: Status check on truck ${item.truck_number || ''} regarding delay.`)}`,
                   target: "_blank",

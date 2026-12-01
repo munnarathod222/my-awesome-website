@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as auditService from './auditService.js';
+import pb from '../utils/pocketbaseClient.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -815,7 +816,170 @@ export function runBackgroundSchedulerTick() {
     saveEscalations();
   }
 
+  syncCompanyVaultExpiryAlerts().catch(() => {});
+
   return { dispatched_reminders: dispatchedCount, timestamp: now.toISOString() };
+}
+
+let lastVaultAlertSyncMs = 0;
+let vaultAlertSyncPromise = null;
+
+export async function syncCompanyVaultExpiryAlerts(overrideDocs = null, force = false) {
+  const nowMs = Date.now();
+  if (!force && !overrideDocs && nowMs - lastVaultAlertSyncMs < 45000) {
+    return { skipped: true };
+  }
+  if (vaultAlertSyncPromise && !overrideDocs) return vaultAlertSyncPromise;
+
+  const runner = (async () => {
+    try {
+      loadAll();
+      let docs = Array.isArray(overrideDocs) ? overrideDocs : null;
+      if (!docs) {
+        let cs = null;
+        try {
+          cs = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false });
+        } catch {
+          const lst = await pb.collection('company_settings').getList(1, 1, { $autoCancel: false }).catch(() => ({ items: [] }));
+          cs = lst?.items?.[0] || null;
+        }
+        if (cs && cs.company_docs_json) {
+          try {
+            docs = JSON.parse(cs.company_docs_json || '[]');
+          } catch {
+            docs = [];
+          }
+        }
+      }
+      if (!Array.isArray(docs)) docs = [];
+
+      const now = new Date();
+      const todayDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const nowIso = now.toISOString();
+      let remDirty = false;
+      let notifDirty = false;
+
+      const activeAlertDocMap = new Map();
+      for (const doc of docs) {
+        if (!doc || !doc.expiry_date) continue;
+        const iso = String(doc.expiry_date).split('T')[0].split(' ')[0];
+        if (!iso || iso.startsWith('2099-')) continue;
+        const expDay = new Date(iso + 'T00:00:00');
+        if (isNaN(expDay.getTime())) continue;
+        const daysLeft = Math.round((expDay.getTime() - todayDay.getTime()) / 86400000);
+        if (daysLeft <= 60) {
+          const docId = String(doc.id || doc.title || iso);
+          activeAlertDocMap.set(docId, { doc, docId, iso, expDay, daysLeft });
+        }
+      }
+
+      // Close out stale Company Vault alerts whose expiry was extended or cleared
+      remindersCache.forEach(rem => {
+        if (rem && rem.related_entity_type === 'company_vault' && rem.status !== 'COMPLETED') {
+          const info = activeAlertDocMap.get(String(rem.related_entity_id || ''));
+          if (!info || rem.expiry_iso !== info.iso) {
+            rem.status = 'COMPLETED';
+            rem.updated_at = nowIso;
+            remDirty = true;
+          }
+        }
+      });
+
+      // Create alerts for expiring or expired Company Vault documents
+      for (const { doc, docId, iso, daysLeft } of activeAlertDocMap.values()) {
+        const titlePrefix = daysLeft < 0
+          ? `🔴 EXPIRED (${Math.abs(daysLeft)}d ago)`
+          : daysLeft === 0
+            ? '🔴 EXPIRES TODAY'
+            : `⚠️ Expiring in ${daysLeft}d`;
+        const remTitle = `${titlePrefix}: Company Vault — ${doc.title || 'Document'}`;
+        const remNotes = `Category: ${doc.category || 'Company Vault'} (${doc.sub_category || 'General'}) | Expiry Date: ${iso}${doc.notes ? ' | ' + doc.notes : ''}`;
+        const priority = daysLeft <= 7 ? 'CRITICAL' : daysLeft <= 30 ? 'HIGH' : 'MEDIUM';
+
+        const existingRem = remindersCache.find(
+          r => r && r.related_entity_type === 'company_vault' && String(r.related_entity_id) === docId && r.expiry_iso === iso && r.status !== 'COMPLETED'
+        );
+
+        if (!existingRem) {
+          const remId = generateId('REM');
+          const newRem = {
+            id: remId,
+            title: remTitle,
+            notes: remNotes,
+            trigger_time: new Date(iso + 'T09:00:00').toISOString(),
+            expiry_iso: iso,
+            timezone: 'Asia/Kolkata',
+            owner_id: 'usr_operations',
+            owner_name: 'Company Compliance',
+            owner_email: 'operations@jaibhavanicargo.com',
+            recipient_roles: ['super_admin', 'admin', 'manager', 'operations_manager'],
+            recurrence_type: 'NONE',
+            custom_cron: null,
+            priority,
+            status: daysLeft <= 30 ? 'DUE' : 'SCHEDULED',
+            snooze_count: 0,
+            snoozed_until: null,
+            linked_task_id: null,
+            related_entity_type: 'company_vault',
+            related_entity_id: docId,
+            delivery_channels: ['IN_APP'],
+            created_at: nowIso,
+            updated_at: nowIso
+          };
+          remindersCache.unshift(newRem);
+          remDirty = true;
+
+          if (daysLeft <= 30) {
+            const notifKey = `${docId}_${iso}`;
+            const hasNotif = notificationsCache.some(n => n && n.vault_notif_key === notifKey);
+            if (!hasNotif) {
+              notificationsCache.unshift({
+                id: generateId('NOTIF'),
+                vault_notif_key: notifKey,
+                reminder_id: remId,
+                task_id: null,
+                recipient_id: 'usr_operations',
+                recipient_name: 'Vinod Kumar Rathod',
+                channel: 'IN_APP',
+                payload: {
+                  title: `🏢 Company Vault Alert: ${doc.title || 'Document'}`,
+                  notes: remNotes,
+                  priority,
+                  trigger_time: newRem.trigger_time
+                },
+                status: 'DELIVERED',
+                attempt_count: 1,
+                max_attempts: 5,
+                last_attempt_at: nowIso,
+                failure_reason: null,
+                read_at: null,
+                created_at: nowIso
+              });
+              notifDirty = true;
+            }
+          }
+        } else if (existingRem.title !== remTitle || existingRem.priority !== priority) {
+          existingRem.title = remTitle;
+          existingRem.notes = remNotes;
+          existingRem.priority = priority;
+          existingRem.updated_at = nowIso;
+          remDirty = true;
+        }
+      }
+
+      if (remDirty) saveReminders();
+      if (notifDirty) saveNotifications();
+      lastVaultAlertSyncMs = Date.now();
+      return { synced: activeAlertDocMap.size };
+    } catch (e) {
+      return { error: e.message };
+    } finally {
+      vaultAlertSyncPromise = null;
+    }
+  })();
+
+  if (!overrideDocs) vaultAlertSyncPromise = runner;
+  return runner;
 }
 
 // ── CLEAR ALL DUMMY PRODUCTIVITY RECORDS ─────────────────────────────

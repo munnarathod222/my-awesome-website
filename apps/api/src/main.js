@@ -648,10 +648,20 @@ productivityRouter.post('/tasks/delete', (req, res) => {
   }
 });
 
-productivityRouter.get('/reminders', (req, res) => {
+productivityRouter.get('/reminders', async (req, res) => {
   try {
+    await productivityService.syncCompanyVaultExpiryAlerts();
     const reminders = productivityService.getReminders(req.query);
     return res.json({ success: true, count: reminders.length, reminders });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+productivityRouter.post('/sync-vault-alerts', async (req, res) => {
+  try {
+    const result = await productivityService.syncCompanyVaultExpiryAlerts(req.body?.docs || null, true);
+    return res.json({ success: true, ...result });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
@@ -693,8 +703,9 @@ productivityRouter.post('/reminders/complete', (req, res) => {
   }
 });
 
-productivityRouter.get('/notifications', (req, res) => {
+productivityRouter.get('/notifications', async (req, res) => {
   try {
+    await productivityService.syncCompanyVaultExpiryAlerts();
     const notifications = productivityService.getNotifications(req.query.recipientId);
     return res.json({ success: true, count: notifications.length, notifications });
   } catch (err) {
