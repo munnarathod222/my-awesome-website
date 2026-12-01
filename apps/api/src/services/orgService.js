@@ -215,6 +215,172 @@ const DEFAULT_USERS = [
 let teamsCache = null;
 let rolesCache = null;
 let usersCache = null;
+let deletedUserEmails = new Set();
+let _cloudHydrated = false;
+let _cloudHydratePromise = null;
+
+function getSupabaseBackupConfig() {
+  const url = (process.env.SUPABASE_URL || 'https://bwyashgnriarmuhosqov.supabase.co').trim().replace(/\/+$/, '');
+  const key = (process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET || '').trim();
+  return { url, key, enabled: Boolean(url && key) };
+}
+
+export async function uploadOrgStoreToSupabase() {
+  const { url, key, enabled } = getSupabaseBackupConfig();
+  if (!enabled) return false;
+  try {
+    loadStores();
+    const payload = JSON.stringify({
+      teams: teamsCache,
+      roles: rolesCache,
+      users: usersCache,
+      deleted_emails: Array.from(deletedUserEmails),
+      updated_at: new Date().toISOString(),
+    });
+    const res = await fetch(`${url}/storage/v1/object/backups/org_store_v1.json`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        'x-upsert': 'true',
+      },
+      body: payload,
+      signal: AbortSignal.timeout(10000),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[OrgService] Supabase org store upload warning:', err.message);
+    return false;
+  }
+}
+
+export async function downloadOrgStoreFromSupabase() {
+  if (_cloudHydratePromise) return _cloudHydratePromise;
+  _cloudHydratePromise = (async () => {
+    loadStores();
+    const { url, key, enabled } = getSupabaseBackupConfig();
+    if (!enabled) {
+      _cloudHydrated = true;
+      return false;
+    }
+    try {
+      const res = await fetch(`${url}/storage/v1/object/authenticated/backups/org_store_v1.json`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) {
+        const remote = await res.json().catch(() => null);
+        if (remote && typeof remote === 'object') {
+          if (Array.isArray(remote.deleted_emails)) {
+            remote.deleted_emails.forEach(em => deletedUserEmails.add(String(em || '').toLowerCase()));
+          }
+          if (Array.isArray(remote.teams) && remote.teams.length > 0) {
+            const tMap = new Map();
+            [...remote.teams, ...(teamsCache || [])].forEach(t => { if (t?.id) tMap.set(t.id, t); });
+            teamsCache = Array.from(tMap.values());
+            saveTeams(false);
+          }
+          if (Array.isArray(remote.roles) && remote.roles.length > 0) {
+            const rMap = new Map();
+            [...remote.roles, ...(rolesCache || [])].forEach(r => { if (r?.id) rMap.set(r.id, r); });
+            rolesCache = Array.from(rMap.values());
+            saveRoles(false);
+          }
+          if (Array.isArray(remote.users) && remote.users.length > 0) {
+            const uMap = new Map();
+            [...remote.users, ...(usersCache || [])].forEach(u => {
+              if (!u || !u.email || DUMMY_USER_IDS.has(u.id)) return;
+              const em = String(u.email).trim().toLowerCase();
+              if (deletedUserEmails.has(em)) return;
+              uMap.set(em, u);
+            });
+            if (uMap.size > 0) {
+              usersCache = Array.from(uMap.values());
+              saveUsers(false);
+            }
+          }
+        }
+      }
+      _cloudHydrated = true;
+      return true;
+    } catch (err) {
+      console.warn('[OrgService] Supabase org store download warning:', err.message);
+      _cloudHydrated = true;
+      return false;
+    } finally {
+      _cloudHydratePromise = null;
+    }
+  })();
+  return _cloudHydratePromise;
+}
+
+async function persistOrgNow() {
+  try {
+    await uploadOrgStoreToSupabase();
+  } catch (_) {}
+  try {
+    if (typeof global.uploadDatabaseToSupabase === 'function' && global.dbFilePath) {
+      await global.uploadDatabaseToSupabase(global.dbFilePath).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+async function reconcileWithPocketBaseUsers() {
+  try {
+    const pb = await getPbClient();
+    if (!pb) return;
+    const pbUsers = await pb.collection('users').getFullList({ $autoCancel: false }).catch(() => []);
+    if (!Array.isArray(pbUsers) || pbUsers.length === 0) return;
+
+    const existingEmails = new Set((usersCache || []).map(u => String(u.email || '').trim().toLowerCase()));
+    let added = false;
+    for (const pu of pbUsers) {
+      const em = String(pu.email || '').trim().toLowerCase();
+      const roleStr = String(pu.role || '').trim().toLowerCase();
+      if (!em || existingEmails.has(em) || deletedUserEmails.has(em) || roleStr === 'client' || roleStr === 'customer') continue;
+
+      const matchedRole =
+        rolesCache.find(r => r.slug === roleStr) ||
+        (roleStr === 'accounts' || roleStr === 'accountant' ? rolesCache.find(r => r.slug === 'financial_controller') : null) ||
+        (roleStr === 'driver' ? rolesCache.find(r => r.slug === 'driver_lead') : null) ||
+        (roleStr === 'admin' || roleStr === 'super_admin' ? rolesCache.find(r => r.slug === 'superuser') : null) ||
+        rolesCache.find(r => r.slug === 'operations_lead') ||
+        rolesCache[0];
+
+      const defaultTeam = teamsCache.find(t => t.id === 'team_operations') || teamsCache[0];
+      usersCache.push({
+        id: `usr_pb_${pu.id}`,
+        pb_user_id: pu.id,
+        name: pu.full_name || pu.name || em.split('@')[0],
+        email: em,
+        phone: pu.phone_number || pu.phone || '',
+        role_id: matchedRole?.id || 'role_operations_lead',
+        role_name: matchedRole?.name || 'Operations Logistics Director',
+        role_slug: matchedRole?.slug || 'operations_lead',
+        team_id: defaultTeam?.id || 'team_operations',
+        team_name: defaultTeam?.name || 'Logistics & Freight Operations Division',
+        manager_id: 'usr_vinod_admin',
+        manager_name: 'Vinod Kumar Rathod',
+        hierarchy_level: 2,
+        status: String(pu.status || 'active').toLowerCase() === 'active' ? 'ACTIVE' : 'REVOKED',
+        designation: pu.designation || matchedRole?.name || 'Staff Member',
+        avatar_color: defaultTeam?.color || 'blue',
+        created_at: pu.created || new Date().toISOString(),
+        last_login: null,
+        custom_permissions: null,
+      });
+      existingEmails.add(em);
+      added = true;
+    }
+    if (added) {
+      saveUsers(false);
+      await uploadOrgStoreToSupabase().catch(() => {});
+    }
+  } catch (err) {
+    console.warn('[OrgService] PocketBase user reconcile warning:', err.message);
+  }
+}
 
 function getDbPath() {
   const candidates = [
@@ -323,21 +489,29 @@ function loadStores() {
     } else {
       usersCache = [...DEFAULT_USERS];
     }
-    saveUsers();
+    const delSet = readSqliteSetting('org_deleted_emails_v1');
+    if (Array.isArray(delSet)) {
+      delSet.forEach(em => deletedUserEmails.add(String(em || '').toLowerCase()));
+    }
+    saveUsers(false);
   }
 }
 
-function saveTeams() {
+function saveTeams(syncCloud = true) {
   writeSqliteSetting('org_teams_v1', teamsCache);
   try { fs.writeFileSync(TEAMS_FILE, JSON.stringify(teamsCache, null, 2), 'utf8'); } catch (e) {}
+  if (syncCloud) uploadOrgStoreToSupabase().catch(() => {});
 }
-function saveRoles() {
+function saveRoles(syncCloud = true) {
   writeSqliteSetting('org_roles_v1', rolesCache);
   try { fs.writeFileSync(ROLES_FILE, JSON.stringify(rolesCache, null, 2), 'utf8'); } catch (e) {}
+  if (syncCloud) uploadOrgStoreToSupabase().catch(() => {});
 }
-function saveUsers() {
+function saveUsers(syncCloud = true) {
   writeSqliteSetting('org_users_v1', usersCache);
+  writeSqliteSetting('org_deleted_emails_v1', Array.from(deletedUserEmails));
   try { fs.writeFileSync(USERS_FILE, JSON.stringify(usersCache, null, 2), 'utf8'); } catch (e) {}
+  if (syncCloud) uploadOrgStoreToSupabase().catch(() => {});
 }
 
 function mapRoleSlugToPbRole(slug, allowedValues) {
@@ -458,10 +632,12 @@ async function syncUserToPocketBase(record, password) {
   }
 }
 
-loadStores();
-
-export function getOrgState() {
+export async function getOrgState() {
   loadStores();
+  if (!_cloudHydrated) {
+    await downloadOrgStoreFromSupabase();
+  }
+  await reconcileWithPocketBaseUsers();
   return {
     success: true,
     teams: teamsCache,
@@ -556,8 +732,9 @@ export async function saveUser(userData, actor) {
       new_values: updatedRecord
     });
   } else {
+    deletedUserEmails.delete(cleanEmail);
     usersCache.push(updatedRecord);
-    saveUsers();
+    saveUsers(false);
 
     auditService.ingestEvent({
       module: 'AUTH',
@@ -571,6 +748,7 @@ export async function saveUser(userData, actor) {
     });
   }
 
+  await persistOrgNow();
   return { success: true, user: updatedRecord, users: usersCache };
 }
 
@@ -584,7 +762,7 @@ export async function revokeAccess(userId, reason, actor) {
   user.revocation_reason = reason || 'Administrative access revocation by Superuser';
   user.revoked_at = new Date().toISOString();
   user.revoked_by = actor?.name || 'Vinod Kumar Rathod';
-  saveUsers();
+  saveUsers(false);
 
   try {
     const pb = await getPbClient();
@@ -609,6 +787,7 @@ export async function revokeAccess(userId, reason, actor) {
     new_values: { status: 'REVOKED', revoked_at: user.revoked_at, reason: user.revocation_reason }
   });
 
+  await persistOrgNow();
   return { success: true, user, users: usersCache };
 }
 
@@ -621,7 +800,7 @@ export async function restoreAccess(userId, actor) {
   delete user.revocation_reason;
   delete user.revoked_at;
   delete user.revoked_by;
-  saveUsers();
+  saveUsers(false);
 
   try {
     const pb = await getPbClient();
@@ -646,6 +825,7 @@ export async function restoreAccess(userId, actor) {
     new_values: { status: 'ACTIVE' }
   });
 
+  await persistOrgNow();
   return { success: true, user, users: usersCache };
 }
 
@@ -655,6 +835,10 @@ export async function deleteUser(userId, actor) {
   if (idx === -1) throw new Error('User not found');
   const user = usersCache[idx];
   if (user.role_slug === 'superuser') throw new Error('Cannot delete primary Superuser account');
+
+  if (user.email) {
+    deletedUserEmails.add(String(user.email).trim().toLowerCase());
+  }
 
   // Reassign direct reports & team leads to superuser
   usersCache.forEach(u => {
@@ -671,10 +855,10 @@ export async function deleteUser(userId, actor) {
       teamsChanged = true;
     }
   });
-  if (teamsChanged) saveTeams();
+  if (teamsChanged) saveTeams(false);
 
   usersCache.splice(idx, 1);
-  saveUsers();
+  saveUsers(false);
 
   // Delete matching PocketBase user account
   try {
@@ -699,6 +883,7 @@ export async function deleteUser(userId, actor) {
     actor: actor || { id: 'usr_vinod_admin', name: 'Vinod Kumar Rathod', email: 'munnarathod222@gmail.com', role: 'superuser' }
   });
 
+  await persistOrgNow();
   return { success: true, users: usersCache };
 }
 

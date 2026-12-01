@@ -2191,6 +2191,9 @@ const triggerDebouncedCloudSync = (delayMs = 4000) => {
         if (typeof uploadQuotesStoreToSupabase === 'function') {
           await uploadQuotesStoreToSupabase().catch(() => {});
         }
+        if (typeof orgService.uploadOrgStoreToSupabase === 'function') {
+          await orgService.uploadOrgStoreToSupabase().catch(() => {});
+        }
       }
     } catch (syncErr) {
       logger.warn(`⚠️ Auto-Sync background warning: ${syncErr.message}`);
@@ -2202,11 +2205,12 @@ const triggerDebouncedCloudSync = (delayMs = 4000) => {
 
 global.triggerDebouncedCloudSync = triggerDebouncedCloudSync;
 
-// Auto-restore recruitment & bidding & quotes data stores on boot
+// Auto-restore recruitment & bidding & quotes & org data stores on boot
 downloadRecruitmentStoreFromSupabase().catch(() => {});
 downloadBidsStoreFromSupabase().catch(() => {});
 downloadBiddingCompaniesFromSupabase().catch(() => {});
 downloadQuotesStoreFromSupabase().catch(() => {});
+orgService.downloadOrgStoreFromSupabase().catch(() => {});
 
 const pruneOldLocalBackups = (dbFilePath) => {
   try {
@@ -2316,7 +2320,8 @@ const watchAndSyncDatabase = (dbFilePath) => {
       await Promise.all([
         uploadDatabaseToSupabase(dbFilePath),
         uploadNewStorageToSupabase(storageDir),
-        (typeof uploadRecruitmentStoreToSupabase === 'function' ? uploadRecruitmentStoreToSupabase().catch(() => {}) : Promise.resolve())
+        (typeof uploadRecruitmentStoreToSupabase === 'function' ? uploadRecruitmentStoreToSupabase().catch(() => {}) : Promise.resolve()),
+        (typeof orgService.uploadOrgStoreToSupabase === 'function' ? orgService.uploadOrgStoreToSupabase().catch(() => {}) : Promise.resolve())
       ]);
     } catch (syncErr) {
       logger.warn(`⚠️ Graceful shutdown sync warning: ${syncErr.message}`);
