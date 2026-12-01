@@ -1,5 +1,5 @@
-import { r as React, u as useNavigate } from "./vendor-react-Bs5V2qFE.js";
-import { a9 as apiClient, u as useAuth, t as toast, o as useLocation } from "./index-DLxf9dwO.js";
+import { r as React, u as useNavigate, e as useLocation } from "./vendor-react-Bs5V2qFE.js";
+import { a9 as apiClient, u as useAuth, t as toast } from "./index-DLxf9dwO.js";
 import { g as generatePdf, a as generateExcel, d as downloadBlob } from "./downloadUtils-2aSgxB0V.js";
 
 const { useState, useEffect, useMemo, useCallback } = React;
