@@ -1,8 +1,9 @@
-import { r as React } from "./vendor-react-Bs5V2qFE.js";
-import { a9 as apiClient, t as toast } from "./index-F7L3R9.js";
+import React from "react";
+import apiClient from "@/lib/apiServerClient.js";
+import { toast } from "sonner";
 
 const { useState, useEffect, useMemo, useCallback, lazy, Suspense } = React;
-const LegacyEmployeeDocsVault = lazy(() => import("./EmployeeDocsLegacy-v1.js"));
+const LegacyEmployeeDocsVault = lazy(() => import("./EmployeeDocsPage.jsx"));
 
 const SEVERITY_STYLES = {
   expired: { label: "EXPIRED", badge: "bg-rose-500/20 text-rose-300 border-rose-500/40" },

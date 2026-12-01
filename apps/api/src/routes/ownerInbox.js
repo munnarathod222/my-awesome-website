@@ -19,6 +19,7 @@ import { verifyBearerCredential, ADMIN_ROLES } from '../middleware/workforceAuth
 import { syncOwnerInboxPurchaseDecision } from '../services/purchaseService.js';
 import { listDocumentAlerts } from '../services/hrComplianceService.js';
 import { listExitChecklists } from '../services/exitChecklistService.js';
+import { listEscalations } from '../services/escalationLedgerService.js';
 
 const router = express.Router();
 
@@ -83,7 +84,7 @@ router.get('/feed', async (req, res) => {
         amount: Number(wf.amount || 0),
         requesterName: wf.requested_by_name || 'Operations Staff',
         requesterPhone: wf.requested_by_phone || '',
-        approverName: wf.approver_name || 'Vinod Kumar Rathod',
+        approverName: wf.approver_name || 'Jai Bhavani Operations',
         timestamp: wf.created || wf.requested_at || new Date().toISOString(),
         relatedEntityType: wf.related_entity_type || 'expenses',
         relatedEntityId: wf.related_entity_id || '',
@@ -279,6 +280,31 @@ router.get('/feed', async (req, res) => {
       });
     } catch (hrErr) {
       logger.warn('[OwnerInbox] HR compliance feed warning: ' + hrErr.message);
+    }
+
+    // Map SLA & Rule-Triggered Owner Escalations (Rule 01 / Bank Exceptions / Accidents)
+    try {
+      const openEsc = await listEscalations({ status: 'open' }).catch(() => []);
+      (openEsc || []).forEach((esc) => {
+        feed.push({
+          id: `esc_${esc.id}`,
+          itemType: 'EXCEPTION',
+          type: 'OWNER_ESCALATION',
+          category: `Owner Escalation (${esc.source_module || 'SLA'})`,
+          urgency: esc.severity === 'Emergency' ? 'Critical' : (esc.severity || 'Critical'),
+          title: `🚨 ${esc.title}`,
+          subtitle: `${esc.summary || esc.entity_label} • Escalated to ${esc.owner_name || 'Jai Bhavani Operations'}`,
+          amount: 0,
+          requesterName: esc.source_module || 'Escalation Engine',
+          timestamp: esc.escalated_at || esc.created_at || new Date().toISOString(),
+          relatedEntityType: esc.entity_type,
+          relatedEntityId: esc.entity_id,
+          escalationId: esc.id,
+          actions: ['ACKNOWLEDGE_ESCALATION', 'RESOLVE_ESCALATION']
+        });
+      });
+    } catch (escErr) {
+      logger.warn('[OwnerInbox] Escalations feed warning: ' + escErr.message);
     }
 
     // Sort: Critical first, then High, then Normal, newest first

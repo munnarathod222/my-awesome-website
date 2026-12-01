@@ -15,6 +15,8 @@
 
 import logger from '../utils/logger.js';
 import pb from '../utils/pocketbaseClient.js';
+import { evaluateAllScheduledRules } from '../services/rulesEngineService.js';
+import { resolvePrimaryOwner, scanSlaBreaches } from '../services/escalationLedgerService.js';
 
 let cron = null;
 async function loadCron() {
@@ -31,6 +33,16 @@ export async function processEscalations() {
   try {
     const now = new Date();
     const nowMs = now.getTime();
+    const owner = await resolvePrimaryOwner();
+    const ownerName = owner?.name || 'Jai Bhavani Operations';
+
+    // Run declarative Business Rules (Rule 01 Truck Maintenance Overdue, Cleaning, Aged Bank Exceptions)
+    await evaluateAllScheduledRules().catch((err) => {
+      logger.warn(`[EscalationEngine] Business rules evaluation notice: ${err.message}`);
+    });
+    await scanSlaBreaches().catch((err) => {
+      logger.warn(`[EscalationEngine] SLA breach scan notice: ${err.message}`);
+    });
 
     // ── 1. In-Transit Trip Delays ─────────────────────────────────────────────
     const activeTrips = await pb.collection('trip_logs').getFullList({
@@ -68,7 +80,7 @@ export async function processEscalations() {
           due_date: dueDate,
           escalation_level: isCritical ? 'Level 2' : 'Level 1',
           assigned_to_name: 'Route Dispatcher',
-          accountable_owner_name: isCritical ? 'Vinod kumar Rathod' : 'Route Dispatcher',
+          accountable_owner_name: isCritical ? ownerName : 'Route Dispatcher',
           related_entity_type: 'trip_logs',
           related_entity_id: trip.id,
           created_by_name: 'Operations Escalation Engine',
@@ -107,7 +119,7 @@ export async function processEscalations() {
             status: 'Pending',
             escalation_level: 'Level 2',
             assigned_to_name: 'Workshop Manager',
-            accountable_owner_name: 'Vinod kumar Rathod',
+            accountable_owner_name: ownerName,
             related_entity_type: 'maintenance_problems',
             related_entity_id: prob.id,
             created_by_name: 'Operations Escalation Engine',
@@ -156,7 +168,7 @@ export async function processEscalations() {
                 due_date: new Date(iso + 'T18:00:00').toISOString(),
                 escalation_level: isCritical ? 'Level 2' : 'Level 1',
                 assigned_to_name: 'Compliance & Accounts',
-                accountable_owner_name: 'Vinod kumar Rathod',
+                accountable_owner_name: ownerName,
                 related_entity_type: 'company_vault',
                 related_entity_id: String(doc.id),
                 created_by_name: 'Operations Escalation Engine',

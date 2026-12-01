@@ -19,15 +19,34 @@ import * as driverAuthService from '../services/driverAuthService.js';
 import getWorkforceDb from '../services/supabaseWorkforceClient.js';
 
 const OWNER_EMAILS = new Set([
-  'munnarathod222@gmail.com',
   'operations@jaibhavanicargo.com',
 ]);
 
-export const ADMIN_ROLES = new Set([
+export const SUPERUSER_ROLES = new Set([
   'superuser',
   'super_admin',
   'owner',
+]);
+
+export const ADMIN_ROLES = new Set([
+  ...SUPERUSER_ROLES,
   'admin',
+]);
+
+export const FINANCE_ROLES = new Set([
+  ...ADMIN_ROLES,
+  'manager',
+  'accounts',
+  'accountant',
+]);
+
+export const DISPATCH_ROLES = new Set([
+  ...ADMIN_ROLES,
+  'manager',
+  'fleet_manager',
+  'dispatcher',
+  'supervisor',
+  'operations',
 ]);
 
 export const MANAGER_ROLES = new Set([

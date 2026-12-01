@@ -8,7 +8,7 @@ import {
   MessageSquare as MessageSquareWarning, Contact2, PieChart, Calculator,
   TrendingUp, Mail, Trophy, Package, ShieldCheck, ShieldAlert, Building2, UserPlus, Sparkles,
   Navigation, QrCode, Receipt, IdCard, Database, CircleDashed, Briefcase,
-  PlaneTakeoff
+  PlaneTakeoff, KeyRound, Landmark, Workflow
 } from 'lucide-react';
 import { cn } from '@/lib/utils.js';
 import pb from '@/lib/pocketbaseClient.js';
@@ -56,6 +56,7 @@ export default function Sidebar({ isExpanded, setIsExpanded }) {
 
   const fleetOperationsItems = [
     { icon: Truck,        label: 'Truck Manager',     path: '/truck-manager',        roles: ['super_admin','admin','dispatcher','supervisor'] },
+    { icon: KeyRound,     label: 'Fleet Custody & Safety', path: '/fleet-custody',   roles: ['super_admin','admin','manager','dispatcher','supervisor'] },
     { icon: MapPin,       label: 'GPS',               path: '/gps',                  roles: ['super_admin','admin','dispatcher','manager','supervisor','user'] },
     { icon: CircleDashed, label: 'Tyres & Battery',   path: '/tyres',                roles: ['super_admin','admin','dispatcher','manager','supervisor'] },
     { icon: FileBox,      label: 'Vehicle Docs',      path: '/truck-docs',           roles: ['super_admin','admin','dispatcher','supervisor'] },
@@ -70,7 +71,7 @@ export default function Sidebar({ isExpanded, setIsExpanded }) {
   if (showPodManagement) {
     fleetOperationsItems.push({ icon: FileBox, label: 'POD Management', path: '/pod-management', roles: ['super_admin','admin','manager','dispatcher'] });
   }
-  fleetOperationsItems.push({ icon: ClipboardCheck, label: 'Exit & Offboarding', path: '/exit-audit', roles: ['super_admin','admin','manager','dispatcher','supervisor'] });
+
 
   const menuGroups = [
     {
@@ -102,6 +103,7 @@ export default function Sidebar({ isExpanded, setIsExpanded }) {
       title: 'Finance & Accounts',
       items: [
         { icon: Receipt,              label: 'Cashbook',          path: '/cashbook',         roles: ['super_admin','admin','manager'] },
+        { icon: Landmark,             label: 'Bank Reconciliation', path: '/bank-reconciliation', roles: ['super_admin','admin','manager'] },
         { icon: FileText,             label: 'Expenses',          path: '/expenses',         roles: ['super_admin','admin','manager'] },
         { icon: MessageSquareWarning, label: 'Payment Requests',  path: '/payment-requests', roles: ['super_admin','admin','manager'] },
         { icon: CreditCard,           label: 'FASTag Management', path: '/fastag',           roles: ['super_admin','admin','manager'] },
@@ -119,6 +121,8 @@ export default function Sidebar({ isExpanded, setIsExpanded }) {
       items: [
         { icon: Users,        label: 'Employees',         path: '/employees',            roles: ['super_admin','admin','manager','supervisor'] },
         { icon: FileBox,      label: 'Employee Docs',     path: '/employee-docs',        roles: ['super_admin','admin','supervisor'] },
+        { icon: Package,      label: 'Company Assets',    path: '/assets',               roles: ['super_admin','admin','manager','supervisor'] },
+        { icon: ClipboardCheck, label: 'Exit Checklist',  path: '/exit-audit',           roles: ['super_admin','admin','manager','dispatcher','supervisor'] },
         { icon: CalendarDays, label: 'Attendance Hub',    path: '/dashboard/attendance', roles: ['super_admin','admin','manager','dispatcher','supervisor'] },
         { icon: UserPlus,     label: 'Recruitment Portal',path: '/recruitment',          roles: ['super_admin','admin','manager'] },
       ]
@@ -150,6 +154,7 @@ export default function Sidebar({ isExpanded, setIsExpanded }) {
       items: [
         { icon: Users,       label: 'User Management',     path: '/dashboard/users',      roles: ['superuser', 'super_admin', 'admin'] },
         { icon: ShieldCheck, label: 'Audit & Security Logs', path: '/dashboard/audit-logs', roles: ['superuser', 'super_admin'] },
+        { icon: Workflow,    label: 'Business Rules & SLA',  path: '/automation-rules',     roles: ['superuser', 'super_admin', 'admin', 'manager'] },
         { icon: FileText,    label: 'Reports Center',      path: '/reports',              roles: ['super_admin','admin'] },
         { icon: Settings,    label: 'Settings',            path: '/dashboard/profile',    roles: ['super_admin','admin','manager','dispatcher','supervisor'] },
       ]

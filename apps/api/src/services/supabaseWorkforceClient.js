@@ -124,6 +124,33 @@ export function createWorkforceClient({ url, key, fetcher = fetch } = {}) {
       }),
     update: (table, query, payload) => request(table, { method: 'PATCH', query, body: payload }),
     remove: (table, query) => request(table, { method: 'DELETE', query }),
+    rpc: async (fnName, params = {}) => {
+      assertConfigured();
+      const endpoint = `${cfg.url}/rest/v1/rpc/${encodeURIComponent(fnName)}`;
+      const response = await fetcher(endpoint, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(15000),
+      });
+      const text = await response.text();
+      let data = null;
+      if (text) {
+        try { data = JSON.parse(text); } catch { data = text; }
+      }
+      if (!response.ok) {
+        const msg = (data && (data.message || data.hint || data.details)) || `RPC error (${response.status})`;
+        if (response.status === 404 || (typeof msg === 'string' && msg.includes('Could not find the function'))) {
+          throw WorkforceStorageError('SCHEMA_NOT_MIGRATED', `Supabase RPC "${fnName}" is not initialized yet. Run migration 20261204_production_ops_finance_rules.sql.`, 503);
+        }
+        throw WorkforceStorageError('SUPABASE_RPC_ERROR', msg, response.status >= 400 && response.status < 500 ? response.status : 502);
+      }
+      return data;
+    },
   };
 }
 
