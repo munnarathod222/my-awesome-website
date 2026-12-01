@@ -244,6 +244,15 @@ orgRouter.get('/state', async (req, res) => {
   }
 });
 
+orgRouter.get('/health', async (req, res) => {
+  try {
+    const health = await orgService.getOrgHealth();
+    return res.json(health);
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 orgRouter.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body || {};
@@ -2204,9 +2213,9 @@ const triggerDebouncedCloudSync = (delayMs = 4000) => {
         if (typeof uploadQuotesStoreToSupabase === 'function') {
           await uploadQuotesStoreToSupabase().catch(() => {});
         }
-        if (typeof orgService.uploadOrgStoreToSupabase === 'function') {
-          await orgService.uploadOrgStoreToSupabase().catch(() => {});
-        }
+      }
+      if (typeof orgService.uploadOrgStoreToSupabase === 'function') {
+        await orgService.uploadOrgStoreToSupabase().catch(() => {});
       }
     } catch (syncErr) {
       logger.warn(`⚠️ Auto-Sync background warning: ${syncErr.message}`);

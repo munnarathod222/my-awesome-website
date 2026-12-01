@@ -29,17 +29,18 @@ function EmployeeDocsUnifiedPage() {
   const [loadingAlerts, setLoadingAlerts] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [sevFilter, setSevFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("open");
   const loadAlerts = useCallback(async () => {
     setLoadingAlerts(true);
     try {
-      const res = await complianceFetch(`/alerts?status=open&severity=${encodeURIComponent(sevFilter)}`);
+      const res = await complianceFetch(`/alerts?status=${encodeURIComponent(statusFilter)}&severity=${encodeURIComponent(sevFilter)}`);
       setAlerts(res.alerts || []);
     } catch (err) {
       console.warn("Compliance alerts load error:", err.message);
     } finally {
       setLoadingAlerts(false);
     }
-  }, [sevFilter]);
+  }, [sevFilter, statusFilter]);
   useEffect(() => {
     loadAlerts();
   }, [loadAlerts]);
@@ -108,7 +109,7 @@ function EmployeeDocsUnifiedPage() {
       className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
     },
     scanning ? "Scanning..." : "Run Compliance Scan Now"
-  )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, [
+  )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, [
     { id: "all", label: `All (${alerts.length})` },
     { id: "expired", label: "Expired (< 0d)" },
     { id: "critical_7d", label: "<= 7 Days" },
@@ -124,7 +125,18 @@ function EmployeeDocsUnifiedPage() {
       className: `px-3 py-1.5 rounded-xl text-xs font-semibold border ${sevFilter === f.id ? "bg-slate-800 border-blue-500 text-white" : "bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white"}`
     },
     f.label
-  ))), loadingAlerts ? /* @__PURE__ */ React.createElement("div", { className: "p-10 text-center text-sm text-slate-400" }, "Scanning employee compliance records...") : alerts.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/70 border border-slate-800 rounded-2xl p-10 text-center text-sm text-emerald-400" }, "All active employee documents are compliant! Zero expired or expiring documents in this filter.") : /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/70 border border-slate-800 rounded-2xl overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "bg-slate-950/60 text-slate-400 uppercase text-[10px]" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Employee"), /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Document"), /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Expiry / Timeline"), /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Severity"), /* @__PURE__ */ React.createElement("th", { className: "p-3 text-right" }, "HR Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/80" }, alerts.map((al) => {
+  ))), /* @__PURE__ */ React.createElement(
+    "select",
+    {
+      value: statusFilter,
+      onChange: (e) => setStatusFilter(e.target.value),
+      className: "bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-semibold"
+    },
+    /* @__PURE__ */ React.createElement("option", { value: "open" }, "Open Alerts"),
+    /* @__PURE__ */ React.createElement("option", { value: "snoozed" }, "Snoozed"),
+    /* @__PURE__ */ React.createElement("option", { value: "renewed" }, "Renewed History"),
+    /* @__PURE__ */ React.createElement("option", { value: "all" }, "All Statuses")
+  )), loadingAlerts ? /* @__PURE__ */ React.createElement("div", { className: "p-10 text-center text-sm text-slate-400" }, "Scanning employee compliance records...") : alerts.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/70 border border-slate-800 rounded-2xl p-10 text-center text-sm text-emerald-400" }, "All active employee documents are compliant! Zero expired or expiring documents in this filter.") : /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/70 border border-slate-800 rounded-2xl overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "bg-slate-950/60 text-slate-400 uppercase text-[10px]" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Employee"), /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Document"), /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Expiry / Timeline"), /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Severity"), /* @__PURE__ */ React.createElement("th", { className: "p-3 text-right" }, "HR Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/80" }, alerts.map((al) => {
     const st = SEVERITY_STYLES[al.severity] || SEVERITY_STYLES.upcoming_60d;
     return /* @__PURE__ */ React.createElement("tr", { key: al.alert_key || al.id, className: "hover:bg-slate-800/30" }, /* @__PURE__ */ React.createElement("td", { className: "p-3" }, /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white" }, al.employee_name), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-400 uppercase" }, al.employee_type || "Staff")), /* @__PURE__ */ React.createElement("td", { className: "p-3" }, /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-slate-200" }, al.doc_type), al.doc_number && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-400 font-mono" }, al.doc_number)), /* @__PURE__ */ React.createElement("td", { className: "p-3" }, al.severity === "missing_doc" ? /* @__PURE__ */ React.createElement("span", { className: "text-purple-300 font-semibold" }, "Not Uploaded") : /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: Number(al.days_remaining) < 0 ? "text-rose-400 font-bold" : "text-amber-300 font-semibold" }, al.days_remaining < 0 ? `Expired ${Math.abs(al.days_remaining)}d ago` : al.days_remaining === 0 ? "Expires Today" : `${al.days_remaining} day(s) left`), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-400" }, al.expiry_date || "\u2014"))), /* @__PURE__ */ React.createElement("td", { className: "p-3" }, /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.badge}` }, st.label)), /* @__PURE__ */ React.createElement("td", { className: "p-3 text-right space-x-1.5 whitespace-nowrap" }, /* @__PURE__ */ React.createElement(
       "button",

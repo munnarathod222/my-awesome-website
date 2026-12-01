@@ -543,30 +543,47 @@ export default function ExitChecklistUnifiedPage() {
                 <th className="p-3">Checklist Code</th>
                 <th className="p-3">Employee</th>
                 <th className="p-3">Exit Date &amp; Type</th>
-                <th className="p-3">Unreturned Assets Deducted</th>
-                <th className="p-3">Net F&amp;F Pay</th>
-                <th className="p-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80">
-              {pastChecklists.length === 0 ? (
-                <tr><td colSpan={6} className="p-8 text-center text-slate-500">No saved exit checklists yet.</td></tr>
-              ) : (
-                pastChecklists.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-800/30">
-                    <td className="p-3 font-mono font-bold text-white">{c.checklist_code}</td>
-                    <td className="p-3 font-semibold text-white">{c.employee_name} <span className="text-slate-400">({c.employee_type})</span></td>
-                    <td className="p-3 text-slate-300">{c.exit_date} • {c.exit_type}</td>
-                    <td className="p-3 text-rose-300 font-bold">{fmtInr(c.unreturned_asset_deduction)} ({c.unreturned_assets_count} item)</td>
-                    <td className="p-3 text-emerald-300 font-bold">{fmtInr(c.net_settlement_amount)}</td>
-                    <td className="p-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${c.status === "cleared" ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"}`}>
-                        {c.status}
-                      </span>
-                    </td>
+                    <th className="p-3">Unreturned Assets Deducted</th>
+                    <th className="p-3">Net F&amp;F Pay</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-right">Action</th>
                   </tr>
-                ))
-              )}
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {pastChecklists.length === 0 ? (
+                    <tr><td colSpan={7} className="p-8 text-center text-slate-500">No saved exit checklists yet.</td></tr>
+                  ) : (
+                    pastChecklists.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-800/30">
+                        <td className="p-3 font-mono font-bold text-white">{c.checklist_code}</td>
+                        <td className="p-3 font-semibold text-white">{c.employee_name} <span className="text-slate-400">({c.employee_type})</span></td>
+                        <td className="p-3 text-slate-300">{c.exit_date} • {c.exit_type}</td>
+                        <td className="p-3 text-rose-300 font-bold">{fmtInr(c.unreturned_asset_deduction)} ({c.unreturned_assets_count} item)</td>
+                        <td className="p-3 text-emerald-300 font-bold">{fmtInr(c.net_settlement_amount)}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${c.status === "cleared" ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"}`}>
+                            {c.status}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right">
+                          {c.status === "in_progress" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTopTab("employee-exit");
+                                handleSelectEmployee(c.pb_employee_id);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 font-bold"
+                            >
+                              Resume Draft
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-slate-500">{c.cleared_by_name || "Completed"}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
             </tbody>
           </table>
         </div>

@@ -103,6 +103,10 @@ function EnterpriseUserManagementPage() {
   const [revokeModalOpen, setRevokeModalOpen] = React.useState(false);
   const [revokingUser, setRevokingUser] = React.useState(null);
   const [revocationReason, setRevocationReason] = React.useState("");
+  const [deleteModalOpen, setDeleteModalOpen] = React.useState(false);
+  const [deletingUser, setDeletingUser] = React.useState(null);
+  const [deleteConfirmText, setDeleteConfirmText] = React.useState("");
+  const [deletingInProgress, setDeletingInProgress] = React.useState(false);
   const [roleModalOpen, setRoleModalOpen] = React.useState(false);
   const [editingRole, setEditingRole] = React.useState(null);
   const [teamModalOpen, setTeamModalOpen] = React.useState(false);
@@ -158,9 +162,10 @@ function EnterpriseUserManagementPage() {
       const data = await res.json();
       if (data.success) {
         setUsers(data.users);
-        showToast(editingUser ? "Workforce profile updated successfully" : "New employee onboarded successfully");
+        showToast(editingUser ? "Workforce profile updated & saved" : "New employee onboarded & synced cleanly");
         setUserModalOpen(false);
         setEditingUser(null);
+        fetchOrgState();
         return { success: true };
       } else {
         const msg = data.error || "Failed to save user";
@@ -216,29 +221,45 @@ function EnterpriseUserManagementPage() {
       showToast("Error communicating with server", "error");
     }
   };
-  const handleDeleteUser = async (user) => {
-    if (user.role_slug === "superuser") {
+  const openDeleteUserModal = (user) => {
+    const isProtected = user.id === "usr_vinod_admin" || user.id === "usr_pb_usr_ops_superadmin" || ["munnarathod222@gmail.com", "operations@jaibhavanicargo.com"].includes(String(user.email || "").toLowerCase());
+    if (isProtected) {
       showToast("Primary Superuser account is permanent and cannot be deleted", "error");
       return;
     }
-    if (!confirm(`Are you sure you want to delete employee record ${user.name}? This will reassign direct reports to Superuser.`)) {
+    setDeletingUser(user);
+    setDeleteConfirmText("");
+    setDeleteModalOpen(true);
+  };
+  const executeConfirmedDelete = async () => {
+    if (!deletingUser) return;
+    const typed = deleteConfirmText.trim();
+    const validConfirm = typed.toUpperCase() === "DELETE" || typed.toLowerCase() === String(deletingUser.email || "").trim().toLowerCase();
+    if (!validConfirm) {
+      showToast(`Type DELETE or "${deletingUser.email}" to confirm permanent deletion`, "warning");
       return;
     }
+    setDeletingInProgress(true);
     try {
       const res = await fetch("/api/org/user/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: user.id })
+        body: JSON.stringify({ userId: deletingUser.id })
       });
       const data = await res.json();
       if (data.success) {
         setUsers(data.users);
-        showToast(`Employee ${user.name} removed from organization`);
+        showToast(`Employee ${deletingUser.name} permanently deleted`);
+        setDeleteModalOpen(false);
+        setDeletingUser(null);
+        setDeleteConfirmText("");
       } else {
         showToast(data.error || "Failed to delete user", "error");
       }
     } catch (e) {
       showToast("Error communicating with server", "error");
+    } finally {
+      setDeletingInProgress(false);
     }
   };
   const handleSaveRole = async (roleData) => {
@@ -490,6 +511,7 @@ function EnterpriseUserManagementPage() {
     "Clear Filters"
   ))), /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "bg-slate-950/80 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Personnel & Contact"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Assigned Department"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Role & Privilege Tier"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Reporting Line"), /* @__PURE__ */ React.createElement("th", { className: "p-4" }, "Access Status"), /* @__PURE__ */ React.createElement("th", { className: "p-4 text-right" }, "Superuser Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60" }, filteredUsers.length === 0 ? /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", { colSpan: 6, className: "text-center py-12 text-slate-500" }, "No workforce members match your search filters.")) : filteredUsers.map((user) => {
     const isSuper = user.role_slug === "superuser";
+    const isProtectedRoot = user.id === "usr_vinod_admin" || user.id === "usr_pb_usr_ops_superadmin" || ["munnarathod222@gmail.com", "operations@jaibhavanicargo.com"].includes(String(user.email || "").toLowerCase());
     const isRevoked = user.status === "REVOKED";
     return /* @__PURE__ */ React.createElement("tr", { key: user.id, className: "hover:bg-slate-850/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: cn(
       "w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm uppercase shrink-0 border shadow-sm",
@@ -520,7 +542,7 @@ function EnterpriseUserManagementPage() {
         title: "Reassign Reporting Manager"
       },
       /* @__PURE__ */ React.createElement(IconHierarchy, { className: "w-3.5 h-3.5" })
-    ), !isSuper && /* @__PURE__ */ React.createElement(React.Fragment, null, isRevoked ? /* @__PURE__ */ React.createElement(
+    ), !isProtectedRoot ? /* @__PURE__ */ React.createElement(React.Fragment, null, isRevoked ? /* @__PURE__ */ React.createElement(
       "button",
       {
         onClick: () => handleRestoreAccess(user),
@@ -537,7 +559,7 @@ function EnterpriseUserManagementPage() {
           setRevocationReason("");
           setRevokeModalOpen(true);
         },
-        className: "px-2.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-500/30 transition text-[11px] font-bold flex items-center gap-1 cursor-pointer",
+        className: "px-2.5 py-1.5 rounded-xl bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/30 transition text-[11px] font-bold flex items-center gap-1 cursor-pointer",
         title: "Revoke Access Instantly"
       },
       /* @__PURE__ */ React.createElement(IconSlash, { className: "w-3.5 h-3.5" }),
@@ -545,12 +567,13 @@ function EnterpriseUserManagementPage() {
     ), /* @__PURE__ */ React.createElement(
       "button",
       {
-        onClick: () => handleDeleteUser(user),
-        className: "p-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-400 transition cursor-pointer",
-        title: "Delete Record"
+        onClick: () => openDeleteUserModal(user),
+        className: "px-2.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-500/30 transition text-[11px] font-bold flex items-center gap-1 cursor-pointer",
+        title: "Delete User (Confirmation Required)"
       },
-      /* @__PURE__ */ React.createElement(IconTrash, { className: "w-3.5 h-3.5" })
-    )))));
+      /* @__PURE__ */ React.createElement(IconTrash, { className: "w-3.5 h-3.5" }),
+      /* @__PURE__ */ React.createElement("span", null, "Delete")
+    )) : /* @__PURE__ */ React.createElement("span", { className: "px-2 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-[10px] font-semibold text-slate-400", title: "Root owner accounts cannot be deleted" }, "Protected"))));
   })))))), activeTab === "hierarchy" && /* @__PURE__ */ React.createElement("div", { className: "space-y-6" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-base font-bold text-white flex items-center gap-2" }, /* @__PURE__ */ React.createElement(IconHierarchy, { className: "w-5 h-5 text-indigo-400" }), /* @__PURE__ */ React.createElement("span", null, "Enterprise Reporting Tree (Levels 1 to 4)")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, "Visual corporate chain of command. Superusers can reassign reporting lines for any staff member in 1 click.")), /* @__PURE__ */ React.createElement(
     "button",
     {
@@ -753,6 +776,38 @@ function EnterpriseUserManagementPage() {
       className: "px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer shadow-lg shadow-rose-600/30"
     },
     "Execute Revocation Now"
+  )))), deleteModalOpen && deletingUser && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-rose-500/50 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 text-rose-400" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-rose-500/10 border border-rose-500/30 rounded-2xl" }, /* @__PURE__ */ React.createElement(IconTrash, { className: "w-6 h-6" })), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-lg font-black text-white" }, "Confirm Permanent User Deletion"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-rose-400/90" }, "Two-step protection prevents accidental deletion"))), /* @__PURE__ */ React.createElement("div", { className: "p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "text-slate-400" }, "Employee To Delete:"), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-sm" }, deletingUser.name), /* @__PURE__ */ React.createElement("div", { className: "text-slate-400" }, deletingUser.email, " \u2022 ", deletingUser.role_name)), /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-rose-950/30 border border-rose-800/40 text-[11px] text-rose-200" }, "\u26A0\uFE0F This permanently deletes ", /* @__PURE__ */ React.createElement("strong", null, deletingUser.name), "'s login credentials and removes them from Organization Directory, PocketBase & Cloud Sync. This action cannot be undone."), /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold uppercase tracking-wider text-slate-300" }, "Type ", /* @__PURE__ */ React.createElement("span", { className: "text-rose-400 font-mono" }, "DELETE"), " or ", /* @__PURE__ */ React.createElement("span", { className: "text-rose-400 font-mono" }, deletingUser.email), " to confirm *"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      type: "text",
+      autoFocus: true,
+      placeholder: "Type DELETE to unlock permanent delete",
+      value: deleteConfirmText,
+      onChange: (e) => setDeleteConfirmText(e.target.value),
+      className: "w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500 font-mono"
+    }
+  )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-2 pt-2" }, /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      disabled: deletingInProgress,
+      onClick: () => {
+        setDeleteModalOpen(false);
+        setDeletingUser(null);
+        setDeleteConfirmText("");
+      },
+      className: "px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer disabled:opacity-50"
+    },
+    "Cancel"
+  ), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      disabled: deletingInProgress || !(deleteConfirmText.trim().toUpperCase() === "DELETE" || deleteConfirmText.trim().toLowerCase() === String(deletingUser.email || "").trim().toLowerCase()),
+      onClick: executeConfirmedDelete,
+      className: "px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer shadow-lg shadow-rose-600/30 disabled:opacity-40 disabled:cursor-not-allowed"
+    },
+    deletingInProgress ? "Deleting..." : "Permanently Delete User"
   )))), roleModalOpen && /* @__PURE__ */ React.createElement(
     RoleFormModal,
     {
