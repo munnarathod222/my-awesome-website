@@ -2,6 +2,8 @@ import express from 'express';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 import { pocketbaseAuth } from '../middleware/pocketbase-auth.js';
+import { verifyBearerCredential } from '../middleware/workforceAuth.js';
+import { assertStageTransitionOrThrow } from '../services/dependencyGateService.js';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -197,6 +199,24 @@ router.post('/bulk-create', pocketbaseAuth, async (req, res) => {
   });
 });
 
+async function enforceTripStageGateIfDispatching(req, id, updateData) {
+  const targetStage = updateData?.trip_status || updateData?.status;
+  if (!['Dispatched', 'In Transit', 'On Trip'].includes(targetStage)) return;
+  let actor = {};
+  if (req.headers?.authorization) {
+    try {
+      actor = await verifyBearerCredential(req.headers.authorization);
+    } catch (_) {}
+  }
+  const overrideReason = String(updateData.gate_override_reason || req.headers?.['x-override-reason'] || '').trim();
+  delete updateData.gate_override_reason;
+  await assertStageTransitionOrThrow('trip_logs', id, 'Dispatched', {
+    actor,
+    overrideReason,
+    ctx: { truck_id: updateData.truck_id, driver_id: updateData.driver_id },
+  });
+}
+
 /**
  * PUT/PATCH /api/trips/:id
  * Update a trip record and explicitly log errors.
@@ -204,6 +224,18 @@ router.post('/bulk-create', pocketbaseAuth, async (req, res) => {
 router.put('/:id', async (req, res) => {
   const { id } = req.params;
   const updateData = { ...req.body };
+
+  try {
+    await enforceTripStageGateIfDispatching(req, id, updateData);
+  } catch (gateErr) {
+    return res.status(gateErr.status || 409).json({
+      success: false,
+      code: gateErr.code || 'DEPENDENCY_GATE_BLOCKED',
+      error: gateErr.message,
+      blockers: gateErr.blockers || [],
+      warnings: gateErr.warnings || [],
+    });
+  }
 
   // Safely parse metrics to numbers to ensure database constraints are satisfied
   if (updateData.kms !== undefined) updateData.kms = Number(updateData.kms) || 0;
@@ -268,6 +300,18 @@ router.put('/:id', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   const { id } = req.params;
   const updateData = { ...req.body };
+
+  try {
+    await enforceTripStageGateIfDispatching(req, id, updateData);
+  } catch (gateErr) {
+    return res.status(gateErr.status || 409).json({
+      success: false,
+      code: gateErr.code || 'DEPENDENCY_GATE_BLOCKED',
+      error: gateErr.message,
+      blockers: gateErr.blockers || [],
+      warnings: gateErr.warnings || [],
+    });
+  }
 
   if (updateData.kms !== undefined) updateData.kms = Number(updateData.kms) || 0;
   if (updateData.revenue !== undefined) updateData.revenue = Number(updateData.revenue) || 0;

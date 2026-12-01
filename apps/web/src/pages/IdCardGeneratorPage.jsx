@@ -350,8 +350,27 @@ export default function IdCardGeneratorPage({ embedMode = false }) {
     fetchEmployees();
   }, []);
 
+  const [signedVerifyUrl, setSignedVerifyUrl] = useState('');
+
   const selectEmployeeForCard = (emp) => {
     setSelectedEmp(emp);
+    setSignedVerifyUrl('');
+    if (emp?.id) {
+      fetch(`/api/fleet-custody/driver-qr/mint/${encodeURIComponent(emp.id)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(pb.authStore?.token ? { Authorization: `Bearer ${pb.authStore.token}` } : {}),
+        },
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res?.success && res.verify_url) {
+            setSignedVerifyUrl(res.verify_url);
+          }
+        })
+        .catch(() => {});
+    }
     setCardForm({
       company_name: 'JAI BHAVANI CARGO',
       company_tagline: 'Logistics & Heavy Transport Fleet',
@@ -411,15 +430,9 @@ export default function IdCardGeneratorPage({ embedMode = false }) {
   };
 
   const buildVerificationUrl = (form) => {
-    const baseUrl = `${window.location.origin}/verify-employee/${form.employee_number || 'D001'}`;
-    const params = new URLSearchParams();
-    if (form.name) params.set('n', form.name);
-    if (form.designation) params.set('r', form.designation);
-    if (form.contact) params.set('p', form.contact);
-    if (form.license_number && form.license_number !== 'N/A') params.set('l', form.license_number);
-    if (form.blood_group) params.set('bg', form.blood_group);
-    if (form.active_status) params.set('st', form.active_status);
-    return `${baseUrl}?${params.toString()}`;
+    if (signedVerifyUrl) return signedVerifyUrl;
+    const empTarget = selectedEmp?.id || form.employee_number || 'D001';
+    return `${window.location.origin}/verify-employee/${encodeURIComponent(empTarget)}`;
   };
 
   const verificationUrl = buildVerificationUrl(cardForm);

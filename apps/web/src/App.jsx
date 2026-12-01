@@ -99,7 +99,9 @@ import TyreManagementPage from './pages/TyreManagementPage.jsx';
 import ContactsPage from './pages/ContactsPage.jsx';
 import EMICalculatorPage from './pages/EMICalculatorPage.jsx';
 import PODManagementPage from './pages/PODManagementPage.jsx';
-import ExitAuditPage from './pages/ExitAuditPage.jsx';
+import ExitChecklistUnifiedPage from './pages/ExitChecklistUnifiedPage.jsx';
+import CompanyAssetsPage from './pages/CompanyAssetsPage.jsx';
+import EmployeeDocsUnifiedPage from './pages/EmployeeDocsUnifiedPage.jsx';
 import OwnerInboxPage from './pages/OwnerInboxPage.jsx';
 import BusinessMailPage from './pages/BusinessMailPage.jsx';
 import RoadsideInspectionPage from './pages/RoadsideInspectionPage.jsx';
@@ -109,6 +111,9 @@ import OfficialLetterheadPage from './pages/OfficialLetterheadPage.jsx';
 import DataBackupPage from './pages/DataBackupPage.jsx';
 import BusinessCardStudioPage from './pages/BusinessCardStudioPage.jsx';
 import BrandingStudioHub from './pages/BrandingStudioHub.jsx';
+import BankReconciliationPage from './pages/BankReconciliationPage.jsx';
+import FleetCustodyHubPage from './pages/FleetCustodyHubPage.jsx';
+import AutomationRulesHubPage from './pages/AutomationRulesHubPage.jsx';
 
 // Google Maps Logistics Platform Pages
 import PublicShipmentTrackingPage from './pages/PublicShipmentTrackingPage.jsx';
@@ -160,7 +165,7 @@ const AppLayout = ({ children }) => {
   const location = useLocation();
   
   const publicRoutes = ['/', '/services', '/about', '/contact', '/quote', '/login', '/signup', '/signup-request', '/forgot-password', '/accept-invitation'];
-  const isQrPage = location.pathname.startsWith('/v/') || location.pathname.startsWith('/verify-vehicle/');
+  const isQrPage = location.pathname.startsWith('/v/') || location.pathname.startsWith('/verify-vehicle/') || location.pathname.startsWith('/verify-employee/');
   const isPublicPage = publicRoutes.includes(location.pathname) || location.pathname.startsWith('/shared/') || isQrPage;
   
   const showSidebar = isAuthenticated && !isPublicPage;
@@ -327,6 +332,9 @@ function App() {
                   <Route path="/data-backup" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'dispatcher', 'supervisor', 'user']}><DataBackupPage /></ProtectedRoute>} />
                   <Route path="/dashboard/backup" element={<Navigate to="/data-backup" replace />} />
                   <Route path="/cashbook" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager']}><CashbookPage /></ProtectedRoute>} />
+                  <Route path="/bank-reconciliation" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager']}><BankReconciliationPage /></ProtectedRoute>} />
+                  <Route path="/fleet-custody" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'dispatcher', 'supervisor']}><FleetCustodyHubPage /></ProtectedRoute>} />
+                  <Route path="/automation-rules" element={<ProtectedRoute allowedRoles={['superuser', 'super_admin', 'admin', 'manager']}><AutomationRulesHubPage /></ProtectedRoute>} />
                   <Route path="/expenses" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'dispatcher']}><ExpensesPage /></ProtectedRoute>} />
                   <Route path="/fastag" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'dispatcher']}><FASTagManagerPage /></ProtectedRoute>} />
                   <Route path="/dashboard/cashbook" element={<Navigate to="/cashbook" replace />} />
@@ -335,12 +343,13 @@ function App() {
                   <Route path="/dashboard/quotes" element={<Navigate to="/quotes-manager" replace />} />
                   <Route path="/owner-inbox" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager']}><OwnerInboxPage /></ProtectedRoute>} />
                   <Route path="/dashboard/owner-inbox" element={<Navigate to="/owner-inbox" replace />} />
-                  <Route path="/exit-audit" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'dispatcher', 'supervisor']}><ExitAuditPage /></ProtectedRoute>} />
+                  <Route path="/exit-audit" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'dispatcher', 'supervisor']}><ExitChecklistUnifiedPage /></ProtectedRoute>} />
+                  <Route path="/assets" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'supervisor']}><CompanyAssetsPage /></ProtectedRoute>} />
                   <Route path="/dashboard/exit-audit" element={<Navigate to="/exit-audit" replace />} />
                   
                   {/* HR & Payroll */}
                   <Route path="/employees" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'supervisor']}><EmployeeDatabasePage /></ProtectedRoute>} />
-                  <Route path="/employee-docs" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'supervisor']}><EmployeeDocsPage /></ProtectedRoute>} />
+                  <Route path="/employee-docs" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'supervisor']}><EmployeeDocsUnifiedPage /></ProtectedRoute>} />
                   <Route path="/id-card-generator" element={<Navigate to="/branding-hub?tab=id-card" replace />} />
                   <Route path="/id-cards" element={<Navigate to="/branding-hub?tab=id-card" replace />} />
                   <Route path="/dashboard/attendance" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'manager', 'supervisor']}><AttendanceManagerPage /></ProtectedRoute>} />

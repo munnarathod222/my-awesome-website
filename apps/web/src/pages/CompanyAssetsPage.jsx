@@ -1,6 +1,9 @@
-import { r as React } from "./vendor-react-Bs5V2qFE.js";
-import { a9 as apiClient, u as useAuth, t as toast, p as pbClient } from "./index-F7L3R9.js";
-import { g as generatePdf } from "./downloadUtils-2aSgxB0V.js";
+import React from "react";
+import apiClient from "@/lib/apiServerClient.js";
+import { useAuth } from "@/contexts/AuthContext.jsx";
+import { toast } from "sonner";
+import pbClient from "@/lib/pocketbaseClient.js";
+import { generatePDF as generatePdf } from "@/lib/downloadUtils.js";
 
 const { useState, useEffect, useMemo, useCallback } = React;
 

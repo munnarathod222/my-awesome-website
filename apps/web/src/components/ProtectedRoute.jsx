@@ -20,8 +20,8 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Master Superuser (munnarathod222@gmail.com) always bypasses role checks
-  const isMasterSuperuser = currentUser?.email?.toLowerCase() === 'munnarathod222@gmail.com' || role === 'superuser' || role === 'super_admin';
+  // Master Superuser (operations@jaibhavanicargo.com) always bypasses role checks
+  const isMasterSuperuser = currentUser?.email?.toLowerCase() === 'operations@jaibhavanicargo.com' || role === 'superuser' || role === 'super_admin';
 
   if (allowedRoles.length > 0 && !allowedRoles.includes(role) && !isMasterSuperuser) {
     // If user is authenticated but doesn't have the right role, redirect to dashboard
