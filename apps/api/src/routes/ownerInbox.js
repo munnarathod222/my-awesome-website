@@ -15,6 +15,8 @@ import path from 'path';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 import { ingestEvent } from '../services/auditService.js';
+import { verifyBearerCredential, ADMIN_ROLES } from '../middleware/workforceAuth.js';
+import { syncOwnerInboxPurchaseDecision } from '../services/purchaseService.js';
 
 const router = express.Router();
 
@@ -257,13 +259,34 @@ router.get('/feed', async (req, res) => {
 // POST /api/owner-inbox/action
 router.post('/action', async (req, res) => {
   try {
-    const { actionType, itemId, workflowId, reason, actor } = req.body;
-    const actorName = actor?.name || 'Vinod Kumar Rathod';
-    const actorId = actor?.id || 'usr_vinod_admin';
+    const { itemId, workflowId, reason, actor } = req.body;
+    const actionType = req.body.actionType || req.body.action;
+    let verifiedActor = null;
+    if (req.headers.authorization) {
+      verifiedActor = await verifyBearerCredential(req.headers.authorization).catch(() => null);
+    }
+    const actorName = verifiedActor?.fullName || actor?.name || 'Vinod Kumar Rathod';
+    const actorId = verifiedActor?.userId || actor?.id || 'usr_vinod_admin';
 
     if (actionType === 'APPROVE_WORKFLOW') {
       const wf = await pb.collection('operations_workflows').getOne(workflowId || itemId, { $autoCancel: false });
       if (wf) {
+        if (wf.related_entity_type === 'purchase_requests') {
+          if (!verifiedActor) {
+            return res.status(401).json({ success: false, error: 'Authentication required to approve purchase requisitions.' });
+          }
+          if (!ADMIN_ROLES.has(String(verifiedActor.role || '').toLowerCase())) {
+            return res.status(403).json({ success: false, error: 'Only Admin / Director / Owner can approve Director-level purchases.' });
+          }
+          await syncOwnerInboxPurchaseDecision({
+            pbWorkflowId: wf.id,
+            entityId: wf.related_entity_id,
+            decision: 'APPROVE',
+            remarks: reason || 'Approved from Owner Inbox (Phone/Web)',
+            actor: verifiedActor,
+          });
+        }
+
         await pb.collection('operations_workflows').update(wf.id, {
           status: 'Approved',
           approved_at: new Date().toISOString(),
@@ -295,7 +318,7 @@ router.post('/action', async (req, res) => {
           entity_type: wf.related_entity_type || 'WORKFLOW',
           entity_id: wf.related_entity_id || wf.id,
           details: `Workflow ${wf.workflow_number || wf.id} (₹${Number(wf.amount || 0).toLocaleString('en-IN')}) authorized by ${actorName}.`,
-          actor: { id: actorId, name: actorName, role: 'superuser' },
+          actor: { id: actorId, name: actorName, role: verifiedActor?.role || 'superuser' },
           new_values: { status: 'Approved', amount: wf.amount }
         });
       }
@@ -305,6 +328,22 @@ router.post('/action', async (req, res) => {
     if (actionType === 'REJECT_WORKFLOW') {
       const wf = await pb.collection('operations_workflows').getOne(workflowId || itemId, { $autoCancel: false });
       if (wf) {
+        if (wf.related_entity_type === 'purchase_requests') {
+          if (!verifiedActor) {
+            return res.status(401).json({ success: false, error: 'Authentication required to reject purchase requisitions.' });
+          }
+          if (!ADMIN_ROLES.has(String(verifiedActor.role || '').toLowerCase())) {
+            return res.status(403).json({ success: false, error: 'Only Admin / Director / Owner can reject Director-level purchases.' });
+          }
+          await syncOwnerInboxPurchaseDecision({
+            pbWorkflowId: wf.id,
+            entityId: wf.related_entity_id,
+            decision: 'REJECT',
+            remarks: reason || 'Declined from Owner Inbox',
+            actor: verifiedActor,
+          });
+        }
+
         await pb.collection('operations_workflows').update(wf.id, {
           status: 'Rejected',
           approved_at: new Date().toISOString(),
@@ -323,7 +362,7 @@ router.post('/action', async (req, res) => {
           entity_type: wf.related_entity_type || 'WORKFLOW',
           entity_id: wf.related_entity_id || wf.id,
           details: `Workflow ${wf.workflow_number || wf.id} rejected by ${actorName}. Reason: ${reason || 'N/A'}`,
-          actor: { id: actorId, name: actorName, role: 'superuser' },
+          actor: { id: actorId, name: actorName, role: verifiedActor?.role || 'superuser' },
           new_values: { status: 'Rejected', reason }
         });
       }
