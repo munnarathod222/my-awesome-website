@@ -30,6 +30,9 @@ router.get('/config', (req, res) => {
 router.post('/route', async (req, res) => {
   const origin = String(req.body?.origin || '').trim();
   const destination = String(req.body?.destination || '').trim();
+  const intermediates = Array.isArray(req.body?.intermediates)
+    ? req.body.intermediates.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
   if (!origin || !destination) {
     return res.status(400).json({ success: false, error: 'Origin and destination are required.' });
   }
@@ -43,7 +46,7 @@ router.post('/route', async (req, res) => {
     });
   }
 
-  const cacheKey = `${origin.toLowerCase()}|${destination.toLowerCase()}`;
+  const cacheKey = `${origin.toLowerCase()}|${intermediates.join('>').toLowerCase()}|${destination.toLowerCase()}`;
   const cached = routeCache.get(cacheKey);
   if (cached && (Date.now() - cached.ts) < 24 * 3600 * 1000) {
     return res.json({ success: true, cached: true, ...cached.data });
@@ -61,8 +64,10 @@ router.post('/route', async (req, res) => {
       body: JSON.stringify({
         origin: { address: origin },
         destination: { address: destination },
+        ...(intermediates.length > 0 ? { intermediates: intermediates.map((addr) => ({ address: addr, via: true })) } : {}),
         travelMode: 'DRIVE',
         routingPreference: 'TRAFFIC_UNAWARE',
+        routeModifiers: { avoidFerries: true },
         regionCode: 'IN',
         units: 'METRIC',
       }),
