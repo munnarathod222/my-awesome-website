@@ -17,6 +17,7 @@ import pb from '@/lib/pocketbaseClient.js';
 import { toast } from 'sonner';
 
 import QuoteFormModal from '@/components/QuoteFormModal.jsx';
+import GoogleRouteSearchWidget from '@/components/GoogleRouteSearchWidget.jsx';
 import QuoteDetailsView from '@/components/QuoteDetailsView.jsx';
 import InvoiceMakerPage from '@/pages/InvoiceMakerPage.jsx';
 import SendMailDialog from '@/components/SendMailDialog.jsx';
@@ -374,6 +375,8 @@ const QuotesManagerPage = () => {
           <p className="text-muted-foreground">Manage landing page inquiries, dispatch rate negotiations, and generate B2B invoices.</p>
         </div>
       </div>
+
+      <GoogleRouteSearchWidget title="Quote Route Distance & Time Lookup (Google Maps)" compact />
 
       {/* KPI Stats Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

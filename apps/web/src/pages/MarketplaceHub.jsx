@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import MarketplaceNav, { MARKETPLACE_ROLES } from '@/components/MarketplaceNav.jsx';
+import GoogleRouteSearchWidget from '@/components/GoogleRouteSearchWidget.jsx';
 import pb from '@/lib/pocketbaseClient.js';
 
 // Sub-modules
@@ -62,6 +63,8 @@ export default function MarketplaceHub() {
           setActiveRole={setActiveRole} 
           onOpenScanner={() => setScannerOpen(true)} 
         />
+
+        <GoogleRouteSearchWidget title="Search Route KMs & Travel Time Before Bidding" compact />
 
         {/* Dynamic Module Content Rendering */}
         {activeTab === 'loads' && <LoadMarketplace activeRole={activeRole} />}
