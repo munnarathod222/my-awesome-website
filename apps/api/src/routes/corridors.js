@@ -126,6 +126,7 @@ router.delete('/:id', async (req, res) => {
     const { id } = req.params;
     if (id && !String(id).startsWith('corr_')) {
       await pb.collection('routes').delete(id, { $autoCancel: false });
+      global.preventSupabaseOverwriting = true;
       if (global.dbFilePath && global.uploadDatabaseToSupabase) {
         await global.uploadDatabaseToSupabase(global.dbFilePath).catch(() => {});
       }
