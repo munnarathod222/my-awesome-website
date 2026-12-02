@@ -50,29 +50,51 @@ router.post('/route', async (req, res) => {
   }
 
   try {
-    const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&region=in&units=metric&key=${encodeURIComponent(key)}`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const url = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': key,
+        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation',
+      },
+      body: JSON.stringify({
+        origin: { address: origin },
+        destination: { address: destination },
+        travelMode: 'DRIVE',
+        routingPreference: 'TRAFFIC_UNAWARE',
+        regionCode: 'IN',
+        units: 'METRIC',
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
     const json = await resp.json();
 
-    if (json.status !== 'OK' || !json.routes?.[0]?.legs?.[0]) {
+    if (!resp.ok || !json.routes?.[0]) {
       return res.status(400).json({
         success: false,
-        error: json.error_message || `Google Directions returned status: ${json.status}`,
+        error: json?.error?.message || `Google Routes API error (${resp.status})`,
       });
     }
 
     const route = json.routes[0];
-    const leg = route.legs[0];
+    const leg = route.legs?.[0] || {};
+    const meters = Number(route.distanceMeters || 0);
+    const secs = parseInt(String(route.duration || '0s').replace(/[^0-9]/g, ''), 10) || 0;
+    const hrs = Math.floor(secs / 3600);
+    const mins = Math.round((secs % 3600) / 60);
+    const durationText = hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} mins`;
+
     const data = {
-      distanceKm: Math.round((Number(leg.distance?.value || 0) / 1000) * 10) / 10,
-      distanceText: leg.distance?.text || '',
-      durationText: leg.duration?.text || '',
-      durationSeconds: Number(leg.duration?.value || 0),
-      startAddress: leg.start_address || origin,
-      endAddress: leg.end_address || destination,
-      originCoords: leg.start_location || null,
-      destinationCoords: leg.end_location || null,
-      overviewPolyline: route.overview_polyline?.points || '',
+      distanceKm: Math.round((meters / 1000) * 10) / 10,
+      distanceText: `${Math.round((meters / 1000) * 10) / 10} km`,
+      durationText,
+      durationSeconds: secs,
+      startAddress: origin,
+      endAddress: destination,
+      originCoords: leg.startLocation?.latLng ? { lat: leg.startLocation.latLng.latitude, lng: leg.startLocation.latLng.longitude } : null,
+      destinationCoords: leg.endLocation?.latLng ? { lat: leg.endLocation.latLng.latitude, lng: leg.endLocation.latLng.longitude } : null,
+      overviewPolyline: route.polyline?.encodedPolyline || '',
     };
 
     routeCache.set(cacheKey, { ts: Date.now(), data });
