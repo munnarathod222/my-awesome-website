@@ -138,8 +138,14 @@
   }
 
   var observer = new MutationObserver(function () {
-    var dialogs = document.querySelectorAll('[role="dialog"]');
-    dialogs.forEach(injectIntoCorridorDialog);
+    var dialogs = Array.from(document.querySelectorAll('[role="dialog"], div.fixed'));
+    dialogs.forEach(function (d) {
+      var txt = (d.textContent || '');
+      if (txt.includes('Add New Route Corridor') || txt.includes('Edit Route Corridor') || txt.includes('Route Corridor')) {
+        var target = d.querySelector('form') || d.querySelector('div.rounded-2xl, div.rounded-3xl') || d;
+        injectIntoCorridorDialog(target);
+      }
+    });
   });
   observer.observe(document.body, { childList: true, subtree: true });
 })();
