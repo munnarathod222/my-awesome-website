@@ -38,6 +38,8 @@
     var titleText = (dialog.textContent || '').toLowerCase();
     if (!titleText.includes('corridor') && !titleText.includes('route')) return;
 
+    dialog.style.maxHeight = '88vh';
+    dialog.style.overflowY = 'auto';
     var form = dialog.querySelector('form') || dialog;
     var box = document.createElement('div');
     box.id = 'jbc-inline-gmaps';
