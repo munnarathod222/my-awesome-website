@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import pb from '@/lib/pocketbaseClient.js';
 import RouteModal from '@/components/RouteModal.jsx';
+import GoogleRouteSearchWidget from '@/components/GoogleRouteSearchWidget.jsx';
 import { formatCurrency } from '@/lib/analyticsUtils.js';
 import { formatMapUrl } from '@/lib/locationUtils.js';
 
@@ -299,6 +300,8 @@ export default function RoutesPage() {
             <Plus className="w-4 h-4 mr-2" /> Add Route Template
           </Button>
         </div>
+
+        <GoogleRouteSearchWidget title="Google Maps Route & Distance Finder" compact />
 
         {/* Analytics Section */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

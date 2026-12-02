@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import pb from '@/lib/pocketbaseClient.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import GoogleRouteSearchWidget from '@/components/GoogleRouteSearchWidget.jsx';
 
 export default function TripOverviewCalculator() {
   // Left Panel - Parameters
@@ -223,6 +224,15 @@ export default function TripOverviewCalculator() {
         <title>Trip Overview | Logistics Hub</title>
         <meta name="description" content="Calculate trip profitability, expenses, and margins" />
       </Helmet>
+
+      <GoogleRouteSearchWidget
+        title="Search Route on Google Maps (Auto-fills Trip KMs)"
+        compact
+        onRouteFound={({ origin, destination, distanceKm }) => {
+          if (distanceKm > 0) setDistance([Math.round(distanceKm)]);
+          setMetaData((prev) => ({ ...prev, routeName: `${origin} -> ${destination}` }));
+        }}
+      />
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 rounded-2xl border border-border shadow-sm">
         <div>
