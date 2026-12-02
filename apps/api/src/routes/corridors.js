@@ -111,6 +111,9 @@ router.post('/', async (req, res) => {
     if (!saved) {
       saved = await pb.collection('routes').create(pbPayload, { $autoCancel: false });
     }
+    if (global.dbFilePath && global.uploadDatabaseToSupabase) {
+      await global.uploadDatabaseToSupabase(global.dbFilePath).catch(() => {});
+    }
     return res.status(201).json({ success: true, data: mapRouteToCorridor(saved) });
   } catch (err) {
     logger.error('POST /corridors error:', err);
@@ -123,6 +126,9 @@ router.delete('/:id', async (req, res) => {
     const { id } = req.params;
     if (id && !String(id).startsWith('corr_')) {
       await pb.collection('routes').delete(id, { $autoCancel: false });
+      if (global.dbFilePath && global.uploadDatabaseToSupabase) {
+        await global.uploadDatabaseToSupabase(global.dbFilePath).catch(() => {});
+      }
     }
     return res.json({ success: true, deletedId: id });
   } catch (err) {
