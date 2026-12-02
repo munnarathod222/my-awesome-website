@@ -124,10 +124,19 @@
             throw new Error(data.error || 'Route lookup failed');
           }
 
+          var fuelLitres = Math.round((data.distanceKm / 4.2) * 10) / 10;
+          var fuelCost = Math.round(fuelLitres * 92.5);
+          var tollEst = Math.round(data.distanceKm * 2.5);
+          var totalCost = fuelCost + tollEst + 1200 + 800;
+          var floorQuote = Math.round(totalCost * 1.12);
+          var recQuote = Math.round(totalCost * 1.25);
+
           statsEl.style.display = 'flex';
           statsEl.innerHTML =
             '<span style="background:rgba(59,130,246,0.2);color:#93c5fd;border:1px solid rgba(59,130,246,0.4);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">🛣️ ' + data.distanceKm + ' km</span>' +
-            '<span style="background:rgba(16,185,129,0.2);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">⏱️ ' + data.durationText + '</span>';
+            '<span style="background:rgba(16,185,129,0.2);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">⏱️ ' + data.durationText + '</span>' +
+            '<span style="background:rgba(244,63,94,0.18);color:#fda4af;border:1px solid rgba(244,63,94,0.35);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">Cost: ₹' + totalCost.toLocaleString('en-IN') + '</span>' +
+            '<span style="background:rgba(16,185,129,0.22);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;">Quote: ₹' + recQuote.toLocaleString('en-IN') + ' (Floor ₹' + floorQuote.toLocaleString('en-IN') + ')</span>';
 
           if (maps) {
             if (!mapInstance) {
