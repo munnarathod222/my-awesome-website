@@ -35,8 +35,35 @@ function mapRouteToCorridor(r) {
 
 router.get('/', async (req, res) => {
   try {
-    const records = await pb.collection('routes').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []);
-    const data = records.map(mapRouteToCorridor);
+    const [records, trips] = await Promise.all([
+      pb.collection('routes').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []),
+      pb.collection('trip_logs').getFullList({ sort: '-date', $autoCancel: false }).catch(() => []),
+    ]);
+
+    const data = records.map((r) => {
+      const c = mapRouteToCorridor(r);
+      const matchingTrips = (trips || []).filter((t) =>
+        t.route_id === r.id
+        || (c.originCity && c.destinationCity && String(t.route || '').toLowerCase().includes(c.originCity.toLowerCase()) && String(t.route || '').toLowerCase().includes(c.destinationCity.toLowerCase()))
+      );
+      const tripCount = matchingTrips.length;
+      const avgRev = tripCount > 0
+        ? Math.round(matchingTrips.reduce((s, t) => s + Number(t.revenue || 0), 0) / tripCount)
+        : Number(c.recommendedQuote || 0);
+      const fuelCost = Math.round(Number(c.typicalFuelLitres || 0) * Number(c.typicalFuelRate || 92.5));
+      const typicalCost = Math.round(fuelCost + Number(c.typicalToll || 0) + Number(c.driverBata || 0) + Number(c.maintenanceReserve || 0));
+      const marginPct = avgRev > 0 && typicalCost > 0
+        ? Math.round(((avgRev - typicalCost) / avgRev) * 1000) / 10
+        : 0;
+      return {
+        ...c,
+        typicalFuelCost: fuelCost,
+        typicalCost,
+        historicalTripCount: tripCount,
+        historicalAvgRevenue: avgRev,
+        historicalMarginPct: marginPct,
+      };
+    });
     return res.json({ success: true, data });
   } catch (err) {
     logger.error('GET /corridors error:', err);
