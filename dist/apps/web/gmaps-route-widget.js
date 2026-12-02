@@ -38,15 +38,16 @@
     var titleText = (dialog.textContent || '').toLowerCase();
     if (!titleText.includes('corridor') && !titleText.includes('route')) return;
 
-    dialog.style.maxHeight = '88vh';
-    dialog.style.overflowY = 'auto';
     var form = dialog.querySelector('form') || dialog;
     var box = document.createElement('div');
     box.id = 'jbc-inline-gmaps';
-    box.style.cssText = 'margin:10px 0 14px;padding:12px;border-radius:14px;border:1px solid #334155;background:#020617;color:#f8fafc;';
+    box.style.cssText = 'margin:0 0 10px;padding:8px 10px;border-radius:12px;border:1px solid #334155;background:#020617;color:#f8fafc;';
     box.innerHTML =
-      '<div style="font-weight:700;font-size:12px;color:#93c5fd;margin-bottom:8px;">🧭 Google Maps Truck Route &amp; Via-Stop Finder (Click Search to Auto-Fill)</div>' +
-      '<div style="display:grid;gap:6px;">' +
+      '<button id="jbc-in-toggle" type="button" style="width:100%;display:flex;justify-content:space-between;align-items:center;background:transparent;border:none;color:#93c5fd;font-weight:700;font-size:12px;cursor:pointer;padding:2px 0;">' +
+        '<span>🧭 Search Truck Route &amp; Via-Stops (Google Maps)</span>' +
+        '<span id="jbc-in-arrow">▼</span>' +
+      '</button>' +
+      '<div id="jbc-in-body" style="display:none;margin-top:8px;gap:6px;">' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
           '<input id="jbc-in-origin" type="text" placeholder="Origin (e.g., Hyderabad)" style="padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:12px;" />' +
           '<input id="jbc-in-dest" type="text" placeholder="Destination (e.g., Hubli)" style="padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:12px;" />' +
@@ -57,10 +58,18 @@
           '<button id="jbc-in-search" type="button" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;">🔍 Search &amp; Auto-Fill</button>' +
         '</div>' +
         '<div id="jbc-in-stats" style="display:none;gap:6px;flex-wrap:wrap;margin-top:4px;"></div>' +
-        '<div id="jbc-in-map" style="display:none;width:100%;height:170px;border-radius:10px;border:1px solid #334155;margin-top:4px;"></div>' +
+        '<div id="jbc-in-map" style="display:none;width:100%;height:150px;border-radius:10px;border:1px solid #334155;margin-top:4px;"></div>' +
       '</div>';
 
     form.insertBefore(box, form.firstChild);
+
+    box.querySelector('#jbc-in-toggle').onclick = function () {
+      var body = box.querySelector('#jbc-in-body');
+      var arrow = box.querySelector('#jbc-in-arrow');
+      var open = body.style.display === 'none';
+      body.style.display = open ? 'grid' : 'none';
+      arrow.textContent = open ? '▲' : '▼';
+    };
 
     box.querySelector('#jbc-in-add-via').onclick = function () {
       var vias = box.querySelector('#jbc-in-vias');
