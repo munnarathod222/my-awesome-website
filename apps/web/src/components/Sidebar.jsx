@@ -84,7 +84,7 @@ export default function Sidebar({ isExpanded, setIsExpanded }) {
         { icon: TrendingUp,      label: 'Trip Overview',         path: '/dashboard/trip-overview', roles: ['super_admin','admin','manager'] },
         { icon: Calculator,      label: 'Vehicle TCO & ROI',     path: '/vehicle-tco',             roles: ['super_admin','admin','manager'] },
         { icon: PieChart,        label: 'Client Analysis',       path: '/client-analysis',         roles: ['super_admin','admin','manager'] },
-        { icon: Trophy,          label: 'Leaderboard',           path: '/leaderboard',             roles: ['super_admin','admin','manager'] },
+        { icon: Trophy,          label: 'Driver Scorecard & Leaderboard', path: '/leaderboard',       roles: ['super_admin','admin','manager'] },
       ]
     },
         {

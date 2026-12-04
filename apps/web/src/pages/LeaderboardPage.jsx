@@ -1,525 +1,584 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Trophy, Fuel, TrendingUp, Star, Crown, Award, ChevronDown, Calendar, RefreshCw, Users, Zap, Target, BadgeCheck } from 'lucide-react';
-import { format, subMonths, getMonth, getYear } from 'date-fns';
+import React, { useState, useEffect, useMemo } from 'react';
+import pb from '@/lib/pocketbaseClient';
+import { toast } from 'sonner';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Constants
-// ─────────────────────────────────────────────────────────────────────────────
-const API_BASE = '/api/leaderboard';
-const PRIZE_AMOUNT = '₹10,000';
-const BASE_TRIPS = 15;
-const BASE_PAY = 35000;
-const EXTRA_BONUS = 1000;
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
-const RANK_STYLES = [
+const formatINR = (val) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(Number(val) || 0);
+
+const PODIUM_STYLES = [
   {
-    border: 'border-yellow-400/60',
-    glow: 'shadow-[0_0_30px_rgba(234,179,8,0.25)]',
-    badge: 'bg-gradient-to-br from-yellow-300 to-amber-500',
-    ring: 'ring-2 ring-yellow-400/70',
-    accent: 'text-yellow-300',
-    bg: 'from-yellow-500/10 via-amber-500/5 to-transparent',
-    label: 'bg-gradient-to-r from-yellow-400 to-amber-400 text-slate-900',
-    rankText: '#FFD700',
+    rankLabel: '#1 CHAMPION',
+    border: 'border-amber-400/60',
+    glow: 'shadow-[0_0_32px_rgba(251,191,36,0.16)]',
+    badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+    accent: 'text-amber-400',
   },
   {
-    border: 'border-slate-400/50',
-    glow: 'shadow-[0_0_20px_rgba(148,163,184,0.15)]',
-    badge: 'bg-gradient-to-br from-slate-300 to-slate-500',
-    ring: 'ring-2 ring-slate-400/40',
+    rankLabel: '#2 RUNNER-UP',
+    border: 'border-slate-400/40',
+    glow: 'shadow-[0_0_24px_rgba(148,163,184,0.10)]',
+    badgeBg: 'bg-slate-500/20 text-slate-200 border-slate-400/40',
     accent: 'text-slate-300',
-    bg: 'from-slate-500/10 via-slate-400/5 to-transparent',
-    label: 'bg-gradient-to-r from-slate-300 to-slate-500 text-slate-900',
-    rankText: '#94a3b8',
   },
   {
-    border: 'border-amber-700/50',
-    glow: 'shadow-[0_0_20px_rgba(180,83,9,0.15)]',
-    badge: 'bg-gradient-to-br from-amber-600 to-amber-800',
-    ring: 'ring-2 ring-amber-700/40',
-    accent: 'text-amber-600',
-    bg: 'from-amber-800/10 via-amber-700/5 to-transparent',
-    label: 'bg-gradient-to-r from-amber-600 to-amber-800 text-white',
-    rankText: '#b45309',
+    rankLabel: '#3 CONTENDER',
+    border: 'border-orange-500/40',
+    glow: 'shadow-[0_0_24px_rgba(249,115,22,0.10)]',
+    badgeBg: 'bg-orange-500/20 text-orange-300 border-orange-400/40',
+    accent: 'text-orange-400',
   },
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sub-components
-// ─────────────────────────────────────────────────────────────────────────────
-
-function KmplGauge({ value, max = 8 }) {
-  const pct = Math.min(100, (value / max) * 100);
-  const color = pct > 70 ? '#22c55e' : pct > 40 ? '#f59e0b' : '#ef4444';
-  return (
-    <div className="relative w-16 h-16 flex items-center justify-center">
-      <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
-        <circle cx="32" cy="32" r="26" fill="none" stroke="#1e293b" strokeWidth="6" />
-        <circle
-          cx="32" cy="32" r="26" fill="none"
-          stroke={color}
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={`${(pct / 100) * 163.36} 163.36`}
-          style={{ transition: 'stroke-dasharray 1s ease' }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center flex-col">
-        <span className="text-[11px] font-black leading-none" style={{ color }}>{value.toFixed(1)}</span>
-        <span className="text-[7px] text-slate-500 font-medium leading-none mt-0.5">KMPL</span>
-      </div>
-    </div>
-  );
+function getAuthHeaders() {
+  const token = pb?.authStore?.token || '';
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-function DriverCard({ rank, driver, style, animate = false }) {
-  const isWinner = rank === 1;
-  const delay = `${(rank - 1) * 120}ms`;
-
-  return (
-    <div
-      className={`
-        relative overflow-hidden rounded-2xl border ${style.border} ${style.glow}
-        bg-gradient-to-b ${style.bg} backdrop-blur-sm
-        transition-all duration-500 hover:scale-[1.02] hover:translate-y-[-2px]
-        ${animate ? 'opacity-0 translate-y-4 animate-fade-in-up' : ''}
-      `}
-      style={{ animationDelay: delay, animationFillMode: 'forwards' }}
-    >
-      {/* Winner glow pulse */}
-      {isWinner && (
-        <div className="absolute inset-0 rounded-2xl bg-yellow-400/5 animate-pulse pointer-events-none" />
-      )}
-
-      {/* Rank badge */}
-      <div className={`absolute top-3 right-3 w-8 h-8 rounded-full ${style.badge} flex items-center justify-center shadow-lg`}>
-        {isWinner
-          ? <Crown className="w-4 h-4 text-slate-900" />
-          : <span className="text-xs font-black text-white">#{rank}</span>
-        }
-      </div>
-
-      <div className="p-5">
-        {/* Profile row */}
-        <div className="flex items-center gap-4 mb-4">
-          {/* Avatar */}
-          <div className={`relative shrink-0 ${style.ring} rounded-full`}>
-            <div className="w-14 h-14 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-white/10 flex items-center justify-center overflow-hidden">
-              <span className="text-xl font-black text-white/90">
-                {(driver.driver_name || 'D').charAt(0).toUpperCase()}
-              </span>
-            </div>
-            {isWinner && (
-              <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-yellow-400 rounded-full flex items-center justify-center border-2 border-slate-900">
-                <Trophy className="w-2.5 h-2.5 text-slate-900" />
-              </div>
-            )}
-          </div>
-
-          {/* Name + stats */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="font-bold text-white text-sm truncate">{driver.driver_name}</h3>
-              {isWinner && (
-                <span className={`shrink-0 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full ${style.label}`}>
-                  WINNER
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-400">
-              <Target className="w-3 h-3" />
-              <span>{driver.total_trips} trips completed</span>
-            </div>
-            {isWinner && (
-              <div className="mt-1.5 flex items-center gap-1 text-xs font-bold text-yellow-400">
-                <Zap className="w-3 h-3" />
-                <span>Wins {PRIZE_AMOUNT} Cash Bonus!</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* KMPL Gauge */}
-        <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/5">
-          <div>
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider font-medium mb-1">Fuel Efficiency</p>
-            <div className="flex items-baseline gap-1">
-              <span className={`text-2xl font-black ${style.accent}`}>{(driver.avg_kmpl || 0).toFixed(2)}</span>
-              <span className="text-xs text-slate-400">KM/L</span>
-            </div>
-          </div>
-          <KmplGauge value={driver.avg_kmpl || 0} />
-        </div>
-
-        {/* Payroll preview */}
-        <div className="mt-3 pt-3 border-t border-white/5 grid grid-cols-3 gap-2 text-center">
-          {[
-            { label: 'Base Pay', val: `₹${BASE_PAY.toLocaleString('en-IN')}` },
-            {
-              label: 'Extra Trips',
-              val: driver.total_trips > BASE_TRIPS
-                ? `+₹${((driver.total_trips - BASE_TRIPS) * EXTRA_BONUS).toLocaleString('en-IN')}`
-                : '—'
-            },
-            {
-              label: 'Prize',
-              val: isWinner ? PRIZE_AMOUNT : '—',
-              highlight: isWinner
-            },
-          ].map((item) => (
-            <div key={item.label} className="bg-white/5 rounded-lg p-1.5">
-              <p className="text-[8px] text-slate-500 uppercase tracking-wider leading-tight">{item.label}</p>
-              <p className={`text-[11px] font-bold mt-0.5 ${item.highlight ? 'text-yellow-400' : 'text-slate-200'}`}>
-                {item.val}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function MonthSelector({ value, onChange }) {
-  const options = Array.from({ length: 12 }, (_, i) => {
-    const d = subMonths(new Date(), i);
-    return { label: format(d, 'MMMM yyyy'), month: getMonth(d) + 1, year: getYear(d) };
-  });
-
-  return (
-    <div className="relative">
-      <select
-        value={`${value.month}-${value.year}`}
-        onChange={e => {
-          const [m, y] = e.target.value.split('-').map(Number);
-          onChange({ month: m, year: y });
-        }}
-        className="appearance-none bg-slate-800/80 border border-white/10 text-slate-200 text-sm rounded-xl pl-4 pr-9 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer"
-      >
-        {options.map(o => (
-          <option key={`${o.month}-${o.year}`} value={`${o.month}-${o.year}`}>{o.label}</option>
-        ))}
-      </select>
-      <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-    </div>
-  );
-}
-
-function PayrollFormulaPanel({ winner }) {
-  if (!winner) return null;
-  const extra = Math.max(0, winner.total_trips - BASE_TRIPS);
-  const basePay = winner.total_trips >= BASE_TRIPS ? BASE_PAY : 0;
-  const extraPay = extra * EXTRA_BONUS;
-  const prize = 10000;
-  const gross = basePay + extraPay + prize;
-
-  return (
-    <div className="bg-gradient-to-br from-slate-800/60 to-slate-900/60 border border-white/10 rounded-2xl p-5 backdrop-blur-sm">
-      <div className="flex items-center gap-2 mb-4">
-        <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center">
-          <TrendingUp className="w-4 h-4 text-emerald-400" />
-        </div>
-        <div>
-          <h3 className="text-sm font-bold text-white">Winner Payroll Breakdown</h3>
-          <p className="text-xs text-slate-400">{winner.driver_name}</p>
-        </div>
-      </div>
-
-      <div className="space-y-2.5 text-sm font-mono">
-        {[
-          { label: 'Base Pay (15+ trips)', val: basePay, prefix: '₹', color: 'text-slate-200' },
-          { label: `Extra Trips (${extra} × ₹1,000)`, val: extraPay, prefix: '+₹', color: 'text-blue-400' },
-          { label: 'Fuel Champion Prize', val: prize, prefix: '+₹', color: 'text-yellow-400' },
-        ].map(row => (
-          <div key={row.label} className="flex items-center justify-between py-1.5 border-b border-white/5">
-            <span className="text-slate-400 text-xs">{row.label}</span>
-            <span className={`font-bold ${row.color}`}>{row.prefix}{row.val.toLocaleString('en-IN')}</span>
-          </div>
-        ))}
-        <div className="flex items-center justify-between pt-2">
-          <span className="text-xs font-bold text-white uppercase tracking-wider">Gross Monthly Payout</span>
-          <span className="text-lg font-black text-emerald-400">₹{gross.toLocaleString('en-IN')}</span>
-        </div>
-      </div>
-
-      <div className="mt-3 bg-slate-900/40 rounded-xl p-2.5 border border-white/5">
-        <p className="text-[9px] text-slate-500 font-mono leading-relaxed">
-          {`{ base_pay: ${basePay}, extra_trips_pay: ${extraPay}, efficiency_grand_prize: ${prize}, gross_monthly_payout: ${gross} }`}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Main Page
-// ─────────────────────────────────────────────────────────────────────────────
 export default function LeaderboardPage() {
   const now = new Date();
-  const [period, setPeriod] = useState({ month: getMonth(now) + 1, year: getYear(now) });
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [finalizing, setFinalizing] = useState(false);
-  const [finalizeMsg, setFinalizeMsg] = useState(null);
-  const [animate, setAnimate] = useState(false);
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState(now.getFullYear());
+  const [activeTab, setActiveTab] = useState('podium'); // 'podium' | 'scorecards' | 'payroll'
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'prize_eligible' | 'trip_eligible' | 'ineligible'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDriver, setSelectedDriver] = useState(null);
 
-  const fetchLeaderboard = useCallback(async () => {
+  const [loading, setLoading] = useState(true);
+  const [finalizing, setFinalizing] = useState(false);
+  const [error, setError] = useState('');
+  const [data, setData] = useState(null);
+
+  const fetchUnifiedData = async (m = month, y = year) => {
     setLoading(true);
-    setError(null);
-    setAnimate(false);
+    setError('');
     try {
-      const res = await fetch(`${API_BASE}?month=${period.month}&year=${period.year}`, {
-        credentials: 'include',
+      const res = await fetch(`/api/leaderboard/unified?month=${m}&year=${y}`, {
+        headers: getAuthHeaders(),
       });
-      if (!res.ok) throw new Error(`Server error: ${res.status}`);
       const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to load unified driver scorecard & leaderboard');
+      }
       setData(json);
-      setTimeout(() => setAnimate(true), 50);
     } catch (err) {
-      setError(err.message || 'Failed to load leaderboard');
+      setError(err.message || 'Failed to load data');
     } finally {
       setLoading(false);
     }
-  }, [period]);
+  };
 
-  useEffect(() => { fetchLeaderboard(); }, [fetchLeaderboard]);
+  useEffect(() => {
+    fetchUnifiedData(month, year);
+  }, [month, year]);
 
   const handleFinalize = async () => {
-    if (!window.confirm(`Lock and finalize the ${format(new Date(period.year, period.month - 1), 'MMMM yyyy')} leaderboard? This will:\n• Award ₹10,000 bonus to the winner\n• Inject payroll record\n• Grant Fuel Champion Badge\n\nThis cannot be undone.`)) return;
+    if (!window.confirm(`Finalize and lock ${MONTHS[month - 1]} ${year} Leaderboard & inject ₹10,000 winner bonus into Payroll?`)) {
+      return;
+    }
     setFinalizing(true);
-    setFinalizeMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/finalize`, {
+      const res = await fetch('/api/leaderboard/finalize', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ month: period.month, year: period.year }),
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({ month, year }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Finalization failed');
-      setFinalizeMsg({ type: 'success', text: `✅ Finalized! Winner: ${json.winner?.name} | Badge: ${json.winner?.badge_id}` });
-      await fetchLeaderboard();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Finalization failed');
+      }
+      toast.success(`Finalized ${MONTHS[month - 1]} ${year}! Winner: ${json.winner?.name}`);
+      await fetchUnifiedData(month, year);
     } catch (err) {
-      setFinalizeMsg({ type: 'error', text: `❌ ${err.message}` });
+      toast.error(err.message || 'Finalization failed');
     } finally {
       setFinalizing(false);
     }
   };
 
-  const winner = data?.top3?.[0];
+  const standings = data?.standings || [];
+  const fleetSummary = data?.fleetSummary || {
+    total_drivers: 0,
+    active_drivers: 0,
+    eligible_drivers: 0,
+    prize_eligible_drivers: 0,
+    total_trips: 0,
+    total_kms: 0,
+    avg_score: 0,
+    avg_mileage: 0,
+    on_time_sla: 0,
+    pod_compliance: 0,
+  };
+  const top3 = data?.top3 || [];
+  const payoutSummary = data?.payoutSummary || [];
+  const isFinalized = Boolean(data?.is_finalized);
+  const policy = data?.policy || { baseTripsThreshold: 15, efficiencyGrandPrize: 10000, targetKmpl: 5.5 };
+
+  const filteredStandings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return standings.filter((d) => {
+      if (q && !d.name.toLowerCase().includes(q) && !(d.trucks || []).some((t) => t.toLowerCase().includes(q))) {
+        return false;
+      }
+      if (filterMode === 'prize_eligible') return d.is_prize_eligible;
+      if (filterMode === 'trip_eligible') return d.is_eligible;
+      if (filterMode === 'ineligible') return !d.is_prize_eligible;
+      return true;
+    });
+  }, [standings, searchQuery, filterMode]);
+
+  const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
 
   return (
-    <div className="min-h-screen bg-[#0B0F1A] text-white p-4 md:p-6">
-      <style>{`
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in-up { animation: fadeInUp 0.5s ease forwards; }
-        @keyframes shimmer {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
-        }
-        .shimmer {
-          background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
-          background-size: 200% 100%;
-          animation: shimmer 1.5s infinite;
-        }
-      `}</style>
-
-      {/* ── Hero Banner ─────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-950 via-purple-950 to-slate-900 border border-white/10 shadow-2xl mb-6 p-6 md:p-8">
-        {/* Decorative glows */}
-        <div className="absolute top-0 left-1/4 w-64 h-64 bg-yellow-400/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-xl bg-yellow-400/20 border border-yellow-400/30 flex items-center justify-center">
-                <Trophy className="w-5 h-5 text-yellow-400" />
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-slate-400 font-medium">Jai Bhavani Cargo</p>
-                <h1 className="text-lg md:text-2xl font-black text-white leading-tight">DRIVER LEADERBOARD</h1>
-              </div>
-            </div>
-
-            {/* Prize banner */}
-            <div className="inline-flex items-center gap-2 bg-gradient-to-r from-yellow-500/20 to-amber-500/10 border border-yellow-400/30 rounded-xl px-4 py-2 mt-2">
-              <Fuel className="w-4 h-4 text-yellow-400 shrink-0" />
-              <p className="text-xs md:text-sm font-bold text-yellow-300 tracking-wide">
-                EFFICIENCY LEADER: {PRIZE_AMOUNT} CASH BONUS
+    <div className="min-h-screen bg-[#070b14] text-slate-100 p-4 md:p-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-[#0d1424] border border-slate-800/80 rounded-2xl p-5">
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 text-lg font-bold">
+              ★
+            </span>
+            <div>
+              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+                Driver Scorecard &amp; Leaderboard
+              </h1>
+              <p className="text-xs md:text-sm text-slate-400">
+                Unified 100-point performance engine · Distance-weighted KMPL · Safety, POD &amp; DL prize gates
               </p>
             </div>
-
-            <p className="text-xs text-slate-400 mt-2 max-w-sm">
-              Ranked purely by monthly average fuel economy (KM/L). Minimum {BASE_TRIPS} trips required to qualify.
-            </p>
-          </div>
-
-          {/* Stats */}
-          <div className="flex flex-wrap sm:flex-nowrap gap-3 w-full sm:w-auto">
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center flex-1 sm:flex-none min-w-[80px]">
-              <p className="text-2xl font-black text-yellow-400">{PRIZE_AMOUNT}</p>
-              <p className="text-[9px] text-slate-400 uppercase tracking-wider mt-0.5">1st Prize</p>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center flex-1 sm:flex-none min-w-[80px]">
-              <p className="text-2xl font-black text-blue-400">{data?.total_eligible ?? '—'}</p>
-              <p className="text-[9px] text-slate-400 uppercase tracking-wider mt-0.5">Eligible</p>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center flex-1 sm:flex-none min-w-[80px]">
-              <p className="text-2xl font-black text-emerald-400">{data?.total_drivers ?? '—'}</p>
-              <p className="text-[9px] text-slate-400 uppercase tracking-wider mt-0.5">Total</p>
-            </div>
           </div>
         </div>
 
-        {/* Finalized badge */}
-        {data?.is_finalized && (
-          <div className="absolute top-3 right-3 flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-500/30 rounded-full px-3 py-1">
-            <BadgeCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Locked</span>
-          </div>
-        )}
-      </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={month}
+            onChange={(e) => setMonth(Number(e.target.value))}
+            className="bg-[#090e1a] border border-slate-700/80 text-slate-200 text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500"
+          >
+            {MONTHS.map((mName, idx) => (
+              <option key={mName} value={idx + 1}>{mName}</option>
+            ))}
+          </select>
 
-      {/* ── Controls ───────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div className="flex items-center gap-2.5">
-          <Calendar className="w-4 h-4 text-slate-400" />
-          <MonthSelector value={period} onChange={p => { setPeriod(p); }} />
+          <select
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+            className="bg-[#090e1a] border border-slate-700/80 text-slate-200 text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500"
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+
           <button
-            onClick={fetchLeaderboard}
+            onClick={() => fetchUnifiedData(month, year)}
             disabled={loading}
-            className="p-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700 transition-all disabled:opacity-50"
-            title="Refresh"
+            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium border border-slate-700 transition disabled:opacity-50"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Refreshing...' : 'Refresh'}
           </button>
-        </div>
 
-        {data && !data.is_finalized && (
-          <button
-            onClick={handleFinalize}
-            disabled={finalizing}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-yellow-500 to-amber-500 hover:from-yellow-400 hover:to-amber-400 text-slate-900 font-bold text-xs rounded-xl transition-all shadow-lg shadow-yellow-500/20 disabled:opacity-60"
-          >
-            {finalizing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />}
-            {finalizing ? 'Finalizing...' : 'Lock & Finalize Month'}
-          </button>
-        )}
+          {isFinalized ? (
+            <span className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-sm font-semibold">
+              Locked &amp; Finalized
+            </span>
+          ) : (
+            <button
+              onClick={handleFinalize}
+              disabled={finalizing || loading || fleetSummary.prize_eligible_drivers === 0}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold shadow-lg shadow-blue-600/20 transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {finalizing ? 'Finalizing...' : 'Finalize & Lock Month'}
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Finalize message */}
-      {finalizeMsg && (
-        <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-medium border ${finalizeMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/30 text-red-300'}`}>
-          {finalizeMsg.text}
+      {/* Fleet KPI Strip (strictly computed from real data, 0 when empty) */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4">
+          <div className="text-xs text-slate-400">Active / Total Drivers</div>
+          <div className="text-2xl font-bold text-white mt-1">
+            {fleetSummary.active_drivers} <span className="text-sm font-normal text-slate-400">/ {fleetSummary.total_drivers}</span>
+          </div>
+          <div className="text-[11px] text-emerald-400 mt-1">
+            {fleetSummary.prize_eligible_drivers} Prize Eligible
+          </div>
+        </div>
+
+        <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4">
+          <div className="text-xs text-slate-400">Fleet Avg Score</div>
+          <div className="text-2xl font-bold text-amber-400 mt-1">{fleetSummary.avg_score}<span className="text-sm text-slate-400">/100</span></div>
+          <div className="text-[11px] text-slate-400 mt-1">0 trips = 0/100</div>
+        </div>
+
+        <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4">
+          <div className="text-xs text-slate-400">Weighted Fleet KMPL</div>
+          <div className="text-2xl font-bold text-cyan-400 mt-1">{fleetSummary.avg_mileage} <span className="text-sm text-slate-400">km/l</span></div>
+          <div className="text-[11px] text-slate-400 mt-1">Target: {policy.targetKmpl} km/l</div>
+        </div>
+
+        <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4">
+          <div className="text-xs text-slate-400">On-Time SLA</div>
+          <div className="text-2xl font-bold text-emerald-400 mt-1">{fleetSummary.on_time_sla}%</div>
+          <div className="text-[11px] text-slate-400 mt-1">{fleetSummary.total_trips} Trips Logged</div>
+        </div>
+
+        <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4">
+          <div className="text-xs text-slate-400">POD Compliance</div>
+          <div className="text-2xl font-bold text-indigo-400 mt-1">{fleetSummary.pod_compliance}%</div>
+          <div className="text-[11px] text-slate-400 mt-1">{fleetSummary.total_kms.toLocaleString('en-IN')} Total km</div>
+        </div>
+      </div>
+
+      {/* Unified Sub-Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-800/80 pb-3">
+        {[
+          { id: 'podium', label: 'Championship & Podium' },
+          { id: 'scorecards', label: `100-Point Driver Scorecards (${standings.length})` },
+          { id: 'payroll', label: `Payout & Lock Snapshot (${payoutSummary.length})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
+              activeTab === tab.id
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                : 'bg-[#0d1424] text-slate-400 hover:text-slate-200 border border-slate-800'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <div className="bg-rose-500/10 border border-rose-500/40 text-rose-300 rounded-2xl p-4 text-sm">
+          {error}
         </div>
       )}
 
-      {/* ── Content ────────────────────────────────────────────────── */}
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="h-64 rounded-2xl shimmer" />
-          ))}
-        </div>
-      ) : error ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4">
-            <Fuel className="w-8 h-8 text-red-400" />
-          </div>
-          <h2 className="text-lg font-bold text-white mb-2">Failed to Load Leaderboard</h2>
-          <p className="text-slate-400 text-sm mb-4">{error}</p>
-          <button onClick={fetchLeaderboard} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold transition-colors">
-            Try Again
-          </button>
-        </div>
-      ) : !data?.top3?.length ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-white/10 flex items-center justify-center mb-4">
-            <Users className="w-8 h-8 text-slate-500" />
-          </div>
-          <h2 className="text-lg font-bold text-white mb-2">No Eligible Drivers Yet</h2>
-          <p className="text-slate-400 text-sm max-w-xs">
-            Drivers need to complete at least {BASE_TRIPS} trips this month to qualify for the leaderboard.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left — Top 3 cards */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-2 mb-2">
-              <Star className="w-4 h-4 text-yellow-400" />
-              <h2 className="text-sm font-bold text-slate-300 uppercase tracking-wider">
-                Top {data.top3.length} Drivers — {format(new Date(period.year, period.month - 1), 'MMMM yyyy')}
-              </h2>
-              {data.source === 'live' && (
-                <span className="ml-auto text-[9px] uppercase tracking-widest font-bold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 px-2 py-0.5 rounded-full">
-                  Live
-                </span>
-              )}
-              {data.source === 'snapshot' && (
-                <span className="ml-auto text-[9px] uppercase tracking-widest font-bold text-blue-400 bg-blue-400/10 border border-blue-400/20 px-2 py-0.5 rounded-full">
-                  Archived
-                </span>
-              )}
+      {/* TAB 1: Championship & Podium */}
+      {activeTab === 'podium' && (
+        <div className="space-y-6">
+          {top3.length === 0 ? (
+            <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-10 text-center">
+              <div className="text-lg font-semibold text-slate-200">No Prize-Eligible Drivers Yet for {MONTHS[month - 1]} {year}</div>
+              <p className="text-sm text-slate-400 mt-2">
+                Grand Prize ({formatINR(policy.efficiencyGrandPrize)}) requires at least {policy.baseTripsThreshold} completed trips, 0 major accidents, &ge;{policy.minPodComplianceForPrize || 80}% POD compliance, valid DL, and verified KMPL.
+              </p>
             </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {top3.map((driver, idx) => {
+                const st = PODIUM_STYLES[idx] || PODIUM_STYLES[2];
+                const dName = driver.name || driver.employee_name || 'Driver';
+                return (
+                  <div
+                    key={driver.driver_id || dName + idx}
+                    className={`bg-[#0d1424] border ${st.border} ${st.glow} rounded-2xl p-5 flex flex-col justify-between`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${st.badgeBg}`}>
+                          {st.rankLabel}
+                        </span>
+                        {idx === 0 && (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
+                            Prize: {formatINR(policy.efficiencyGrandPrize)}
+                          </span>
+                        )}
+                      </div>
 
-            {data.top3.map((driver, idx) => (
-              <DriverCard
-                key={driver.driver_name}
-                rank={idx + 1}
-                driver={driver}
-                style={RANK_STYLES[idx] || RANK_STYLES[2]}
-                animate={animate}
-              />
-            ))}
-          </div>
-
-          {/* Right — Formula + Info */}
-          <div className="space-y-4">
-            {/* Winner payroll breakdown */}
-            <PayrollFormulaPanel winner={winner} />
-
-            {/* Eligibility rules */}
-            <div className="bg-slate-800/40 border border-white/10 rounded-2xl p-4">
-              <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
-                <Target className="w-3.5 h-3.5 text-indigo-400" /> Eligibility Rules
-              </h3>
-              <ul className="space-y-2.5">
-                {[
-                  { icon: '✅', text: `Minimum ${BASE_TRIPS} trips completed this month` },
-                  { icon: '📊', text: 'Ranked purely by average KM per Litre' },
-                  { icon: '🏆', text: `#1 highest KMPL wins ${PRIZE_AMOUNT} bonus` },
-                  { icon: '🏅', text: 'Fuel Champion Badge awarded permanently' },
-                  { icon: '💰', text: `Base: ₹${BASE_PAY.toLocaleString('en-IN')} + ₹${EXTRA_BONUS.toLocaleString('en-IN')}/extra trip` },
-                ].map((rule, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-xs text-slate-400">
-                    <span className="shrink-0 mt-0.5">{rule.icon}</span>
-                    <span>{rule.text}</span>
-                  </li>
-                ))}
-              </ul>
+                      <h3 className="text-xl font-bold text-white mt-4">{dName}</h3>
+                      <div className="grid grid-cols-2 gap-3 mt-4">
+                        <div className="bg-[#090e1a] border border-slate-800 rounded-xl p-3">
+                          <div className="text-[11px] text-slate-400">Unified Score</div>
+                          <div className={`text-xl font-bold ${st.accent}`}>{driver.total_score ?? '—'}/100</div>
+                        </div>
+                        <div className="bg-[#090e1a] border border-slate-800 rounded-xl p-3">
+                          <div className="text-[11px] text-slate-400">Weighted KMPL</div>
+                          <div className="text-xl font-bold text-cyan-400">{driver.avg_kmpl}</div>
+                        </div>
+                        <div className="bg-[#090e1a] border border-slate-800 rounded-xl p-3">
+                          <div className="text-[11px] text-slate-400">Trips Completed</div>
+                          <div className="text-lg font-bold text-white">{driver.total_trips}</div>
+                        </div>
+                        <div className="bg-[#090e1a] border border-slate-800 rounded-xl p-3">
+                          <div className="text-[11px] text-slate-400">POD / On-Time</div>
+                          <div className="text-sm font-semibold text-emerald-400 mt-1">
+                            {driver.pod_compliance ?? 100}% / {driver.on_time_rate ?? 100}%
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+          )}
 
-            {/* Payroll formula */}
-            <div className="bg-slate-800/40 border border-white/10 rounded-2xl p-4">
-              <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
-                <TrendingUp className="w-3.5 h-3.5 text-blue-400" /> Payroll Formula
-              </h3>
-              <div className="font-mono text-[10px] text-slate-400 space-y-1.5 leading-relaxed">
-                <p className="text-slate-500">// per driver per month</p>
-                <p><span className="text-blue-400">base_pay</span> = trips ≥ {BASE_TRIPS} ? <span className="text-emerald-400">₹{BASE_PAY.toLocaleString('en-IN')}</span> : 0</p>
-                <p><span className="text-blue-400">extra_pay</span> = (trips − {BASE_TRIPS}) × <span className="text-yellow-400">₹{EXTRA_BONUS}</span></p>
-                <p><span className="text-blue-400">prize</span> = winner ? <span className="text-yellow-400">₹10,000</span> : 0</p>
-                <div className="border-t border-white/10 pt-2 mt-2">
-                  <p className="text-white font-bold">gross = base + extra + prize</p>
+          {/* Eligibility Watchlist */}
+          <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl p-5">
+            <h3 className="text-base font-bold text-white mb-3">Prize Gate &amp; Disqualification Watchlist</h3>
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+              {standings.filter((d) => !d.is_prize_eligible).slice(0, 15).map((d) => (
+                <div key={d.driver_id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-[#090e1a] border border-slate-800/80 rounded-xl px-4 py-2.5">
+                  <div>
+                    <span className="font-semibold text-slate-200">{d.name}</span>
+                    <span className="text-xs text-slate-400 ml-2">
+                      Score {d.total_score}/100 · {d.total_trips} trips · {d.avg_kmpl} km/l
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(d.disqualification_reasons || []).map((r, i) => (
+                      <span key={i} className="px-2 py-0.5 rounded-md bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px]">
+                        {r}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ))}
+              {standings.filter((d) => !d.is_prize_eligible).length === 0 && (
+                <div className="text-sm text-slate-400">All listed drivers passed every prize gate.</div>
+              )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: 100-Point Driver Scorecards */}
+      {activeTab === 'scorecards' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3 justify-between">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search driver name or truck number..."
+              className="w-full sm:w-80 bg-[#0d1424] border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+            />
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'all', label: 'All Drivers' },
+                { id: 'prize_eligible', label: 'Prize Eligible' },
+                { id: 'trip_eligible', label: `Trip Eligible (${policy.baseTripsThreshold}+)` },
+                { id: 'ineligible', label: 'Ineligible' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setFilterMode(f.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    filterMode === f.id
+                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                      : 'bg-[#0d1424] border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#090e1a] text-slate-400 text-xs uppercase border-b border-slate-800">
+                <tr>
+                  <th className="px-4 py-3">Rank</th>
+                  <th className="px-4 py-3">Driver</th>
+                  <th className="px-4 py-3">Score (100)</th>
+                  <th className="px-4 py-3">KMPL</th>
+                  <th className="px-4 py-3">Trips / KMs</th>
+                  <th className="px-4 py-3">On-Time</th>
+                  <th className="px-4 py-3">POD</th>
+                  <th className="px-4 py-3">Safety / DL</th>
+                  <th className="px-4 py-3">Gate Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {filteredStandings.map((d) => (
+                  <tr
+                    key={d.driver_id}
+                    onClick={() => setSelectedDriver(d)}
+                    className="hover:bg-slate-800/30 cursor-pointer transition"
+                  >
+                    <td className="px-4 py-3 font-bold text-slate-300">#{d.rank}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-white">{d.name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {(d.trucks || []).slice(0, 3).join(', ') || 'No truck assigned'}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`font-bold text-base ${
+                        d.total_score >= 85 ? 'text-emerald-400' : d.total_score >= 60 ? 'text-amber-400' : 'text-slate-400'
+                      }`}>
+                        {d.total_score}
+                      </span>
+                      <span className="text-xs text-slate-500">/100</span>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-cyan-400">{d.avg_kmpl}</td>
+                    <td className="px-4 py-3 text-slate-200">
+                      {d.total_trips} <span className="text-xs text-slate-400">({d.total_kms.toLocaleString('en-IN')} km)</span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-200">{d.on_time_rate}%</td>
+                    <td className="px-4 py-3 text-slate-200">{d.pod_compliance}%</td>
+                    <td className="px-4 py-3">
+                      <div className="text-xs">
+                        {d.major_accidents > 0 ? (
+                          <span className="text-rose-400 font-semibold">{d.major_accidents} Major Acc</span>
+                        ) : (
+                          <span className="text-emerald-400">Clean</span>
+                        )}
+                        {d.dl_expired && <span className="ml-1.5 text-rose-400 font-semibold">· DL Exp</span>}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      {d.is_prize_eligible ? (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+                          Prize Eligible
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-400 text-xs">
+                          {d.disqualification_reasons?.[0] || 'Ineligible'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {filteredStandings.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                      No drivers match your current filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Payout & Lock Snapshot */}
+      {activeTab === 'payroll' && (
+        <div className="bg-[#0d1424] border border-slate-800/80 rounded-2xl overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#090e1a] text-slate-400 text-xs uppercase border-b border-slate-800">
+              <tr>
+                <th className="px-4 py-3">Driver</th>
+                <th className="px-4 py-3">Trips</th>
+                <th className="px-4 py-3">KMPL</th>
+                <th className="px-4 py-3">Base Pay</th>
+                <th className="px-4 py-3">Extra Trips</th>
+                <th className="px-4 py-3">Grand Prize</th>
+                <th className="px-4 py-3">Gross Payout</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {payoutSummary.map((p) => (
+                <tr key={p.driver_id || p.driver_name} className="hover:bg-slate-800/30">
+                  <td className="px-4 py-3 font-semibold text-white">
+                    {p.driver_name}
+                    {p.is_winner && (
+                      <span className="ml-2 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-bold">
+                        CHAMPION
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">{p.total_trips}</td>
+                  <td className="px-4 py-3 text-cyan-400">{p.avg_kmpl}</td>
+                  <td className="px-4 py-3">{formatINR(p.base_pay)}</td>
+                  <td className="px-4 py-3">
+                    {p.extra_trips} <span className="text-xs text-slate-400">({formatINR(p.extra_trips_pay)})</span>
+                  </td>
+                  <td className="px-4 py-3 text-amber-400 font-semibold">{formatINR(p.efficiency_grand_prize)}</td>
+                  <td className="px-4 py-3 text-emerald-400 font-bold">{formatINR(p.gross_monthly_payout)}</td>
+                </tr>
+              ))}
+              {payoutSummary.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                    No active trip payroll records for {MONTHS[month - 1]} {year}.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Driver Score Breakdown Modal */}
+      {selectedDriver && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setSelectedDriver(null)}
+        >
+          <div
+            className="bg-[#0d1424] border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-white">{selectedDriver.name}</h3>
+                <p className="text-xs text-slate-400">
+                  Rank #{selectedDriver.rank} · {selectedDriver.total_trips} trips · {selectedDriver.total_kms.toLocaleString('en-IN')} km
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedDriver(null)}
+                className="text-slate-400 hover:text-white text-lg px-2"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-[#090e1a] border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+              <span className="text-sm text-slate-300 font-medium">Total Unified Score</span>
+              <span className="text-2xl font-bold text-amber-400">{selectedDriver.total_score} / 100</span>
+            </div>
+
+            <div className="space-y-2.5 text-sm">
+              {[
+                { label: 'Fuel Efficiency (30 pts)', val: selectedDriver.score_breakdown?.fuel || 0, max: 30 },
+                { label: 'On-Time SLA (25 pts)', val: selectedDriver.score_breakdown?.on_time || 0, max: 25 },
+                { label: 'POD Compliance (25 pts)', val: selectedDriver.score_breakdown?.pod || 0, max: 25 },
+                { label: 'Trip Volume (10 pts)', val: selectedDriver.score_breakdown?.volume || 0, max: 10 },
+                { label: 'Safety Record (10 pts)', val: selectedDriver.score_breakdown?.safety || 0, max: 10 },
+              ].map((b) => (
+                <div key={b.label}>
+                  <div className="flex justify-between text-xs text-slate-300 mb-1">
+                    <span>{b.label}</span>
+                    <span className="font-semibold">{b.val} / {b.max}</span>
+                  </div>
+                  <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-blue-500 rounded-full"
+                      style={{ width: `${Math.min(100, Math.round((b.val / b.max) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {selectedDriver.disqualification_reasons?.length > 0 && (
+              <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 space-y-1">
+                <div className="text-xs font-semibold text-rose-300">Prize Gate Blocks:</div>
+                {selectedDriver.disqualification_reasons.map((r, i) => (
+                  <div key={i} className="text-xs text-rose-200">• {r}</div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
