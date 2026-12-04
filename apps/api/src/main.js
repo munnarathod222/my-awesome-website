@@ -34,6 +34,7 @@ import iclockRouter from './routes/iclock.js';
 import * as auditService from './services/auditService.js';
 import * as productivityService from './services/productivityService.js';
 import ownerInboxRouter from './routes/ownerInbox.js';
+import publicBiltyRouter from './routes/publicBilty.js';
 import * as orgService from './services/orgService.js';
 import * as employeeBankService from './services/employeeBankService.js';
 import * as businessCalendarService from './services/businessCalendarService.js';
@@ -6931,6 +6932,8 @@ app.use('/hcgi/api/office/driver-access', driverRouter);
 
 app.use('/api/owner-inbox', ownerInboxRouter);
 app.use('/hcgi/api/owner-inbox', ownerInboxRouter);
+app.use('/api/public/bilty', publicBiltyRouter);
+app.use('/hcgi/api/public/bilty', publicBiltyRouter);
 app.use('/api/workforce', workforceRouter);
 app.use('/hcgi/api/workforce', workforceRouter);
 app.use('/api/purchases', purchasesRouter);
