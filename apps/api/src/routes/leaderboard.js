@@ -9,6 +9,7 @@ import {
 } from '../middleware/workforceAuth.js';
 import { ingestEvent } from '../services/auditService.js';
 import { getWorkforceDb } from '../services/supabaseWorkforceClient.js';
+import { withTtlCache, invalidateTtlPrefix } from '../utils/ttlCache.js';
 
 const router = express.Router();
 
@@ -513,39 +514,43 @@ router.get('/unified', async (req, res) => {
       return res.status(400).json({ error: 'month must be 1–12' });
     }
 
-    let snapshot = [];
-    try {
-      snapshot = await pb.collection('leaderboard_snapshots').getFullList({
-        filter: pb.filter('month = {:month} && year = {:year}', { month, year }),
-        sort: 'rank',
-        $autoCancel: false,
-      });
-    } catch (_) {
-      /* collection may not exist yet */
-    }
+    const payload = await withTtlCache(`leaderboard:unified:${year}:${month}`, 20_000, async () => {
+      let snapshot = [];
+      try {
+        snapshot = await pb.collection('leaderboard_snapshots').getFullList({
+          filter: pb.filter('month = {:month} && year = {:year}', { month, year }),
+          sort: 'rank',
+          $autoCancel: false,
+        });
+      } catch (_) {
+        /* collection may not exist yet */
+      }
 
-    const { policy, standings, prizeEligible, fleetSummary } = await computeUnifiedDriverStandings(month, year);
-    const isFinalized = snapshot.length > 0;
-    const top3Source = isFinalized ? snapshot.slice(0, 3) : prizeEligible.slice(0, 3);
+      const { policy, standings, prizeEligible, fleetSummary } = await computeUnifiedDriverStandings(month, year);
+      const isFinalized = snapshot.length > 0;
+      const top3Source = isFinalized ? snapshot.slice(0, 3) : prizeEligible.slice(0, 3);
 
-    const payoutSummary = standings
-      .filter(d => d.total_trips > 0)
-      .map(d => d.payroll_preview);
+      const payoutSummary = standings
+        .filter(d => d.total_trips > 0)
+        .map(d => d.payroll_preview);
 
-    return res.json({
-      success: true,
-      source: isFinalized ? 'snapshot+live' : 'live',
-      month,
-      year,
-      is_finalized: isFinalized,
-      prize: policy.efficiencyGrandPrize,
-      policy,
-      fleetSummary,
-      top3: top3Source,
-      snapshot_top3: snapshot.slice(0, 3),
-      standings,
-      payoutSummary,
+      return {
+        success: true,
+        source: isFinalized ? 'snapshot+live' : 'live',
+        month,
+        year,
+        is_finalized: isFinalized,
+        prize: policy.efficiencyGrandPrize,
+        policy,
+        fleetSummary,
+        top3: top3Source,
+        snapshot_top3: snapshot.slice(0, 3),
+        standings,
+        payoutSummary,
+      };
     });
+
+    return res.json(payload);
   } catch (err) {
     logger.error('GET /leaderboard/unified error:', err);
     return res.status(500).json({ error: err.message || 'Failed to compute unified driver scorecard & leaderboard' });
@@ -844,6 +849,7 @@ router.post('/finalize', requireVerifiedWorkforceAuth, requireWorkforceRoles(...
       logger.warn(`[Leaderboard] Audit event skipped: ${auditErr.message}`);
     }
 
+    invalidateTtlPrefix('leaderboard:');
     logger.info(`[Leaderboard] Month-end finalization complete for ${month}/${year}. Winner: ${winner.name}`);
 
     return res.json({
