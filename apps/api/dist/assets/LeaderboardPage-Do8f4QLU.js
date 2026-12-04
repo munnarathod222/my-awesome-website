@@ -1,26 +1,702 @@
-import{r as d,j as e,aR as w,au as F,dz as U,am as P,a4 as W,b2 as T,aS as Q,a7 as Y,bx as G,aX as S,ai as L,E as J,cA as V,by as H,d2 as X,c8 as Z,aU as ee,cx as te}from"./vendor-react-Bs5V2qFE.js";import{ar as se,be as R,k as C,t as E,au as ae}from"./index-DLxf9dwO.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";function B(i,r){return se(i,r?.in).getMonth()}const A="/api/leaderboard",j={minTrips:15,prizeAmount:1e4,basePay:35e3,extraTripBonus:1e3,minKmplFloor:3.5,rankingMetric:"kmpl",requireActiveOnly:!0,requirePodUploaded:!1},D=[{border:"border-yellow-400/60",glow:"shadow-[0_0_30px_rgba(234,179,8,0.25)]",badge:"bg-gradient-to-br from-yellow-300 to-amber-500",ring:"ring-2 ring-yellow-400/70",accent:"text-yellow-300",bg:"from-yellow-500/10 via-amber-500/5 to-transparent",label:"bg-gradient-to-r from-yellow-400 to-amber-400 text-slate-900",rankText:"#FFD700"},{border:"border-slate-400/50",glow:"shadow-[0_0_20px_rgba(148,163,184,0.15)]",badge:"bg-gradient-to-br from-slate-300 to-slate-500",ring:"ring-2 ring-slate-400/40",accent:"text-slate-300",bg:"from-slate-500/10 via-slate-400/5 to-transparent",label:"bg-gradient-to-r from-slate-300 to-slate-500 text-slate-900",rankText:"#94a3b8"},{border:"border-amber-700/50",glow:"shadow-[0_0_20px_rgba(180,83,9,0.15)]",badge:"bg-gradient-to-br from-amber-600 to-amber-800",ring:"ring-2 ring-amber-700/40",accent:"text-amber-600",bg:"from-amber-800/10 via-amber-700/5 to-transparent",label:"bg-gradient-to-r from-amber-600 to-amber-800 text-white",rankText:"#b45309"}],m=i=>`₹${Number(i||0).toLocaleString("en-IN")}`;function re({value:i,max:r=8}){const n=Math.min(100,i/r*100),s=n>70?"#22c55e":n>40?"#f59e0b":"#ef4444";return e.jsxs("div",{className:"relative w-16 h-16 flex items-center justify-center",children:[e.jsxs("svg",{className:"w-16 h-16 -rotate-90",viewBox:"0 0 64 64",children:[e.jsx("circle",{cx:"32",cy:"32",r:"26",fill:"none",stroke:"#1e293b",strokeWidth:"6"}),e.jsx("circle",{cx:"32",cy:"32",r:"26",fill:"none",stroke:s,strokeWidth:"6",strokeLinecap:"round",strokeDasharray:`${n/100*163.36} 163.36`,style:{transition:"stroke-dasharray 1s ease"}})]}),e.jsxs("div",{className:"absolute inset-0 flex items-center justify-center flex-col",children:[e.jsx("span",{className:"text-[11px] font-black leading-none",style:{color:s},children:i.toFixed(1)}),e.jsx("span",{className:"text-[7px] text-slate-500 font-medium leading-none mt-0.5",children:"KMPL"})]})]})}function le({rank:i,driver:r,style:n,rules:s,animate:c=!1}){const t=i===1,h=`${(i-1)*120}ms`,o=s.minTrips,p=m(s.prizeAmount);return e.jsxs("div",{className:`
-        relative overflow-hidden rounded-2xl border ${n.border} ${n.glow}
-        bg-gradient-to-b ${n.bg} backdrop-blur-sm
-        transition-all duration-500 hover:scale-[1.02] hover:translate-y-[-2px]
-        ${c?"opacity-0 translate-y-4 animate-fade-in-up":""}
-      `,style:{animationDelay:h,animationFillMode:"forwards"},children:[t&&e.jsx("div",{className:"absolute inset-0 rounded-2xl bg-yellow-400/5 animate-pulse pointer-events-none"}),e.jsx("div",{className:`absolute top-3 right-3 w-8 h-8 rounded-full ${n.badge} flex items-center justify-center shadow-lg`,children:t?e.jsx(V,{className:"w-4 h-4 text-slate-900"}):e.jsxs("span",{className:"text-xs font-black text-white",children:["#",i]})}),e.jsxs("div",{className:"p-5",children:[e.jsxs("div",{className:"flex items-center gap-4 mb-4",children:[e.jsxs("div",{className:`relative shrink-0 ${n.ring} rounded-full`,children:[e.jsx("div",{className:"w-14 h-14 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-white/10 flex items-center justify-center overflow-hidden",children:e.jsx("span",{className:"text-xl font-black text-white/90",children:(r.driver_name||"D").charAt(0).toUpperCase()})}),t&&e.jsx("div",{className:"absolute -bottom-1 -right-1 w-5 h-5 bg-yellow-400 rounded-full flex items-center justify-center border-2 border-slate-900",children:e.jsx(w,{className:"w-2.5 h-2.5 text-slate-900"})})]}),e.jsxs("div",{className:"flex-1 min-w-0",children:[e.jsxs("div",{className:"flex items-center gap-2 mb-1",children:[e.jsx("h3",{className:"font-bold text-white text-sm truncate",children:r.driver_name}),t&&e.jsx("span",{className:`shrink-0 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full ${n.label}`,children:"WINNER"})]}),e.jsxs("div",{className:"flex items-center gap-1.5 text-xs text-slate-400",children:[e.jsx(S,{className:"w-3 h-3 text-indigo-400"}),e.jsxs("span",{children:[r.total_trips," trips completed"]})]}),t&&e.jsxs("div",{className:"mt-1.5 flex items-center gap-1 text-xs font-bold text-yellow-400",children:[e.jsx(H,{className:"w-3 h-3"}),e.jsxs("span",{children:["Wins ",p," Cash Bonus!"]})]})]})]}),e.jsxs("div",{className:"flex items-center justify-between gap-3 pt-3 border-t border-white/5",children:[e.jsxs("div",{children:[e.jsx("p",{className:"text-[10px] text-slate-500 uppercase tracking-wider font-medium mb-1",children:"Fuel Efficiency"}),e.jsxs("div",{className:"flex items-baseline gap-1",children:[e.jsx("span",{className:`text-2xl font-black ${n.accent}`,children:(r.avg_kmpl||0).toFixed(2)}),e.jsx("span",{className:"text-xs text-slate-400",children:"KM/L"})]})]}),e.jsx(re,{value:r.avg_kmpl||0})]}),e.jsx("div",{className:"mt-3 pt-3 border-t border-white/5 grid grid-cols-3 gap-2 text-center",children:[{label:"Base Pay",val:m(s.basePay)},{label:"Extra Trips",val:r.total_trips>o?`+${m((r.total_trips-o)*s.extraTripBonus)}`:"—"},{label:"Prize",val:t?p:"—",highlight:t}].map(a=>e.jsxs("div",{className:"bg-white/5 rounded-lg p-1.5",children:[e.jsx("p",{className:"text-[8px] text-slate-500 uppercase tracking-wider leading-tight",children:a.label}),e.jsx("p",{className:`text-[11px] font-bold mt-0.5 ${a.highlight?"text-yellow-400":"text-slate-200"}`,children:a.val})]},a.label))})]})]})}function ie({value:i,onChange:r}){const n=Array.from({length:12},(s,c)=>{const t=ae(new Date,c);return{label:C(t,"MMMM yyyy"),month:B(t)+1,year:R(t)}});return e.jsxs("div",{className:"relative",children:[e.jsx("select",{value:`${i.month}-${i.year}`,onChange:s=>{const[c,t]=s.target.value.split("-").map(Number);r({month:c,year:t})},className:"appearance-none bg-slate-800/80 border border-white/10 text-slate-200 text-sm rounded-xl pl-4 pr-9 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer font-bold",children:n.map(s=>e.jsx("option",{value:`${s.month}-${s.year}`,children:s.label},`${s.month}-${s.year}`))}),e.jsx(J,{className:"absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"})]})}function ne({winner:i,rules:r}){if(!i)return null;const n=r.minTrips,s=Math.max(0,i.total_trips-n),c=i.total_trips>=n?r.basePay:0,t=s*r.extraTripBonus,h=r.prizeAmount,o=c+t+h;return e.jsxs("div",{className:"bg-gradient-to-br from-slate-800/60 to-slate-900/60 border border-white/10 rounded-2xl p-5 backdrop-blur-sm",children:[e.jsxs("div",{className:"flex items-center gap-2 mb-4",children:[e.jsx("div",{className:"w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center",children:e.jsx(L,{className:"w-4 h-4 text-emerald-400"})}),e.jsxs("div",{children:[e.jsx("h3",{className:"text-sm font-bold text-white",children:"Winner Payroll Breakdown"}),e.jsx("p",{className:"text-xs text-slate-400",children:i.driver_name})]})]}),e.jsxs("div",{className:"space-y-2.5 text-sm font-mono",children:[[{label:`Base Pay (${n}+ trips)`,val:c,prefix:"₹",color:"text-slate-200"},{label:`Extra Trips (${s} × ${m(r.extraTripBonus)})`,val:t,prefix:"+₹",color:"text-blue-400"},{label:"Fuel Champion Prize",val:h,prefix:"+₹",color:"text-yellow-400"}].map(p=>e.jsxs("div",{className:"flex items-center justify-between py-1.5 border-b border-white/5",children:[e.jsx("span",{className:"text-slate-400 text-xs",children:p.label}),e.jsxs("span",{className:`font-bold ${p.color}`,children:[p.prefix,p.val.toLocaleString("en-IN")]})]},p.label)),e.jsxs("div",{className:"flex items-center justify-between pt-2",children:[e.jsx("span",{className:"text-xs font-bold text-white uppercase tracking-wider",children:"Gross Monthly Payout"}),e.jsxs("span",{className:"text-lg font-black text-emerald-400",children:["₹",o.toLocaleString("en-IN")]})]})]}),e.jsx("div",{className:"mt-3 bg-slate-900/40 rounded-xl p-2.5 border border-white/5",children:e.jsx("p",{className:"text-[9px] text-slate-500 font-mono leading-relaxed",children:`{ base_pay: ${c}, extra_trips_pay: ${t}, efficiency_grand_prize: ${h}, gross_monthly_payout: ${o} }`})})]})}function oe({settings:i,onSave:r,onReset:n}){const[s,c]=d.useState(i),[t,h]=d.useState(!1);d.useEffect(()=>{c(i)},[i]);const o=(a,g)=>{c(f=>({...f,[a]:g}))},p=a=>{a.preventDefault(),h(!0),setTimeout(()=>{r(s),h(!1),E.success("Leaderboard eligibility settings saved successfully!")},400)};return e.jsx("div",{className:"max-w-4xl mx-auto space-y-6",children:e.jsxs("div",{className:"bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-white/10 rounded-3xl p-6 shadow-2xl",children:[e.jsxs("div",{className:"flex items-center justify-between border-b border-white/10 pb-4 mb-6",children:[e.jsxs("div",{children:[e.jsxs("h2",{className:"text-lg font-black text-white flex items-center gap-2",children:[e.jsx(X,{className:"w-5 h-5 text-indigo-400"})," Leaderboard Qualification & Rules Configuration"]}),e.jsx("p",{className:"text-xs text-slate-400 mt-1",children:"Configure minimum threshold requirements, prize bonus amounts, and payroll calculation formulas for drivers entering the leaderboard."})]}),e.jsxs("button",{type:"button",onClick:n,className:"flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition-colors",children:[e.jsx(Z,{className:"w-3.5 h-3.5"})," Reset Defaults"]})]}),e.jsxs("form",{onSubmit:p,className:"space-y-6",children:[e.jsxs("div",{className:"grid grid-cols-1 md:grid-cols-2 gap-6",children:[e.jsxs("div",{className:"bg-slate-800/40 border border-white/5 rounded-2xl p-5 space-y-4",children:[e.jsxs("h3",{className:"text-xs font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-2",children:[e.jsx(S,{className:"w-4 h-4"})," Driver Qualification Thresholds"]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsx("label",{className:"text-xs font-bold text-slate-300",children:"Minimum Completed Trips"}),e.jsx("input",{type:"number",min:"1",max:"100",value:s.minTrips,onChange:a=>o("minTrips",Number(a.target.value)),className:"w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white font-mono font-bold focus:outline-none focus:border-indigo-500",required:!0}),e.jsxs("p",{className:"text-[11px] text-slate-500",children:["Drivers with fewer than ",s.minTrips," trips in the evaluation month will be excluded."]})]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsx("label",{className:"text-xs font-bold text-slate-300",children:"Minimum KMPL Floor (Efficiency)"}),e.jsx("input",{type:"number",step:"0.1",min:"0",max:"15",value:s.minKmplFloor,onChange:a=>o("minKmplFloor",parseFloat(a.target.value)||0),className:"w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white font-mono font-bold focus:outline-none focus:border-indigo-500",required:!0}),e.jsxs("p",{className:"text-[11px] text-slate-500",children:["Must achieve at least ",s.minKmplFloor," KMPL to qualify for top ranking."]})]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsx("label",{className:"text-xs font-bold text-slate-300",children:"Primary Ranking Criterion"}),e.jsxs("select",{value:s.rankingMetric,onChange:a=>o("rankingMetric",a.target.value),className:"w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-sm text-white font-bold focus:outline-none focus:border-indigo-500 cursor-pointer",children:[e.jsx("option",{value:"kmpl",children:"Average Fuel Economy (KMPL) [Default]"}),e.jsx("option",{value:"trips",children:"Total Trips Completed"}),e.jsx("option",{value:"revenue",children:"Total Freight Revenue (₹)"})]})]})]}),e.jsxs("div",{className:"bg-slate-800/40 border border-white/5 rounded-2xl p-5 space-y-4",children:[e.jsxs("h3",{className:"text-xs font-bold uppercase tracking-wider text-yellow-400 flex items-center gap-2",children:[e.jsx(w,{className:"w-4 h-4"})," Prize & Payroll Payout Formula"]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsx("label",{className:"text-xs font-bold text-slate-300",children:"1st Place Winner Cash Bonus (₹)"}),e.jsx("input",{type:"number",step:"500",min:"0",value:s.prizeAmount,onChange:a=>o("prizeAmount",Number(a.target.value)),className:"w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-yellow-400 font-mono font-black focus:outline-none focus:border-yellow-500",required:!0}),e.jsxs("p",{className:"text-[11px] text-slate-500",children:["Cash prize awarded upon month finalization (currently ",m(s.prizeAmount),")."]})]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsx("label",{className:"text-xs font-bold text-slate-300",children:"Base Salary Payout (₹)"}),e.jsx("input",{type:"number",step:"1000",min:"0",value:s.basePay,onChange:a=>o("basePay",Number(a.target.value)),className:"w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white font-mono font-bold focus:outline-none focus:border-indigo-500",required:!0}),e.jsx("p",{className:"text-[11px] text-slate-500",children:"Base monthly pay guaranteed once qualification trips are met."})]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsx("label",{className:"text-xs font-bold text-slate-300",children:"Extra Trip Bonus Rate (₹ / trip)"}),e.jsx("input",{type:"number",step:"100",min:"0",value:s.extraTripBonus,onChange:a=>o("extraTripBonus",Number(a.target.value)),className:"w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-blue-400 font-mono font-bold focus:outline-none focus:border-blue-500",required:!0}),e.jsxs("p",{className:"text-[11px] text-slate-500",children:["Bonus paid for each trip completed above ",s.minTrips," trips."]})]})]})]}),e.jsxs("div",{className:"bg-slate-800/40 border border-white/5 rounded-2xl p-5 space-y-3",children:[e.jsxs("h3",{className:"text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2",children:[e.jsx(ee,{className:"w-4 h-4"})," Compliance & Verification Requirements"]}),e.jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1",children:[e.jsxs("label",{className:"flex items-center gap-3 p-3 bg-slate-900/60 border border-white/5 rounded-xl cursor-pointer hover:border-white/20 transition-all",children:[e.jsx("input",{type:"checkbox",checked:s.requireActiveOnly,onChange:a=>o("requireActiveOnly",a.target.checked),className:"w-4 h-4 rounded text-indigo-600 bg-slate-900 border-white/20 focus:ring-0"}),e.jsxs("div",{children:[e.jsx("p",{className:"text-xs font-bold text-white",children:"Active Driver Status Only"}),e.jsx("p",{className:"text-[10px] text-slate-400",children:"Exclude inactive or terminated drivers automatically"})]})]}),e.jsxs("label",{className:"flex items-center gap-3 p-3 bg-slate-900/60 border border-white/5 rounded-xl cursor-pointer hover:border-white/20 transition-all",children:[e.jsx("input",{type:"checkbox",checked:s.requirePodUploaded,onChange:a=>o("requirePodUploaded",a.target.checked),className:"w-4 h-4 rounded text-indigo-600 bg-slate-900 border-white/20 focus:ring-0"}),e.jsxs("div",{children:[e.jsx("p",{className:"text-xs font-bold text-white",children:"Require 100% POD Uploaded"}),e.jsx("p",{className:"text-[10px] text-slate-400",children:"Only count trips where POD documents have been submitted"})]})]})]})]}),e.jsx("div",{className:"flex items-center justify-end gap-3 pt-2 border-t border-white/10",children:e.jsxs("button",{type:"submit",disabled:t,className:"flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-500/25 transition-all disabled:opacity-50",children:[t?e.jsx(T,{className:"w-4 h-4 animate-spin"}):e.jsx(te,{className:"w-4 h-4"}),t?"Saving...":"Save & Apply Rules"]})})]})]})})}function pe(){const i=new Date,[r,n]=d.useState("rankings"),[s,c]=d.useState({month:B(i)+1,year:R(i)}),[t,h]=d.useState(()=>{try{const l=localStorage.getItem("jbc_leaderboard_rules");return l?{...j,...JSON.parse(l)}:j}catch{return j}}),[o,p]=d.useState(null),[a,g]=d.useState(!0),[f,$]=d.useState(null),[N,M]=d.useState(!1),[y,v]=d.useState(null),[q,_]=d.useState(!1),b=d.useCallback(async()=>{g(!0),$(null),_(!1);try{const l=await fetch(`${A}?month=${s.month}&year=${s.year}`,{credentials:"include"});if(!l.ok)throw new Error(`Server error: ${l.status}`);const x=await l.json();p(x),setTimeout(()=>_(!0),50)}catch(l){$(l.message||"Failed to load leaderboard")}finally{g(!1)}},[s]);d.useEffect(()=>{b()},[b]);const z=l=>{h(l);try{localStorage.setItem("jbc_leaderboard_rules",JSON.stringify(l))}catch(x){console.warn("Could not save rules to localStorage",x)}n("rankings"),b()},K=()=>{window.confirm("Reset all leaderboard qualification rules to default parameters?")&&(z(j),E.info("Leaderboard settings reset to defaults"))},I=async()=>{const l=m(t.prizeAmount);if(window.confirm(`Lock and finalize the ${C(new Date(s.year,s.month-1),"MMMM yyyy")} leaderboard? This will:
-• Award ${l} bonus to the winner
-• Inject payroll record
-• Grant Fuel Champion Badge
+import { r as d } from "./vendor-react-Bs5V2qFE.js";
 
-This cannot be undone.`)){M(!0),v(null);try{const x=await fetch(`${A}/finalize`,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({month:s.month,year:s.year,custom_prize:t.prizeAmount})}),k=await x.json();if(!x.ok)throw new Error(k.error||"Finalization failed");v({type:"success",text:`✅ Finalized! Winner: ${k.winner?.name} | Badge: ${k.winner?.badge_id}`}),await b()}catch(x){v({type:"error",text:`❌ ${x.message}`})}finally{M(!1)}}},u=d.useMemo(()=>o?.top3?o.top3.filter(l=>!((l.total_trips||0)<t.minTrips||(l.avg_kmpl||0)<t.minKmplFloor)):[],[o,t]),O=u[0]||o?.top3?.[0];return e.jsxs("div",{className:"min-h-screen bg-[#0B0F1A] text-white p-4 md:p-6 pb-16",children:[e.jsx("style",{children:`
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in-up { animation: fadeInUp 0.5s ease forwards; }
-        @keyframes shimmer {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
-        }
-        .shimmer {
-          background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
-          background-size: 200% 100%;
-          animation: shimmer 1.5s infinite;
-        }
-      `}),e.jsxs("div",{className:"relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-950 via-purple-950 to-slate-900 border border-white/10 shadow-2xl mb-6 p-6 md:p-8",children:[e.jsx("div",{className:"absolute top-0 left-1/4 w-64 h-64 bg-yellow-400/10 rounded-full blur-3xl pointer-events-none"}),e.jsx("div",{className:"absolute bottom-0 right-1/4 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"}),e.jsxs("div",{className:"relative flex flex-col md:flex-row md:items-center justify-between gap-4",children:[e.jsxs("div",{children:[e.jsxs("div",{className:"flex items-center gap-3 mb-2",children:[e.jsx("div",{className:"w-10 h-10 rounded-xl bg-yellow-400/20 border border-yellow-400/30 flex items-center justify-center",children:e.jsx(w,{className:"w-5 h-5 text-yellow-400"})}),e.jsxs("div",{children:[e.jsx("p",{className:"text-[10px] uppercase tracking-[0.2em] text-slate-400 font-medium",children:"Jai Bhavani Cargo"}),e.jsx("h1",{className:"text-lg md:text-2xl font-black text-white leading-tight",children:"DRIVER LEADERBOARD & REWARDS"})]})]}),e.jsxs("div",{className:"inline-flex items-center gap-2 bg-gradient-to-r from-yellow-500/20 to-amber-500/10 border border-yellow-400/30 rounded-xl px-4 py-2 mt-2",children:[e.jsx(F,{className:"w-4 h-4 text-yellow-400 shrink-0"}),e.jsxs("p",{className:"text-xs md:text-sm font-bold text-yellow-300 tracking-wide",children:["EFFICIENCY LEADER: ",m(t.prizeAmount)," CASH BONUS"]})]}),e.jsxs("p",{className:"text-xs text-slate-400 mt-2 max-w-md",children:["Ranked by ",t.rankingMetric==="kmpl"?"monthly average fuel economy (KM/L)":t.rankingMetric==="trips"?"total completed trips":"total freight revenue",". Minimum ",t.minTrips," trips required to qualify."]})]}),e.jsxs("div",{className:"flex flex-wrap sm:flex-nowrap gap-3 w-full sm:w-auto",children:[e.jsxs("div",{className:"bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center flex-1 sm:flex-none min-w-[90px]",children:[e.jsx("p",{className:"text-2xl font-black text-yellow-400",children:m(t.prizeAmount)}),e.jsx("p",{className:"text-[9px] text-slate-400 uppercase tracking-wider mt-0.5",children:"1st Prize"})]}),e.jsxs("div",{className:"bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center flex-1 sm:flex-none min-w-[90px]",children:[e.jsx("p",{className:"text-2xl font-black text-blue-400",children:u.length}),e.jsx("p",{className:"text-[9px] text-slate-400 uppercase tracking-wider mt-0.5",children:"Qualified"})]}),e.jsxs("div",{className:"bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center flex-1 sm:flex-none min-w-[90px]",children:[e.jsx("p",{className:"text-2xl font-black text-emerald-400",children:o?.total_drivers??"—"}),e.jsx("p",{className:"text-[9px] text-slate-400 uppercase tracking-wider mt-0.5",children:"Total Drivers"})]})]})]}),o?.is_finalized&&e.jsxs("div",{className:"absolute top-3 right-3 flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-500/30 rounded-full px-3 py-1",children:[e.jsx(U,{className:"w-3.5 h-3.5 text-emerald-400"}),e.jsx("span",{className:"text-[10px] font-bold text-emerald-400 uppercase tracking-wider",children:"Locked & Finalized"})]})]}),e.jsxs("div",{className:"flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 bg-slate-900/60 p-3 rounded-2xl border border-white/10 backdrop-blur-sm",children:[e.jsxs("div",{className:"flex items-center gap-2",children:[e.jsxs("button",{onClick:()=>n("rankings"),className:`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${r==="rankings"?"bg-indigo-600 text-white shadow-lg shadow-indigo-600/30":"text-slate-400 hover:text-white hover:bg-slate-800"}`,children:[e.jsx(w,{className:"w-4 h-4"})," Live Leaderboard & Rankings"]}),e.jsxs("button",{onClick:()=>n("settings"),className:`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${r==="settings"?"bg-indigo-600 text-white shadow-lg shadow-indigo-600/30":"text-slate-400 hover:text-white hover:bg-slate-800"}`,children:[e.jsx(P,{className:"w-4 h-4"})," Eligibility & Criteria Settings"]})]}),e.jsxs("div",{className:"flex items-center gap-2.5 w-full sm:w-auto justify-end",children:[e.jsx(W,{className:"w-4 h-4 text-slate-400"}),e.jsx(ie,{value:s,onChange:l=>c(l)}),e.jsx("button",{onClick:b,disabled:a,className:"p-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700 transition-all disabled:opacity-50",title:"Refresh",children:e.jsx(T,{className:`w-4 h-4 ${a?"animate-spin":""}`})}),r==="rankings"&&o&&!o.is_finalized&&e.jsxs("button",{onClick:I,disabled:N,className:"flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-yellow-500 to-amber-500 hover:from-yellow-400 hover:to-amber-400 text-slate-900 font-bold text-xs rounded-xl transition-all shadow-lg shadow-yellow-500/20 disabled:opacity-60",children:[N?e.jsx(T,{className:"w-3.5 h-3.5 animate-spin"}):e.jsx(Q,{className:"w-3.5 h-3.5"}),N?"Finalizing...":"Lock & Finalize Month"]})]})]}),y&&e.jsx("div",{className:`mb-4 px-4 py-3 rounded-xl text-sm font-medium border ${y.type==="success"?"bg-emerald-500/10 border-emerald-500/30 text-emerald-300":"bg-red-500/10 border-red-500/30 text-red-300"}`,children:y.text}),r==="rankings"&&e.jsx(e.Fragment,{children:a?e.jsx("div",{className:"grid grid-cols-1 md:grid-cols-3 gap-4",children:[1,2,3].map(l=>e.jsx("div",{className:"h-64 rounded-2xl shimmer"},l))}):f?e.jsxs("div",{className:"flex flex-col items-center justify-center py-20 text-center",children:[e.jsx("div",{className:"w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-4",children:e.jsx(F,{className:"w-8 h-8 text-red-400"})}),e.jsx("h2",{className:"text-lg font-bold text-white mb-2",children:"Failed to Load Leaderboard"}),e.jsx("p",{className:"text-slate-400 text-sm mb-4",children:f}),e.jsx("button",{onClick:b,className:"px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold transition-colors",children:"Try Again"})]}):u.length===0?e.jsxs("div",{className:"flex flex-col items-center justify-center py-20 text-center bg-slate-900/40 border border-white/10 rounded-3xl p-8",children:[e.jsx("div",{className:"w-16 h-16 rounded-2xl bg-slate-800 border border-white/10 flex items-center justify-center mb-4",children:e.jsx(Y,{className:"w-8 h-8 text-slate-500"})}),e.jsx("h2",{className:"text-lg font-bold text-white mb-2",children:"No Qualified Drivers Yet"}),e.jsxs("p",{className:"text-slate-400 text-sm max-w-sm mb-4",children:["Drivers must complete at least ",e.jsxs("strong",{className:"text-white",children:[t.minTrips," trips"]})," and reach ",e.jsxs("strong",{className:"text-white",children:[t.minKmplFloor," KMPL"]})," to enter the leaderboard."]}),e.jsxs("button",{onClick:()=>n("settings"),className:"px-4 py-2 bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-600/50 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5",children:[e.jsx(P,{className:"w-3.5 h-3.5"})," Adjust Eligibility Criteria"]})]}):e.jsxs("div",{className:"grid grid-cols-1 lg:grid-cols-3 gap-6",children:[e.jsxs("div",{className:"lg:col-span-2 space-y-4",children:[e.jsxs("div",{className:"flex items-center gap-2 mb-2",children:[e.jsx(G,{className:"w-4 h-4 text-yellow-400"}),e.jsxs("h2",{className:"text-sm font-bold text-slate-300 uppercase tracking-wider",children:["Top ",u.length," Qualified Drivers — ",C(new Date(s.year,s.month-1),"MMMM yyyy")]}),o.source==="live"&&e.jsx("span",{className:"ml-auto text-[9px] uppercase tracking-widest font-bold text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 px-2 py-0.5 rounded-full",children:"Live"}),o.source==="snapshot"&&e.jsx("span",{className:"ml-auto text-[9px] uppercase tracking-widest font-bold text-blue-400 bg-blue-400/10 border border-blue-400/20 px-2 py-0.5 rounded-full",children:"Archived"})]}),u.map((l,x)=>e.jsx(le,{rank:x+1,driver:l,style:D[x]||D[2],rules:t,animate:q},l.driver_name||x))]}),e.jsxs("div",{className:"space-y-4",children:[e.jsx(ne,{winner:O,rules:t}),e.jsxs("div",{className:"bg-slate-800/40 border border-white/10 rounded-2xl p-4",children:[e.jsxs("div",{className:"flex items-center justify-between mb-3",children:[e.jsxs("h3",{className:"text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2",children:[e.jsx(S,{className:"w-3.5 h-3.5 text-indigo-400"})," Active Qualification Rules"]}),e.jsx("button",{onClick:()=>n("settings"),className:"text-[10px] text-indigo-400 hover:underline font-bold",children:"Edit Rules"})]}),e.jsx("ul",{className:"space-y-2.5",children:[{icon:"✅",text:`Minimum ${t.minTrips} trips completed this month`},{icon:"📊",text:`Ranked by ${t.rankingMetric==="kmpl"?"Average KM/L":t.rankingMetric==="trips"?"Trip Count":"Revenue"}`},{icon:"⛽",text:`KMPL Floor: ${t.minKmplFloor} KM/L minimum`},{icon:"🏆",text:`#1 Winner receives ${m(t.prizeAmount)} cash prize`},{icon:"💰",text:`Base: ${m(t.basePay)} + ${m(t.extraTripBonus)}/extra trip`}].map((l,x)=>e.jsxs("li",{className:"flex items-start gap-2.5 text-xs text-slate-400",children:[e.jsx("span",{className:"shrink-0 mt-0.5",children:l.icon}),e.jsx("span",{children:l.text})]},x))})]}),e.jsxs("div",{className:"bg-slate-800/40 border border-white/10 rounded-2xl p-4",children:[e.jsxs("h3",{className:"text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2",children:[e.jsx(L,{className:"w-3.5 h-3.5 text-blue-400"})," Payroll Formula"]}),e.jsxs("div",{className:"font-mono text-[10px] text-slate-400 space-y-1.5 leading-relaxed",children:[e.jsx("p",{className:"text-slate-500",children:"// per driver per month"}),e.jsxs("p",{children:[e.jsx("span",{className:"text-blue-400",children:"base_pay"})," = trips ≥ ",t.minTrips," ? ",e.jsx("span",{className:"text-emerald-400",children:m(t.basePay)})," : 0"]}),e.jsxs("p",{children:[e.jsx("span",{className:"text-blue-400",children:"extra_pay"})," = (trips − ",t.minTrips,") × ",e.jsx("span",{className:"text-yellow-400",children:m(t.extraTripBonus)})]}),e.jsxs("p",{children:[e.jsx("span",{className:"text-blue-400",children:"prize"})," = winner ? ",e.jsx("span",{className:"text-yellow-400",children:m(t.prizeAmount)})," : 0"]}),e.jsx("div",{className:"border-t border-white/10 pt-2 mt-2",children:e.jsx("p",{className:"text-white font-bold",children:"gross = base + extra + prize"})})]})]})]})]})}),r==="settings"&&e.jsx(oe,{settings:t,onSave:z,onReset:K})]})}export{pe as default};
+const h = d.createElement;
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
+const formatINR = (val) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0
+  }).format(Number(val) || 0);
+
+const PODIUM_STYLES = [
+  {
+    rankLabel: "#1 CHAMPION",
+    border: "border-amber-400/60",
+    glow: "shadow-[0_0_32px_rgba(251,191,36,0.16)]",
+    badgeBg: "bg-amber-500/20 text-amber-300 border-amber-400/40",
+    accent: "text-amber-400"
+  },
+  {
+    rankLabel: "#2 RUNNER-UP",
+    border: "border-slate-400/40",
+    glow: "shadow-[0_0_24px_rgba(148,163,184,0.10)]",
+    badgeBg: "bg-slate-500/20 text-slate-200 border-slate-400/40",
+    accent: "text-slate-300"
+  },
+  {
+    rankLabel: "#3 CONTENDER",
+    border: "border-orange-500/40",
+    glow: "shadow-[0_0_24px_rgba(249,115,22,0.10)]",
+    badgeBg: "bg-orange-500/20 text-orange-300 border-orange-400/40",
+    accent: "text-orange-400"
+  }
+];
+
+function getAuthHeaders() {
+  try {
+    const raw = localStorage.getItem("pocketbase_auth");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.token) {
+        return { Authorization: "Bearer " + parsed.token };
+      }
+    }
+    const sbToken = localStorage.getItem("sb_access_token") || localStorage.getItem("access_token");
+    if (sbToken) return { Authorization: "Bearer " + sbToken };
+  } catch (_) {}
+  return {};
+}
+
+function UnifiedLeaderboardPage() {
+  const now = new Date();
+  const [month, setMonth] = d.useState(now.getMonth() + 1);
+  const [year, setYear] = d.useState(now.getFullYear());
+  const [activeTab, setActiveTab] = d.useState("podium");
+  const [filterMode, setFilterMode] = d.useState("all");
+  const [searchQuery, setSearchQuery] = d.useState("");
+  const [selectedDriver, setSelectedDriver] = d.useState(null);
+  const [loading, setLoading] = d.useState(true);
+  const [finalizing, setFinalizing] = d.useState(false);
+  const [error, setError] = d.useState("");
+  const [notice, setNotice] = d.useState("");
+  const [data, setData] = d.useState(null);
+
+  const fetchUnifiedData = async (m = month, y = year) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/leaderboard/unified?month=${m}&year=${y}`, {
+        headers: getAuthHeaders()
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to load unified driver scorecard & leaderboard");
+      }
+      setData(json);
+    } catch (err) {
+      setError(err.message || "Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  d.useEffect(() => {
+    fetchUnifiedData(month, year);
+  }, [month, year]);
+
+  const handleFinalize = async () => {
+    if (!window.confirm(`Finalize and lock ${MONTHS[month - 1]} ${year} Leaderboard & inject ₹10,000 winner bonus into Payroll?`)) {
+      return;
+    }
+    setFinalizing(true);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/leaderboard/finalize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders()
+        },
+        body: JSON.stringify({ month, year })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Finalization failed");
+      }
+      setNotice(`Finalized ${MONTHS[month - 1]} ${year}! Winner: ${json.winner?.name || "Confirmed"}`);
+      await fetchUnifiedData(month, year);
+    } catch (err) {
+      setError(err.message || "Finalization failed");
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  const standings = data?.standings || [];
+  const fleetSummary = data?.fleetSummary || {
+    total_drivers: 0,
+    active_drivers: 0,
+    eligible_drivers: 0,
+    prize_eligible_drivers: 0,
+    total_trips: 0,
+    total_kms: 0,
+    avg_score: 0,
+    avg_mileage: 0,
+    on_time_sla: 0,
+    pod_compliance: 0
+  };
+  const top3 = data?.top3 || [];
+  const payoutSummary = data?.payoutSummary || [];
+  const isFinalized = Boolean(data?.is_finalized);
+  const policy = data?.policy || {
+    baseTripsThreshold: 15,
+    efficiencyGrandPrize: 10000,
+    targetKmpl: 5.5,
+    minPodComplianceForPrize: 80
+  };
+
+  const filteredStandings = d.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return standings.filter((drv) => {
+      if (q && !drv.name.toLowerCase().includes(q) && !(drv.trucks || []).some((t) => t.toLowerCase().includes(q))) {
+        return false;
+      }
+      if (filterMode === "prize_eligible") return drv.is_prize_eligible;
+      if (filterMode === "trip_eligible") return drv.is_eligible;
+      if (filterMode === "ineligible") return !drv.is_prize_eligible;
+      return true;
+    });
+  }, [standings, searchQuery, filterMode]);
+
+  const years = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
+
+  return h(
+    "div",
+    { className: "min-h-screen bg-[#070b14] text-slate-100 p-4 md:p-6 space-y-6" },
+    // Header
+    h(
+      "div",
+      { className: "flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-[#0d1424] border border-slate-800/80 rounded-2xl p-5" },
+      h(
+        "div",
+        { className: "flex items-center gap-3" },
+        h(
+          "span",
+          { className: "inline-flex items-center justify-center w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 text-lg font-bold" },
+          "★"
+        ),
+        h(
+          "div",
+          null,
+          h("h1", { className: "text-xl md:text-2xl font-bold tracking-tight text-white" }, "Driver Scorecard & Leaderboard"),
+          h("p", { className: "text-xs md:text-sm text-slate-400" }, "Unified 100-point performance engine · Distance-weighted KMPL · Safety, POD & DL prize gates")
+        )
+      ),
+      h(
+        "div",
+        { className: "flex flex-wrap items-center gap-2.5" },
+        h(
+          "select",
+          {
+            value: month,
+            onChange: (ev) => setMonth(Number(ev.target.value)),
+            className: "bg-[#090e1a] border border-slate-700/80 text-slate-200 text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500"
+          },
+          MONTHS.map((mName, idx) => h("option", { key: mName, value: idx + 1 }, mName))
+        ),
+        h(
+          "select",
+          {
+            value: year,
+            onChange: (ev) => setYear(Number(ev.target.value)),
+            className: "bg-[#090e1a] border border-slate-700/80 text-slate-200 text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500"
+          },
+          years.map((y) => h("option", { key: y, value: y }, y))
+        ),
+        h(
+          "button",
+          {
+            onClick: () => fetchUnifiedData(month, year),
+            disabled: loading,
+            className: "px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium border border-slate-700 transition disabled:opacity-50"
+          },
+          loading ? "Refreshing..." : "Refresh"
+        ),
+        isFinalized
+          ? h(
+              "span",
+              { className: "px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-sm font-semibold" },
+              "Locked & Finalized"
+            )
+          : h(
+              "button",
+              {
+                onClick: handleFinalize,
+                disabled: finalizing || loading || fleetSummary.prize_eligible_drivers === 0,
+                className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold shadow-lg shadow-blue-600/20 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              },
+              finalizing ? "Finalizing..." : "Finalize & Lock Month"
+            )
+      )
+    ),
+
+    // Fleet KPI Strip
+    h(
+      "div",
+      { className: "grid grid-cols-2 md:grid-cols-5 gap-3" },
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4" },
+        h("div", { className: "text-xs text-slate-400" }, "Active / Total Drivers"),
+        h(
+          "div",
+          { className: "text-2xl font-bold text-white mt-1" },
+          fleetSummary.active_drivers,
+          " ",
+          h("span", { className: "text-sm font-normal text-slate-400" }, `/ ${fleetSummary.total_drivers}`)
+        ),
+        h("div", { className: "text-[11px] text-emerald-400 mt-1" }, `${fleetSummary.prize_eligible_drivers} Prize Eligible`)
+      ),
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4" },
+        h("div", { className: "text-xs text-slate-400" }, "Fleet Avg Score"),
+        h(
+          "div",
+          { className: "text-2xl font-bold text-amber-400 mt-1" },
+          fleetSummary.avg_score,
+          h("span", { className: "text-sm text-slate-400" }, "/100")
+        ),
+        h("div", { className: "text-[11px] text-slate-400 mt-1" }, "0 trips = 0/100")
+      ),
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4" },
+        h("div", { className: "text-xs text-slate-400" }, "Weighted Fleet KMPL"),
+        h(
+          "div",
+          { className: "text-2xl font-bold text-cyan-400 mt-1" },
+          fleetSummary.avg_mileage,
+          " ",
+          h("span", { className: "text-sm text-slate-400" }, "km/l")
+        ),
+        h("div", { className: "text-[11px] text-slate-400 mt-1" }, `Target: ${policy.targetKmpl} km/l`)
+      ),
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4" },
+        h("div", { className: "text-xs text-slate-400" }, "On-Time SLA"),
+        h("div", { className: "text-2xl font-bold text-emerald-400 mt-1" }, `${fleetSummary.on_time_sla}%`),
+        h("div", { className: "text-[11px] text-slate-400 mt-1" }, `${fleetSummary.total_trips} Trips Logged`)
+      ),
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4" },
+        h("div", { className: "text-xs text-slate-400" }, "POD Compliance"),
+        h("div", { className: "text-2xl font-bold text-indigo-400 mt-1" }, `${fleetSummary.pod_compliance}%`),
+        h("div", { className: "text-[11px] text-slate-400 mt-1" }, `${Number(fleetSummary.total_kms || 0).toLocaleString("en-IN")} Total km`)
+      )
+    ),
+
+    // Sub-Tabs
+    h(
+      "div",
+      { className: "flex flex-wrap gap-2 border-b border-slate-800/80 pb-3" },
+      [
+        { id: "podium", label: "Championship & Podium" },
+        { id: "scorecards", label: `100-Point Driver Scorecards (${standings.length})` },
+        { id: "payroll", label: `Payout & Lock Snapshot (${payoutSummary.length})` }
+      ].map((tab) =>
+        h(
+          "button",
+          {
+            key: tab.id,
+            onClick: () => setActiveTab(tab.id),
+            className: `px-4 py-2 rounded-xl text-sm font-semibold transition ${
+              activeTab === tab.id
+                ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                : "bg-[#0d1424] text-slate-400 hover:text-slate-200 border border-slate-800"
+            }`
+          },
+          tab.label
+        )
+      )
+    ),
+
+    notice && h("div", { className: "bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 rounded-2xl p-4 text-sm" }, notice),
+    error && h("div", { className: "bg-rose-500/10 border border-rose-500/40 text-rose-300 rounded-2xl p-4 text-sm" }, error),
+
+    // TAB 1: Championship & Podium
+    activeTab === "podium" &&
+      h(
+        "div",
+        { className: "space-y-6" },
+        top3.length === 0
+          ? h(
+              "div",
+              { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-10 text-center" },
+              h("div", { className: "text-lg font-semibold text-slate-200" }, `No Prize-Eligible Drivers Yet for ${MONTHS[month - 1]} ${year}`),
+              h(
+                "p",
+                { className: "text-sm text-slate-400 mt-2" },
+                `Grand Prize (${formatINR(policy.efficiencyGrandPrize)}) requires at least ${policy.baseTripsThreshold} completed trips, 0 major accidents, ≥${policy.minPodComplianceForPrize || 80}% POD compliance, valid DL, and verified KMPL.`
+              )
+            )
+          : h(
+              "div",
+              { className: "grid grid-cols-1 md:grid-cols-3 gap-4" },
+              top3.map((driver, idx) => {
+                const st = PODIUM_STYLES[idx] || PODIUM_STYLES[2];
+                const dName = driver.name || driver.employee_name || "Driver";
+                return h(
+                  "div",
+                  {
+                    key: driver.driver_id || dName + idx,
+                    className: `bg-[#0d1424] border ${st.border} ${st.glow} rounded-2xl p-5 flex flex-col justify-between`
+                  },
+                  h(
+                    "div",
+                    null,
+                    h(
+                      "div",
+                      { className: "flex items-center justify-between gap-2" },
+                      h("span", { className: `px-2.5 py-1 rounded-lg border text-xs font-bold ${st.badgeBg}` }, st.rankLabel),
+                      idx === 0 &&
+                        h("span", { className: "px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold" }, `Prize: ${formatINR(policy.efficiencyGrandPrize)}`)
+                    ),
+                    h("h3", { className: "text-xl font-bold text-white mt-4" }, dName),
+                    h(
+                      "div",
+                      { className: "grid grid-cols-2 gap-3 mt-4" },
+                      h(
+                        "div",
+                        { className: "bg-[#090e1a] border border-slate-800 rounded-xl p-3" },
+                        h("div", { className: "text-[11px] text-slate-400" }, "Unified Score"),
+                        h("div", { className: `text-xl font-bold ${st.accent}` }, `${driver.total_score ?? "—"}/100`)
+                      ),
+                      h(
+                        "div",
+                        { className: "bg-[#090e1a] border border-slate-800 rounded-xl p-3" },
+                        h("div", { className: "text-[11px] text-slate-400" }, "Weighted KMPL"),
+                        h("div", { className: "text-xl font-bold text-cyan-400" }, driver.avg_kmpl)
+                      ),
+                      h(
+                        "div",
+                        { className: "bg-[#090e1a] border border-slate-800 rounded-xl p-3" },
+                        h("div", { className: "text-[11px] text-slate-400" }, "Trips Completed"),
+                        h("div", { className: "text-lg font-bold text-white" }, driver.total_trips)
+                      ),
+                      h(
+                        "div",
+                        { className: "bg-[#090e1a] border border-slate-800 rounded-xl p-3" },
+                        h("div", { className: "text-[11px] text-slate-400" }, "POD / On-Time"),
+                        h("div", { className: "text-sm font-semibold text-emerald-400 mt-1" }, `${driver.pod_compliance ?? 100}% / ${driver.on_time_rate ?? 100}%`)
+                      )
+                    )
+                  )
+                );
+              })
+            ),
+
+        h(
+          "div",
+          { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-5" },
+          h("h3", { className: "text-base font-bold text-white mb-3" }, "Prize Gate & Disqualification Watchlist"),
+          h(
+            "div",
+            { className: "space-y-2 max-h-80 overflow-y-auto" },
+            standings.filter((drv) => !drv.is_prize_eligible).slice(0, 15).map((drv) =>
+              h(
+                "div",
+                {
+                  key: drv.driver_id,
+                  className: "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-[#090e1a] border border-slate-800/80 rounded-xl px-4 py-2.5"
+                },
+                h(
+                  "div",
+                  null,
+                  h("span", { className: "font-semibold text-slate-200" }, drv.name),
+                  h("span", { className: "text-xs text-slate-400 ml-2" }, `Score ${drv.total_score}/100 · ${drv.total_trips} trips · ${drv.avg_kmpl} km/l`)
+                ),
+                h(
+                  "div",
+                  { className: "flex flex-wrap gap-1.5" },
+                  (drv.disqualification_reasons || []).map((r, i) =>
+                    h("span", { key: i, className: "px-2 py-0.5 rounded-md bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px]" }, r)
+                  )
+                )
+              )
+            ),
+            standings.filter((drv) => !drv.is_prize_eligible).length === 0 &&
+              h("div", { className: "text-sm text-slate-400" }, "All listed drivers passed every prize gate.")
+          )
+        )
+      ),
+
+    // TAB 2: 100-Point Driver Scorecards
+    activeTab === "scorecards" &&
+      h(
+        "div",
+        { className: "space-y-4" },
+        h(
+          "div",
+          { className: "flex flex-col sm:flex-row gap-3 justify-between" },
+          h("input", {
+            type: "text",
+            value: searchQuery,
+            onChange: (ev) => setSearchQuery(ev.target.value),
+            placeholder: "Search driver name or truck number...",
+            className: "w-full sm:w-80 bg-[#0d1424] border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+          }),
+          h(
+            "div",
+            { className: "flex flex-wrap gap-2" },
+            [
+              { id: "all", label: "All Drivers" },
+              { id: "prize_eligible", label: "Prize Eligible" },
+              { id: "trip_eligible", label: `Trip Eligible (${policy.baseTripsThreshold}+)` },
+              { id: "ineligible", label: "Ineligible" }
+            ].map((f) =>
+              h(
+                "button",
+                {
+                  key: f.id,
+                  onClick: () => setFilterMode(f.id),
+                  className: `px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    filterMode === f.id
+                      ? "bg-blue-600/20 border-blue-500 text-blue-300"
+                      : "bg-[#0d1424] border-slate-800 text-slate-400 hover:text-slate-200"
+                  }`
+                },
+                f.label
+              )
+            )
+          )
+        ),
+        h(
+          "div",
+          { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl overflow-x-auto" },
+          h(
+            "table",
+            { className: "w-full text-left text-sm" },
+            h(
+              "thead",
+              { className: "bg-[#090e1a] text-slate-400 text-xs uppercase border-b border-slate-800" },
+              h(
+                "tr",
+                null,
+                h("th", { className: "px-4 py-3" }, "Rank"),
+                h("th", { className: "px-4 py-3" }, "Driver"),
+                h("th", { className: "px-4 py-3" }, "Score (100)"),
+                h("th", { className: "px-4 py-3" }, "KMPL"),
+                h("th", { className: "px-4 py-3" }, "Trips / KMs"),
+                h("th", { className: "px-4 py-3" }, "On-Time"),
+                h("th", { className: "px-4 py-3" }, "POD"),
+                h("th", { className: "px-4 py-3" }, "Safety / DL"),
+                h("th", { className: "px-4 py-3" }, "Gate Status")
+              )
+            ),
+            h(
+              "tbody",
+              { className: "divide-y divide-slate-800/70" },
+              filteredStandings.map((drv) =>
+                h(
+                  "tr",
+                  {
+                    key: drv.driver_id,
+                    onClick: () => setSelectedDriver(drv),
+                    className: "hover:bg-slate-800/30 cursor-pointer transition"
+                  },
+                  h("td", { className: "px-4 py-3 font-bold text-slate-300" }, `#${drv.rank}`),
+                  h(
+                    "td",
+                    { className: "px-4 py-3" },
+                    h("div", { className: "font-semibold text-white" }, drv.name),
+                    h("div", { className: "text-[11px] text-slate-400" }, (drv.trucks || []).slice(0, 3).join(", ") || "No truck assigned")
+                  ),
+                  h(
+                    "td",
+                    { className: "px-4 py-3" },
+                    h(
+                      "span",
+                      {
+                        className: `font-bold text-base ${
+                          drv.total_score >= 85 ? "text-emerald-400" : drv.total_score >= 60 ? "text-amber-400" : "text-slate-400"
+                        }`
+                      },
+                      drv.total_score
+                    ),
+                    h("span", { className: "text-xs text-slate-500" }, "/100")
+                  ),
+                  h("td", { className: "px-4 py-3 font-semibold text-cyan-400" }, drv.avg_kmpl),
+                  h(
+                    "td",
+                    { className: "px-4 py-3 text-slate-200" },
+                    drv.total_trips,
+                    " ",
+                    h("span", { className: "text-xs text-slate-400" }, `(${Number(drv.total_kms || 0).toLocaleString("en-IN")} km)`)
+                  ),
+                  h("td", { className: "px-4 py-3 text-slate-200" }, `${drv.on_time_rate}%`),
+                  h("td", { className: "px-4 py-3 text-slate-200" }, `${drv.pod_compliance}%`),
+                  h(
+                    "td",
+                    { className: "px-4 py-3" },
+                    h(
+                      "div",
+                      { className: "text-xs" },
+                      drv.major_accidents > 0
+                        ? h("span", { className: "text-rose-400 font-semibold" }, `${drv.major_accidents} Major Acc`)
+                        : h("span", { className: "text-emerald-400" }, "Clean"),
+                      drv.dl_expired && h("span", { className: "ml-1.5 text-rose-400 font-semibold" }, "· DL Exp")
+                    )
+                  ),
+                  h(
+                    "td",
+                    { className: "px-4 py-3" },
+                    drv.is_prize_eligible
+                      ? h("span", { className: "px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold" }, "Prize Eligible")
+                      : h("span", { className: "px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-400 text-xs" }, drv.disqualification_reasons?.[0] || "Ineligible")
+                  )
+                )
+              ),
+              filteredStandings.length === 0 &&
+                h(
+                  "tr",
+                  null,
+                  h("td", { colSpan: 9, className: "px-4 py-8 text-center text-slate-400" }, "No drivers match your current filter.")
+                )
+            )
+          )
+        )
+      ),
+
+    // TAB 3: Payout & Lock Snapshot
+    activeTab === "payroll" &&
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl overflow-x-auto" },
+        h(
+          "table",
+          { className: "w-full text-left text-sm" },
+          h(
+            "thead",
+            { className: "bg-[#090e1a] text-slate-400 text-xs uppercase border-b border-slate-800" },
+            h(
+              "tr",
+              null,
+              h("th", { className: "px-4 py-3" }, "Driver"),
+              h("th", { className: "px-4 py-3" }, "Trips"),
+              h("th", { className: "px-4 py-3" }, "KMPL"),
+              h("th", { className: "px-4 py-3" }, "Base Pay"),
+              h("th", { className: "px-4 py-3" }, "Extra Trips"),
+              h("th", { className: "px-4 py-3" }, "Grand Prize"),
+              h("th", { className: "px-4 py-3" }, "Gross Payout")
+            )
+          ),
+          h(
+            "tbody",
+            { className: "divide-y divide-slate-800/70" },
+            payoutSummary.map((p) =>
+              h(
+                "tr",
+                { key: p.driver_id || p.driver_name, className: "hover:bg-slate-800/30" },
+                h(
+                  "td",
+                  { className: "px-4 py-3 font-semibold text-white" },
+                  p.driver_name,
+                  p.is_winner &&
+                    h("span", { className: "ml-2 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-bold" }, "CHAMPION")
+                ),
+                h("td", { className: "px-4 py-3" }, p.total_trips),
+                h("td", { className: "px-4 py-3 text-cyan-400" }, p.avg_kmpl),
+                h("td", { className: "px-4 py-3" }, formatINR(p.base_pay)),
+                h(
+                  "td",
+                  { className: "px-4 py-3" },
+                  p.extra_trips,
+                  " ",
+                  h("span", { className: "text-xs text-slate-400" }, `(${formatINR(p.extra_trips_pay)})`)
+                ),
+                h("td", { className: "px-4 py-3 text-amber-400 font-semibold" }, formatINR(p.efficiency_grand_prize)),
+                h("td", { className: "px-4 py-3 text-emerald-400 font-bold" }, formatINR(p.gross_monthly_payout))
+              )
+            ),
+            payoutSummary.length === 0 &&
+              h(
+                "tr",
+                null,
+                h("td", { colSpan: 7, className: "px-4 py-8 text-center text-slate-400" }, `No active trip payroll records for ${MONTHS[month - 1]} ${year}.`)
+              )
+          )
+        )
+      ),
+
+    // Driver Score Breakdown Modal
+    selectedDriver &&
+      h(
+        "div",
+        {
+          className: "fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4",
+          onClick: () => setSelectedDriver(null)
+        },
+        h(
+          "div",
+          {
+            className: "bg-[#0d1424] border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4",
+            onClick: (ev) => ev.stopPropagation()
+          },
+          h(
+            "div",
+            { className: "flex items-start justify-between" },
+            h(
+              "div",
+              null,
+              h("h3", { className: "text-xl font-bold text-white" }, selectedDriver.name),
+              h("p", { className: "text-xs text-slate-400" }, `Rank #${selectedDriver.rank} · ${selectedDriver.total_trips} trips · ${Number(selectedDriver.total_kms || 0).toLocaleString("en-IN")} km`)
+            ),
+            h(
+              "button",
+              {
+                onClick: () => setSelectedDriver(null),
+                className: "text-slate-400 hover:text-white text-lg px-2"
+              },
+              "✕"
+            )
+          ),
+          h(
+            "div",
+            { className: "bg-[#090e1a] border border-slate-800 rounded-xl p-4 flex items-center justify-between" },
+            h("span", { className: "text-sm text-slate-300 font-medium" }, "Total Unified Score"),
+            h("span", { className: "text-2xl font-bold text-amber-400" }, `${selectedDriver.total_score} / 100`)
+          ),
+          h(
+            "div",
+            { className: "space-y-2.5 text-sm" },
+            [
+              { label: "Fuel Efficiency (30 pts)", val: selectedDriver.score_breakdown?.fuel || 0, max: 30 },
+              { label: "On-Time SLA (25 pts)", val: selectedDriver.score_breakdown?.on_time || 0, max: 25 },
+              { label: "POD Compliance (25 pts)", val: selectedDriver.score_breakdown?.pod || 0, max: 25 },
+              { label: "Trip Volume (10 pts)", val: selectedDriver.score_breakdown?.volume || 0, max: 10 },
+              { label: "Safety Record (10 pts)", val: selectedDriver.score_breakdown?.safety || 0, max: 10 }
+            ].map((b) =>
+              h(
+                "div",
+                { key: b.label },
+                h(
+                  "div",
+                  { className: "flex justify-between text-xs text-slate-300 mb-1" },
+                  h("span", null, b.label),
+                  h("span", { className: "font-semibold" }, `${b.val} / ${b.max}`)
+                ),
+                h(
+                  "div",
+                  { className: "h-2 bg-slate-800 rounded-full overflow-hidden" },
+                  h("div", {
+                    className: "h-full bg-blue-500 rounded-full",
+                    style: { width: `${Math.min(100, Math.round((b.val / b.max) * 100))}%` }
+                  })
+                )
+              )
+            )
+          ),
+          selectedDriver.disqualification_reasons?.length > 0 &&
+            h(
+              "div",
+              { className: "bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 space-y-1" },
+              h("div", { className: "text-xs font-semibold text-rose-300" }, "Prize Gate Blocks:"),
+              selectedDriver.disqualification_reasons.map((r, i) =>
+                h("div", { key: i, className: "text-xs text-rose-200" }, `• ${r}`)
+              )
+            )
+        )
+      )
+  );
+}
+
+export { UnifiedLeaderboardPage as default };
