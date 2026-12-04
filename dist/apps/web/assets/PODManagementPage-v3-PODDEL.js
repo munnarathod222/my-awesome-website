@@ -1306,16 +1306,38 @@ function LorryReceiptsPodHubPage() {
       toast.error("Failed to create LR.");
     }
   };
-  const handleShareWhatsApp = (trip) => {
+  const handleShareWhatsApp = async (trip) => {
     const lrNum = getLrNumber(trip);
     const truck = trip.truck_number || "Assigned Vehicle";
     const driver = trip.driver_name || "Assigned Driver";
     const route = formatRoute(trip);
     const client = getClientName(trip);
+    const waWin = window.open("", "_blank");
+    let shareUrl = "";
+    try {
+      const rawAuth = localStorage.getItem("pocketbase_auth");
+      const token = rawAuth ? (JSON.parse(rawAuth)?.token || "") : "";
+      const res = await fetch("/api/public/bilty/" + encodeURIComponent(trip.id) + "/share-link", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {})
+        }
+      });
+      const data = await res.json();
+      if (res.ok && data?.url) shareUrl = data.url;
+    } catch (_) {}
+    if (!shareUrl) {
+      if (waWin) waWin.close();
+      alert("Unable to generate Bilty share link. Please try again.");
+      return;
+    }
     const msg = encodeURIComponent(
-      "*JAI BHAVANI CARGO MOVERS*\n\u{1F4C4} *OFFICIAL LORRY RECEIPT / BILTY*\n\n\u{1F539} *LR Number:* #" + lrNum + "\n\u{1F539} *Client:* " + client + "\n\u{1F539} *Vehicle:* " + truck + "\n\u{1F539} *Driver:* " + driver + "\n\u{1F539} *Route:* " + route + "\n\u{1F539} *POD Status:* " + getPodStatus(trip) + "\n\nTrack & download verified documents at:\nhttps://www.jaibhavanicargo.com/lorry-receipts\n\nHead Office: +91 7794072244"
+      "*JAI BHAVANI CARGO*\n\u{1F4C4} *OFFICIAL LORRY RECEIPT / BILTY*\n\n\u{1F539} *LR Number:* #" + lrNum + "\n\u{1F539} *Client:* " + client + "\n\u{1F539} *Vehicle:* " + truck + "\n\u{1F539} *Driver:* " + driver + "\n\u{1F539} *Route:* " + route + "\n\u{1F539} *POD Status:* " + getPodStatus(trip) + "\n\nView & download verified Bilty / POD:\n" + shareUrl
     );
-    window.open("https://api.whatsapp.com/send?text=" + msg, "_blank");
+    const waHref = "https://api.whatsapp.com/send?text=" + msg;
+    if (waWin) waWin.location.href = waHref;
+    else window.open(waHref, "_blank");
   };
   const handlePrintLrIframe = () => {
     const content = document.getElementById("lr-printable-area");
