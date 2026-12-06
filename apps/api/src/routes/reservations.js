@@ -1113,12 +1113,15 @@ router.post('/auto-recommend', async (req, res) => {
   const { origin = 'Hyderabad', destination = 'Hubli', loading_datetime, vehicle_category = '32FT SXL', expected_freight = 25000 } = req.body;
   try {
     const reqTime = loading_datetime ? new Date(loading_datetime).getTime() : Date.now();
-    const [trucks, trips, reservations, docs] = await Promise.all([
+    const { computeDriverCorridorStats, matchDriverForCorridor } = await import('../services/driverCorridorService.js');
+    const [trucks, trips, reservations, docs, corridorStats] = await Promise.all([
       pb.collection('trucks').getFullList({ sort: 'truck_number', $autoCancel: false }).catch(() => []),
       pb.collection('trip_logs').getList(1, 60, { sort: '-date,-created', $autoCancel: false }).then(r => r.items).catch(() => []),
       pb.collection('truck_reservations').getFullList({ filter: 'status = "Confirmed" || status = "Locked"', $autoCancel: false }).catch(() => []),
-      pb.collection('truck_documents').getFullList({ $autoCancel: false }).catch(() => [])
+      pb.collection('truck_documents').getFullList({ $autoCancel: false }).catch(() => []),
+      computeDriverCorridorStats().catch(() => ({ drivers: [], byDriverId: {} }))
     ]);
+    const driverList = corridorStats?.drivers || [];
 
     const nowMs = Date.now();
     const candidates = trucks.map(truck => {
@@ -1162,18 +1165,31 @@ router.post('/auto-recommend', async (req, res) => {
       const estProfit = Math.round(freight - estFuel - (freight * 0.12));
       const profitScore = estProfit > 10000 ? 20 : (estProfit > 4000 ? 15 : 8);
 
-      const totalScore = availScore + typeScore + locScore + permitScore + profitScore;
+      // 6. Assigned Driver Corridor Familiarity (up to +15 bonus, capped at 100)
+      const assignedDriverId = truck.assigned_driver_id || truck.driver_id || '';
+      const assignedDriverName = (truck.driver_name || truck.assigned_driver_name || '').trim();
+      const matchedDriver = (assignedDriverId && corridorStats?.byDriverId?.[assignedDriverId])
+        || driverList.find(d => assignedDriverName && d.driver_name && d.driver_name.trim().toLowerCase() === assignedDriverName.toLowerCase())
+        || null;
+      const corridorMatch = matchedDriver ? matchDriverForCorridor(matchedDriver, origin, destination) : null;
+      const corridorBonus = corridorMatch ? (corridorMatch.score_bonus || 0) : 0;
+
+      const totalScore = Math.min(100, availScore + typeScore + locScore + permitScore + profitScore + corridorBonus);
       return {
         truck_id: truck.id,
         truck_number: truck.truck_number,
         vehicle_type: tSize,
-        driver_name: truck.driver_name || truck.assigned_driver_name || 'Assigned Pilot',
+        driver_name: assignedDriverName || 'Assigned Pilot',
         score: totalScore,
         availability_label: availLabel,
         last_location: lastLoc,
         deadhead_km: deadheadKm,
         permit_valid: !hasExpiredDoc,
-        expected_profit: estProfit
+        expected_profit: estProfit,
+        driver_corridor_tier: corridorMatch ? corridorMatch.tier : 'New Corridor',
+        driver_corridor_trips: corridorMatch ? corridorMatch.trip_count : 0,
+        driver_on_time_pct: corridorMatch ? corridorMatch.on_time_percentage : null,
+        driver_corridor_badge: corridorMatch && !corridorMatch.isNew ? corridorMatch.badge : null
       };
     });
 

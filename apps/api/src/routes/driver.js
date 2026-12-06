@@ -195,7 +195,7 @@ router.post('/create-employee', async (req, res) => {
       'address', 'joining_date', 'license_number', 'aadhaar_number', 'pan_card',
       'salary_amount', 'salary_billing_cycle', 'active_status', 'assigned_truck',
       'assigned_routes', 'education', 'payroll_cycle_start_day', 'payroll_cycle_end_day',
-      'salary_disbursement_day', 'employee_number', 'employee_code', 'approval_limits'
+      'salary_disbursement_day', 'known_corridors', 'known_states', 'languages_spoken', 'special_skills', 'languages', 'employee_number', 'employee_code', 'approval_limits'
     ];
     for (const key of allowedFields) {
       if (data[key] !== undefined && data[key] !== null) {
@@ -289,7 +289,7 @@ router.post('/update-employee/:id', async (req, res) => {
       'address', 'joining_date', 'license_number', 'aadhaar_number', 'pan_card',
       'salary_amount', 'salary_billing_cycle', 'active_status', 'assigned_truck',
       'assigned_routes', 'education', 'payroll_cycle_start_day', 'payroll_cycle_end_day',
-      'salary_disbursement_day'
+      'salary_disbursement_day', 'known_corridors', 'known_states', 'languages_spoken', 'special_skills', 'languages'
     ];
     for (const key of allowedFields) {
       if (data[key] !== undefined && data[key] !== null) {
@@ -4937,6 +4937,65 @@ router.post('/employee-exit-clearance', async (req, res) => {
   } catch (err) {
     logger.error(`[ExitClearance Error] ${err.message}`);
     res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/driver/corridor-stats
+ * Computed query/view aggregating completed trip_logs + fuel_tracker + manual known_corridors
+ */
+router.get('/corridor-stats', async (req, res) => {
+  try {
+    const { computeDriverCorridorStats } = await import('../services/driverCorridorService.js');
+    const driverId = req.query.driverId ? String(req.query.driverId).trim() : null;
+    const stats = await computeDriverCorridorStats({ driverId });
+    return res.json({ success: true, ...stats });
+  } catch (err) {
+    logger.error(`[DriverCorridorStats Error] ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/driver/corridor-stats/:id
+ * Computed corridor passport for a single driver
+ */
+router.get('/corridor-stats/:id', async (req, res) => {
+  try {
+    const { computeDriverCorridorStats } = await import('../services/driverCorridorService.js');
+    const stats = await computeDriverCorridorStats({ driverId: req.params.id });
+    const driver = stats.byDriverId?.[req.params.id] || null;
+    return res.json({ success: true, driver, generated_at: stats.generated_at });
+  } catch (err) {
+    logger.error(`[DriverCorridorStats/:id Error] ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * PATCH /api/driver/corridor-profile/:id
+ * Save manual known_corridors, known_states, languages_spoken, special_skills for a driver
+ */
+router.patch('/corridor-profile/:id', async (req, res) => {
+  try {
+    const { ensureEmployeeCorridorFields, parseStringArray } = await import('../services/driverCorridorService.js');
+    await ensureEmployeeCorridorFields();
+    const { id } = req.params;
+    const body = req.body || {};
+    const payload = {};
+    if (body.known_corridors !== undefined) payload.known_corridors = parseStringArray(body.known_corridors);
+    if (body.known_states !== undefined) payload.known_states = parseStringArray(body.known_states);
+    if (body.languages_spoken !== undefined) {
+      const langs = parseStringArray(body.languages_spoken);
+      payload.languages_spoken = langs;
+      payload.languages = langs.join(', ');
+    }
+    if (body.special_skills !== undefined) payload.special_skills = parseStringArray(body.special_skills);
+    const updated = await pb.collection('employees').update(id, payload, { $autoCancel: false });
+    return res.json({ success: true, record: updated });
+  } catch (err) {
+    logger.error(`[DriverCorridorProfile Error] ${err?.data?.message || err.message}`);
+    return res.status(400).json({ success: false, error: err?.data?.message || err.message });
   }
 });
 
