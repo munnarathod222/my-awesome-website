@@ -20,6 +20,7 @@ import { syncOwnerInboxPurchaseDecision } from '../services/purchaseService.js';
 import { listDocumentAlerts } from '../services/hrComplianceService.js';
 import { listExitChecklists } from '../services/exitChecklistService.js';
 import { listEscalations } from '../services/escalationLedgerService.js';
+import { listTickets } from '../services/supportTicketsService.js';
 
 const router = express.Router();
 
@@ -305,6 +306,33 @@ router.get('/feed', async (req, res) => {
       });
     } catch (escErr) {
       logger.warn('[OwnerInbox] Escalations feed warning: ' + escErr.message);
+    }
+
+    // Map Escalated Client Support Tickets (escalation_level >= 2 or status === 'ESCALATED')
+    try {
+      const escTickets = await listTickets({ status: 'ESCALATED' }).catch(() => []);
+      (escTickets || []).forEach((tkt) => {
+        const alreadyInFeed = feed.some((f) => f.relatedEntityId === tkt.id);
+        if (alreadyInFeed) return;
+        feed.push({
+          id: `tkt_esc_${tkt.id}`,
+          itemType: 'EXCEPTION',
+          type: 'SUPPORT_ESCALATION',
+          category: `Client Escalation (${tkt.category || 'SUPPORT'})`,
+          urgency: 'Critical',
+          title: `🚨 ${tkt.ticket_number}: ${tkt.subject}`,
+          subtitle: `${tkt.client_name} • ${tkt.truck_number || tkt.lr_number || 'Shipment'} • ${tkt.escalation_reason || 'Management escalation requested'}`,
+          amount: 0,
+          requesterName: tkt.client_name || 'Client Portal',
+          timestamp: tkt.escalated_at || tkt.updated_at || tkt.created_at || new Date().toISOString(),
+          relatedEntityType: 'support_ticket',
+          relatedEntityId: tkt.id,
+          ticketNumber: tkt.ticket_number,
+          actions: ['OPEN_SUPPORT_TICKET']
+        });
+      });
+    } catch (tktErr) {
+      logger.warn('[OwnerInbox] Support tickets feed warning: ' + tktErr.message);
     }
 
     // Sort: Critical first, then High, then Normal, newest first
