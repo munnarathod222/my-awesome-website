@@ -312,9 +312,6 @@ export async function listLocations({ category = '', q = '' } = {}) {
     if (Array.isArray(ledgerRows) && ledgerRows.length > 0) rows = ledgerRows;
   }
   if (!rows || rows.length === 0) rows = readLocal();
-  if (!rows || rows.length === 0) {
-    rows = await syncLocationsFromRoutes().catch(() => []);
-  }
 
   const catFilter = String(category || '').trim().toUpperCase();
   const qNorm = String(q || '').trim().toLowerCase();
