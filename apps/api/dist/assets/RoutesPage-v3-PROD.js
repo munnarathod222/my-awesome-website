@@ -1,4 +1,5 @@
-import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js";import{r as h,R as jbcReactDom,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js";import{f as U}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
+import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js";import{r as h,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";
+import{D as JbcDialog,a as JbcDialogContent}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js";import{f as U}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
 const JBC_SHORT_CODES = {
   hyderabad: "HYD", bengaluru: "BLR", bangalore: "BLR", mumbai: "BOM",
   delhi: "DEL", "new delhi": "DEL", chennai: "MAA", kolkata: "CCU",
@@ -921,11 +922,10 @@ function RouteCorridorManagerTab() {
     }),
 
     // Add / Edit Corridor Modal Dialog
-    isAddOpen && jbcReactDom.createPortal(e.jsx("div",{onClick:()=>{setIsAddOpen(!1);setEditingId(null);},className:"fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto",children:
-      e.jsxs("div",{onClick:ev=>ev.stopPropagation(),className:"bg-[#0d1424] border border-slate-700/80 rounded-3xl max-w-2xl w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto my-auto",children:[
+    e.jsx(JbcDialog,{open:isAddOpen,onOpenChange:v=>{if(!v){setIsAddOpen(!1);setEditingId(null);}},children:
+      e.jsxs(JbcDialogContent,{className:"max-w-2xl w-[95vw] sm:w-full max-h-[92vh] overflow-y-auto bg-[#0d1424] border border-slate-700/80 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl",children:[
         e.jsxs("div",{className:"flex items-center justify-between border-b border-border/60 pb-3",children:[
-          e.jsxs("h3",{className:"text-lg font-bold text-foreground",children:[editingId ? "Edit Route Corridor" : "Add New Route Corridor"]}),
-          e.jsx(L,{size:"sm",variant:"ghost",onClick:()=>{setIsAddOpen(!1);setEditingId(null);},className:"rounded-full h-8 w-8 p-0",children:"✕"})
+          e.jsxs("h3",{className:"text-lg font-bold text-foreground",children:[editingId ? "Edit Route Corridor" : "Add New Route Corridor"]})
         ]}),
         e.jsxs("form",{onSubmit:handleSaveCorridor,className:"space-y-4",children:[
           e.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
@@ -1090,7 +1090,7 @@ function RouteCorridorManagerTab() {
           ]})
         ]})
       ]})
-    }), document.body)
+    })
   ]});
 };
 
