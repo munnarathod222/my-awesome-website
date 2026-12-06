@@ -622,7 +622,8 @@ router.get('/trip/:tripCode/pdf', async (req, res) => {
     const vehicleText = quote?.truck_size || quote?.container_type || trip?.truck_size || trip?.truck_type || '32 FT Container';
     const freightAmt = Number(quote?.total_price || trip?.revenue || 0);
 
-    const doc = new jsPDF();
+    const JsPdfCtor = jsPDF?.jsPDF || jsPDF?.default || jsPDF;
+    const doc = new JsPdfCtor();
     doc.setFillColor(15, 23, 42);
     doc.rect(0, 0, 210, 34, 'F');
     doc.setTextColor(245, 158, 11);
