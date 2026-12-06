@@ -1,6 +1,7 @@
 import express from 'express';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
+import { withTtlCache, invalidateTtlPrefix } from '../utils/ttlCache.js';
 import { calculateFleetForecastMatrix, calculateTruckForecast } from '../services/predictiveMovementEngine.js';
 import { validateTruckReservationAvailability, executeAtomicReservation } from '../services/reservationConflictEngine.js';
 import { matchTrucksForBooking } from '../services/availabilityMatchingEngine.js';
@@ -147,6 +148,17 @@ router.post('/search', async (req, res) => {
   }
 });
 
+router.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !req.path.includes('auto-recommend')) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        invalidateTtlPrefix('resv:');
+      }
+    });
+  }
+  next();
+});
+
 /**
  * GET /api/reservations/list
  * Returns existing reservations with seamless fallback to active trip_logs.
@@ -155,46 +167,51 @@ router.get('/list', async (req, res) => {
   const { status, truckNumber, customerId } = req.query;
 
   try {
-    const filters = [];
-    if (status) filters.push(`status = "${status}"`);
-    if (truckNumber) filters.push(`truck_number = "${truckNumber}"`);
-    if (customerId) filters.push(`customer_id = "${customerId}"`);
+    const cacheKey = `resv:list:${status || ''}:${truckNumber || ''}:${customerId || ''}`;
+    const reservations = await withTtlCache(cacheKey, 15_000, async () => {
+      const filters = [];
+      if (status) filters.push(`status = "${status}"`);
+      if (truckNumber) filters.push(`truck_number = "${truckNumber}"`);
+      if (customerId) filters.push(`customer_id = "${customerId}"`);
 
-    const filterStr = filters.join(' && ');
+      const filterStr = filters.join(' && ');
 
-    let reservations = await pb.collection('truck_reservations').getFullList({
-      filter: filterStr || undefined,
-      sort: '-created',
-      $autoCancel: false
-    }).catch(() => []);
-
-    // Derive from active trip_logs if truck_reservations is initially empty
-    if (reservations.length === 0) {
-      const trips = await pb.collection('trip_logs').getFullList({
+      let list = await pb.collection('truck_reservations').getFullList({
+        filter: filterStr || undefined,
         sort: '-created',
-        limit: 15,
         $autoCancel: false
       }).catch(() => []);
 
-      reservations = trips.map((t, idx) => ({
-        id: t.id,
-        booking_number: t.invoice_number || `JBC-RES-2026-${1000 + idx}`,
-        reservation_type: (t.trip_status === 'In Transit' || t.truck_number) ? 'Confirmed' : 'Booking Request',
-        status: t.trip_status === 'In Transit' ? 'Confirmed' : 'Pending',
-        customer_name: t.client_name || 'Enterprise Client',
-        customer_phone: '+91 98765 43210',
-        customer_email: 'operations@jaibhavanicargo.com',
-        origin: t.origin || (t.route ? t.route.split(' to ')[0] : 'Hyderabad Hub'),
-        destination: t.destination || (t.route ? t.route.split(' to ')[1] : 'Hubli Terminal'),
-        truck_number: t.truck_number || '',
-        vehicle_category: '32FT SXL',
-        loading_datetime: t.date || new Date().toISOString(),
-        final_agreed_freight: parseFloat(t.revenue || 28000),
-        indicative_freight: parseFloat(t.revenue || 28000),
-        cargo_weight_tons: parseFloat(t.actual_weight || 14.5),
-        created_by: 'Customer / Dispatch'
-      }));
-    }
+      // Derive from recent trip_logs if truck_reservations is initially empty
+      if (list.length === 0) {
+        const tripsRes = await pb.collection('trip_logs').getList(1, 50, {
+          sort: '-created',
+          fields: 'id,invoice_number,trip_status,truck_number,client_name,origin,destination,route,date,revenue,actual_weight',
+          $autoCancel: false
+        }).catch(() => ({ items: [] }));
+        const trips = tripsRes.items || [];
+
+        list = trips.map((t, idx) => ({
+          id: t.id,
+          booking_number: t.invoice_number || `JBC-RES-2026-${1000 + idx}`,
+          reservation_type: (t.trip_status === 'In Transit' || t.truck_number) ? 'Confirmed' : 'Booking Request',
+          status: t.trip_status === 'In Transit' ? 'Confirmed' : 'Pending',
+          customer_name: t.client_name || 'Enterprise Client',
+          customer_phone: '+91 98765 43210',
+          customer_email: 'operations@jaibhavanicargo.com',
+          origin: t.origin || (t.route ? t.route.split(' to ')[0] : 'Hyderabad Hub'),
+          destination: t.destination || (t.route ? t.route.split(' to ')[1] : 'Hubli Terminal'),
+          truck_number: t.truck_number || '',
+          vehicle_category: '32FT SXL',
+          loading_datetime: t.date || new Date().toISOString(),
+          final_agreed_freight: parseFloat(t.revenue || 28000),
+          indicative_freight: parseFloat(t.revenue || 28000),
+          cargo_weight_tons: parseFloat(t.actual_weight || 14.5),
+          created_by: 'Customer / Dispatch'
+        }));
+      }
+      return list;
+    });
 
     return res.status(200).json({
       success: true,

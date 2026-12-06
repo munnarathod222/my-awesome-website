@@ -7160,11 +7160,11 @@ function DepartureBoardPage() {
       } catch (_) {
       }
       if (list.length === 0) {
-        const activeTrips = await pocketbaseClient_default.collection("trip_logs").getFullList({
+        const activeTrips = await pocketbaseClient_default.collection("trip_logs").getList(1, 50, {
           filter: 'trip_status != "Completed" && trip_status != "Cancelled"',
           sort: "-created",
           $autoCancel: false
-        }).catch(() => []);
+        }).then((r3) => r3.items).catch(() => []);
         const recentTripsRaw = await pocketbaseClient_default.collection("trip_logs").getList(1, 40, {
           sort: "-date,-created",
           $autoCancel: false
@@ -7272,7 +7272,7 @@ function DepartureBoardPage() {
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       loadDepartures(true);
-    }, 5e3);
+    }, 30e3);
     const onVisChange = () => {
       if (document.visibilityState === "visible") loadDepartures(true);
     };
