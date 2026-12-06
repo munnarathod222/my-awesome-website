@@ -3705,7 +3705,8 @@ const runPocketBase = async () => {
         { name: 'body_height', type: 'REAL DEFAULT 0' },
         { name: 'driver_name', type: 'TEXT' },
         { name: 'driver_phone', type: 'TEXT' },
-        { name: 'qr_token', type: "TEXT DEFAULT ''" }
+        { name: 'qr_token', type: "TEXT DEFAULT ''" },
+        { name: 'operational_status', type: "TEXT DEFAULT 'AVAILABLE'" }
       ];
 
       for (const item of truckNewCols) {

@@ -4140,9 +4140,10 @@ function Ge(){const[p,T]=c.useState([]),[qrModalTruck,setQrModalTruck]=c.useStat
   e.jsxs("div",{className:"flex items-center gap-3.5 min-w-0",children:[
     e.jsxs("div",{className:"w-16 h-16 rounded-2xl bg-muted relative overflow-hidden shrink-0 border border-border/60 cursor-pointer group/img shadow-xs",onClick:()=>g&&K({isOpen:!0,truck:{...t,body_images:d},activeIndex:0}),children:[g&&u?e.jsx("img",{src:u,alt:t.truck_number,loading:"lazy",decoding:"async",className:"w-full h-full object-cover group-hover/img:scale-110 transition-transform",onError:S=>{S.currentTarget.style.display="none"}}):e.jsx("div",{className:"w-full h-full flex items-center justify-center bg-primary/5 text-primary/40",children:e.jsx(U,{className:"w-7 h-7"})}),e.jsx("span",{className:`absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border-2 border-background ${t.status==="active"?"bg-emerald-500":"bg-zinc-400"}`})]}),
     e.jsxs("div",{className:"min-w-0 space-y-1",children:[
-      e.jsxs("div",{className:"flex items-center gap-1.5",children:[
+      e.jsxs("div",{className:"flex items-center gap-1.5 flex-wrap",children:[
         e.jsxs(h,{className:"bg-primary/10 text-primary border-primary/30 font-black text-[10px] px-1.5 py-0 font-mono",children:["#",t.sequential_number]}),
-        e.jsx("span",{className:"font-mono font-extrabold text-sm sm:text-base text-foreground group-hover:text-primary transition-colors tracking-tight truncate",children:t.truck_number})
+        e.jsx("span",{className:"font-mono font-extrabold text-sm sm:text-base text-foreground group-hover:text-primary transition-colors tracking-tight truncate",children:t.truck_number}),
+        t.operational_status==="IN_WORKSHOP"&&e.jsx(h,{className:"bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px] font-extrabold",children:"🔧 In Workshop"})
       ]}),
       e.jsx("div",{className:"text-xs font-semibold text-muted-foreground truncate",children:t.truck_name||"Fleet Truck"}),
       W?e.jsxs(h,{className:"bg-amber-500/15 text-amber-400 border-amber-500/30 text-[10px] font-bold",children:["🤝 Sub: ",t.subcontractor_name||t.owner_name||"Market Vendor"]}):_?e.jsxs(h,{className:"bg-purple-500/15 text-purple-400 border-purple-500/30 text-[10px] font-bold",children:["📑 Leased: ",t.financier_name||"Financed"]}):e.jsx(h,{className:"bg-blue-500/15 text-blue-400 border-blue-500/30 text-[10px] font-bold",children:"🏢 Company Owned"})

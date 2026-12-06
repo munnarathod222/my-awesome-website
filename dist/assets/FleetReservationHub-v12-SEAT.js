@@ -4506,7 +4506,8 @@ var reservationClient = {
           truck_number: t2.truck_number,
           vehicle_category: t2.vehicle_class || t2.truck_size || "32FT SXL",
           capacity_tons: t2.truck_size === "32FT MXL" ? 18.5 : 14.5,
-          current_status: "Available",
+          operational_status: t2.operational_status || "AVAILABLE",
+          current_status: t2.operational_status === "IN_WORKSHOP" ? "In Workshop" : "Available",
           current_location: "Hyderabad Hub",
           predicted_location: "Hyderabad Hub",
           prediction_confidence: 90,
@@ -4539,7 +4540,8 @@ var reservationClient = {
         current_location: "Hyderabad Hub",
         predicted_location: "Hyderabad Hub",
         prediction_confidence: 88,
-        prediction_status: "Available",
+        operational_status: t2.operational_status || "AVAILABLE",
+        prediction_status: t2.operational_status === "IN_WORKSHOP" ? "In Workshop" : "Available",
         last_recalculated_at: (/* @__PURE__ */ new Date()).toISOString()
       }))
     };
