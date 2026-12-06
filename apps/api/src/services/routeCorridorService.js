@@ -56,6 +56,42 @@ export function saveAllCorridors(list) {
 export function saveCorridor(corridorData) {
   const list = getAllCorridors();
   const id = corridorData.id || `corr_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+
+  const originPt = corridorData.originPoint || (corridorData.origin_place_id ? {
+    placeId: corridorData.origin_place_id,
+    city: corridorData.origin_city || corridorData.originCity || '',
+    formattedAddress: corridorData.origin_address || '',
+    shortCode: corridorData.originPoint?.shortCode || '',
+    lat: Number(corridorData.origin_lat || 0),
+    lng: Number(corridorData.origin_lng || 0),
+  } : null);
+  const destPt = corridorData.destinationPoint || (corridorData.destination_place_id ? {
+    placeId: corridorData.destination_place_id,
+    city: corridorData.destination_city || corridorData.destinationCity || '',
+    formattedAddress: corridorData.destination_address || '',
+    shortCode: corridorData.destinationPoint?.shortCode || '',
+    lat: Number(corridorData.destination_lat || 0),
+    lng: Number(corridorData.destination_lng || 0),
+  } : null);
+  const viaStops = Array.isArray(corridorData.via_stops)
+    ? corridorData.via_stops
+    : (Array.isArray(corridorData.viaPoints) ? corridorData.viaPoints.filter(Boolean) : []);
+  const routePolyline = String(corridorData.route_polyline || corridorData.overviewPolyline || '');
+
+  const oPid = String(originPt?.placeId || corridorData.origin_place_id || '').trim();
+  const dPid = String(destPt?.placeId || corridorData.destination_place_id || '').trim();
+  if (oPid && dPid) {
+    const dup = list.find(c =>
+      c.id !== id &&
+      String(c.origin_place_id || c.originPoint?.placeId || '') === oPid &&
+      String(c.destination_place_id || c.destinationPoint?.placeId || '') === dPid
+    );
+    if (dup) {
+      const err = new Error(`Duplicate corridor: ${dup.corridorCode || dup.corridorName} already exists for this Origin & Destination.`);
+      err.statusCode = 409;
+      throw err;
+    }
+  }
   
   // Calculate costs & recommendations if not provided
   const fuelRate = Number(corridorData.typicalFuelRate) || 92.5;
@@ -74,6 +110,22 @@ export function saveCorridor(corridorData) {
   const newRecord = {
     ...corridorData,
     id,
+    origin_place_id: oPid,
+    origin_city: String(originPt?.city || corridorData.origin_city || corridorData.originCity || ''),
+    origin_address: String(originPt?.formattedAddress || corridorData.origin_address || ''),
+    origin_lat: Number(originPt?.lat ?? corridorData.origin_lat ?? 0),
+    origin_lng: Number(originPt?.lng ?? corridorData.origin_lng ?? 0),
+    destination_place_id: dPid,
+    destination_city: String(destPt?.city || corridorData.destination_city || corridorData.destinationCity || ''),
+    destination_address: String(destPt?.formattedAddress || corridorData.destination_address || ''),
+    destination_lat: Number(destPt?.lat ?? corridorData.destination_lat ?? 0),
+    destination_lng: Number(destPt?.lng ?? corridorData.destination_lng ?? 0),
+    via_stops: viaStops,
+    route_polyline: routePolyline,
+    originPoint: originPt,
+    destinationPoint: destPt,
+    viaPoints: viaStops,
+    overviewPolyline: routePolyline,
     typicalFuelRate: fuelRate,
     typicalFuelLitres: fuelLitres,
     typicalFuelCost: fuelCost,
@@ -88,7 +140,7 @@ export function saveCorridor(corridorData) {
     updatedAt: new Date().toISOString()
   };
 
-  const existingIdx = list.findIndex(c => c.id === id || (c.corridorCode && c.corridorCode.toLowerCase() === (corridorData.corridorCode || '').toLowerCase()));
+  const existingIdx = list.findIndex(c => c.id === id);
   if (existingIdx >= 0) {
     list[existingIdx] = { ...list[existingIdx], ...newRecord };
   } else {

@@ -502,7 +502,7 @@ corridorRouter.post('/', (req, res) => {
     const saved = routeCorridorService.saveCorridor(req.body);
     return res.json({ success: true, data: saved });
   } catch (err) {
-    return res.status(400).json({ success: false, error: err.message });
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
   }
 });
 
