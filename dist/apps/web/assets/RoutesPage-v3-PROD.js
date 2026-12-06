@@ -278,9 +278,6 @@ function RouteMapPreview({ originPoint, destinationPoint, viaPoints = [], overvi
       if (instRef.current) { try { instRef.current.remove(); } catch (_) {} instRef.current = null; }
       const map = L.map(mapRef.current, { center: [17.385, 78.4867], zoom: 6, zoomControl: true });
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
-      if (map.getPane("tilePane")) {
-        map.getPane("tilePane").style.filter = "invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)";
-      }
       const pts = [];
       if (overviewPolyline) {
         const path = jbcDecodePolyline(overviewPolyline);
@@ -1138,7 +1135,7 @@ function RouteCorridorManagerTab() {
                     if(!loc)return;
                     const cityName=loc.name+(loc.city?(", "+loc.city):"");
                     const pt={city:cityName,shortCode:jbcDeriveShortCode(loc.name),lat:Number(loc.lat),lng:Number(loc.lng),placeId:loc.google_place_id||("loc_"+loc.id),formattedAddress:loc.address||cityName};
-                    setFormData(prev=>({...prev,viaPoints:[...(prev.viaPoints||[]),pt]}));
+                    setFormData(prev=>{const nextVias=[...(prev.viaPoints||[]),pt];if(prev.originPoint&&prev.destinationPoint)setTimeout(()=>calculateCommercialRoute(prev.originPoint,prev.destinationPoint,nextVias),50);return{...prev,viaPoints:nextVias};});
                   },
                   className:"h-7 px-2 rounded-lg bg-slate-900 border border-cyan-500/30 text-[11px] text-cyan-300 max-w-[190px]",
                   children:[
@@ -1158,11 +1155,17 @@ function RouteCorridorManagerTab() {
             (formData.viaPoints||[]).map((vp,vIdx)=>e.jsxs("div",{className:"flex items-center gap-2",children:[
               e.jsx("div",{className:"flex-1",children:e.jsx(PlaceAutocompleteInput,{
                 value:vp,
-                textValue:vp?.city||"",
+                textValue:vp?.city||vp?.formattedAddress||"",
                 placeholder:"Search highway via-stop (e.g., Solapur, Kurnool)...",
+                onTextChange:txt=>setFormData(prev=>{
+                  const nextVias=[...(prev.viaPoints||[])];
+                  nextVias[vIdx]=txt?{city:txt,formattedAddress:txt,shortCode:jbcDeriveShortCode(txt)}:null;
+                  return {...prev,viaPoints:nextVias};
+                }),
                 onSelect:pt=>setFormData(prev=>{
                   const nextVias=[...(prev.viaPoints||[])];
                   nextVias[vIdx]=pt;
+                  if(prev.originPoint&&prev.destinationPoint)setTimeout(()=>calculateCommercialRoute(prev.originPoint,prev.destinationPoint,nextVias),50);
                   return {...prev,viaPoints:nextVias};
                 })
               })}),
