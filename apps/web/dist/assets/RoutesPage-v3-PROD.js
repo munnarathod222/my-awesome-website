@@ -29,7 +29,7 @@ function jbcLoadPlacesLib() {
       if (!window.google?.maps) {
         await new Promise((res, rej) => {
           const sc = document.createElement("script");
-          sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.browserKey) + "&libraries=places&v=weekly";
+          sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.browserKey) + "&libraries=places,geometry&v=weekly";
           sc.async = true; sc.defer = true;
           sc.onload = res; sc.onerror = () => rej(new Error("Maps JS load failed"));
           document.head.appendChild(sc);
@@ -191,6 +191,78 @@ function PlaceAutocompleteInput({ value, textValue = "", onSelect, onTextChange,
   });
 }
 
+
+function RouteMapPreview({ originPoint, destinationPoint, viaPoints = [], overviewPolyline = "" }) {
+  const mapRef = h.useRef(null);
+  const hasRoute = Boolean(overviewPolyline || (originPoint?.lat && destinationPoint?.lat));
+
+  h.useEffect(() => {
+    if (!hasRoute || !mapRef.current) return;
+    let cancelled = false;
+    jbcLoadPlacesLib().then(() => {
+      if (cancelled || !mapRef.current || !window.google?.maps) return;
+      const gmaps = window.google.maps;
+      const center = originPoint?.lat ? { lat: Number(originPoint.lat), lng: Number(originPoint.lng) } : { lat: 17.385, lng: 78.4867 };
+      const map = new gmaps.Map(mapRef.current, {
+        center,
+        zoom: 6,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: true,
+        styles: [
+          { elementType: "geometry", stylers: [{ color: "#0f172a" }] },
+          { elementType: "labels.text.stroke", stylers: [{ color: "#0f172a" }] },
+          { elementType: "labels.text.fill", stylers: [{ color: "#94a3b8" }] },
+          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#1d4ed8" }] },
+          { featureType: "water", elementType: "geometry", stylers: [{ color: "#020617" }] }
+        ]
+      });
+      const bounds = new gmaps.LatLngBounds();
+      if (overviewPolyline && gmaps.geometry?.encoding?.decodePath) {
+        const path = gmaps.geometry.encoding.decodePath(overviewPolyline);
+        if (path && path.length > 0) {
+          new gmaps.Polyline({
+            path,
+            geodesic: true,
+            strokeColor: "#38bdf8",
+            strokeOpacity: 0.95,
+            strokeWeight: 4,
+            map
+          });
+          path.forEach(p => bounds.extend(p));
+        }
+      }
+      if (originPoint?.lat && originPoint?.lng) {
+        const pos = { lat: Number(originPoint.lat), lng: Number(originPoint.lng) };
+        new gmaps.Marker({ position: pos, map, label: "A", title: originPoint.city || "Origin" });
+        bounds.extend(pos);
+      }
+      (viaPoints || []).forEach((vp, i) => {
+        if (vp?.lat && vp?.lng) {
+          const pos = { lat: Number(vp.lat), lng: Number(vp.lng) };
+          new gmaps.Marker({ position: pos, map, label: String(i + 1), title: vp.city || ("Via " + (i + 1)) });
+          bounds.extend(pos);
+        }
+      });
+      if (destinationPoint?.lat && destinationPoint?.lng) {
+        const pos = { lat: Number(destinationPoint.lat), lng: Number(destinationPoint.lng) };
+        new gmaps.Marker({ position: pos, map, label: "B", title: destinationPoint.city || "Destination" });
+        bounds.extend(pos);
+      }
+      if (!bounds.isEmpty()) map.fitBounds(bounds, 28);
+    });
+    return () => { cancelled = true; };
+  }, [hasRoute, overviewPolyline, originPoint?.lat, originPoint?.lng, destinationPoint?.lat, destinationPoint?.lng, JSON.stringify((viaPoints || []).map(v => v?.placeId || v?.city || ""))]);
+
+  if (!hasRoute) return null;
+  return e.jsxs("div", {
+    className: "rounded-xl border border-slate-700/80 overflow-hidden bg-slate-950",
+    children: [
+      e.jsx("div", { ref: mapRef, className: "w-full h-44" })
+    ]
+  });
+}
+
 function vt(i=[],C=[]){
   const f=Array.isArray(C)?C:[],l={};
   (Array.isArray(i)?i:[]).forEach(r=>{
@@ -277,7 +349,7 @@ function RouteCorridorManagerTab() {
       const res = await fetch("/api/corridors?t=" + Date.now());
       if (res.ok) {
         const json = await res.json();
-        if (json && Array.isArray(json.data) && json.data.length > 0) {
+        if (json && Array.isArray(json.data)) {
           setCorridors(json.data);
           try { localStorage.setItem("jb_route_corridors", JSON.stringify(json.data)); } catch (e) {}
           setLoading(!1);
@@ -344,8 +416,8 @@ function RouteCorridorManagerTab() {
         corridorName: prev.corridorName || (oCity + " ➔ " + dCity),
         originCity: oCity,
         destinationCity: dCity,
-        originPoint: origPt || prev.originPoint,
-        destinationPoint: destPt || prev.destinationPoint,
+        originPoint: origPt || prev.originPoint || (json.originCoords ? { placeId: "", city: oCity, formattedAddress: oCity, shortCode: oCode, lat: json.originCoords.lat, lng: json.originCoords.lng } : null),
+        destinationPoint: destPt || prev.destinationPoint || (json.destinationCoords ? { placeId: "", city: dCity, formattedAddress: dCity, shortCode: dCode, lat: json.destinationCoords.lat, lng: json.destinationCoords.lng } : null),
         viaPoints: vias,
         overviewPolyline: json.overviewPolyline || "",
         typicalDistanceKm: distKm || prev.typicalDistanceKm,
@@ -956,6 +1028,12 @@ function RouteCorridorManagerTab() {
               })
             ]},"via_"+vIdx))
           ]}),
+          e.jsx(RouteMapPreview,{
+            originPoint:formData.originPoint,
+            destinationPoint:formData.destinationPoint,
+            viaPoints:formData.viaPoints||[],
+            overviewPolyline:formData.overviewPolyline||""
+          }),
           e.jsxs("div",{className:"grid grid-cols-3 gap-3",children:[
             e.jsxs("div",{className:"space-y-1",children:[
               e.jsx("label",{className:"text-xs font-semibold text-muted-foreground",children:"Distance (km)"}),
