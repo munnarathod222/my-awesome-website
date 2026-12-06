@@ -113,23 +113,65 @@ async function ensurePbLocationsCollection() {
     pbCollectionReady = true;
     return true;
   } catch (err) {
+    const fieldDefs = [
+      { name: 'loc_id', type: 'text', required: true },
+      { name: 'name', type: 'text', required: false },
+      { name: 'category', type: 'text', required: false },
+      { name: 'payload', type: 'json', required: false },
+    ];
     try {
       await pb.collections.create({
         name: 'custom_locations',
         type: 'base',
-        fields: [
-          { name: 'loc_id', type: 'text', required: true },
-          { name: 'name', type: 'text', required: false },
-          { name: 'category', type: 'text', required: false },
-          { name: 'payload', type: 'json', required: false },
-        ],
+        fields: fieldDefs,
       }, { $autoCancel: false });
       pbCollectionReady = true;
       return true;
-    } catch (createErr) {
-      logger.warn('[LocationsService] PocketBase collection init failed:', createErr.message);
-      return false;
+    } catch (fieldsErr) {
+      try {
+        await pb.collections.create({
+          name: 'custom_locations',
+          type: 'base',
+          schema: fieldDefs,
+        }, { $autoCancel: false });
+        pbCollectionReady = true;
+        return true;
+      } catch (createErr) {
+        logger.warn('[LocationsService] PocketBase collection init failed:', createErr.message);
+        return false;
+      }
     }
+  }
+}
+
+const SETTINGS_LEDGER_KEY = 'jbc_custom_locations_v1';
+
+async function readLocationsFromSettingsLedger() {
+  try {
+    const rec = await pb.collection('company_settings').getFirstListItem(`key="${SETTINGS_LEDGER_KEY}"`, { $autoCancel: false }).catch(() => null);
+    if (!rec) return null;
+    const raw = rec.value || rec.setting_value || '';
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (err) {
+    logger.warn('[LocationsService] Settings ledger read failed:', err.message);
+    return null;
+  }
+}
+
+async function writeLocationsToSettingsLedger(list) {
+  try {
+    const jsonVal = JSON.stringify(list || []);
+    const existing = await pb.collection('company_settings').getFirstListItem(`key="${SETTINGS_LEDGER_KEY}"`, { $autoCancel: false }).catch(() => null);
+    if (existing) {
+      await pb.collection('company_settings').update(existing.id, { value: jsonVal }, { $autoCancel: false });
+    } else {
+      await pb.collection('company_settings').create({ key: SETTINGS_LEDGER_KEY, value: jsonVal }, { $autoCancel: false });
+    }
+    return true;
+  } catch (err) {
+    logger.warn('[LocationsService] Settings ledger write failed:', err.message);
+    return false;
   }
 }
 
@@ -202,6 +244,10 @@ export async function listLocations({ category = '', q = '' } = {}) {
     const pbRows = await listFromPb();
     if (Array.isArray(pbRows) && pbRows.length > 0) rows = pbRows;
   }
+  if (!rows) {
+    const ledgerRows = await readLocationsFromSettingsLedger();
+    if (Array.isArray(ledgerRows) && ledgerRows.length > 0) rows = ledgerRows;
+  }
   if (!rows) rows = readLocal();
 
   const catFilter = String(category || '').trim().toUpperCase();
@@ -237,9 +283,10 @@ export async function createLocation(payload) {
     logger.warn('[LocationsService] Supabase insert fallback to PocketBase/local:', err.message);
   }
   await upsertToPb(saved || row);
-  const list = readLocal();
-  list.unshift(saved || row);
-  writeLocal(list);
+  const ledger = (await readLocationsFromSettingsLedger()) || readLocal();
+  const nextList = [saved || row, ...ledger.filter((r) => r.id !== (saved || row).id)];
+  await writeLocationsToSettingsLedger(nextList);
+  writeLocal(nextList);
   return saved || row;
 }
 
@@ -256,6 +303,10 @@ export async function updateLocation(id, payload) {
   if (!existing) {
     const pbRows = await listFromPb();
     existing = (pbRows || []).find((r) => r.id === id) || null;
+  }
+  if (!existing) {
+    const ledgerRows = await readLocationsFromSettingsLedger();
+    existing = (ledgerRows || []).find((r) => r.id === id) || null;
   }
   if (!existing) {
     const list = readLocal();
@@ -280,10 +331,11 @@ export async function updateLocation(id, payload) {
   }
 
   await upsertToPb(saved || updated);
-  const list = readLocal();
+  const list = (await readLocationsFromSettingsLedger()) || readLocal();
   const idx = list.findIndex((r) => r.id === id);
   if (idx >= 0) list[idx] = saved || updated;
   else list.unshift(saved || updated);
+  await writeLocationsToSettingsLedger(list);
   writeLocal(list);
   return saved || updated;
 }
@@ -298,8 +350,9 @@ export async function deleteLocation(id) {
     logger.warn('[LocationsService] Supabase delete fallback:', err.message);
   }
   await deleteFromPb(id);
-  const list = readLocal();
+  const list = (await readLocationsFromSettingsLedger()) || readLocal();
   const next = list.filter((r) => r.id !== id);
+  await writeLocationsToSettingsLedger(next);
   writeLocal(next);
   return { deletedId: id };
 }

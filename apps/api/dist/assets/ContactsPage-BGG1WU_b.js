@@ -1028,7 +1028,7 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
                 onClick: () => setPinPickerOpen(true),
                 className: "h-9 px-3 rounded-lg border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-bold shrink-0 gap-1.5 cursor-pointer",
                 children: [
-                  /* @__PURE__ */ jsx(MapPin, { className: "w-3.5 h-3.5 text-amber-400" }),
+                  /* @__PURE__ */ jsx(se, { className: "w-3.5 h-3.5 text-amber-400" }),
                   " Pin on Map"
                 ]
               }
