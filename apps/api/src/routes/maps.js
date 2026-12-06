@@ -152,7 +152,7 @@ router.post('/route', async (req, res) => {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': key,
-        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation,routes.travelAdvisory.tollInfo',
+        'X-Goog-FieldMask': 'routes.description,routes.warnings,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation,routes.legs.steps.navigationInstruction,routes.travelAdvisory.tollInfo',
       },
       body: JSON.stringify({
         origin: originWp,
@@ -190,6 +190,33 @@ router.post('/route', async (req, res) => {
     // Commercial heavy-truck transit hours: base hours + 15% heavy-truck buffer (1 decimal place)
     const rawHours = secs / 3600;
     const durationHours = Math.max(0.5, Math.round((rawHours * 1.15) * 10) / 10);
+    const suggestedDays = Math.max(1, Math.ceil((distanceKm / 380) + (distanceKm > 700 ? 0.5 : 0)));
+
+    // Extract highway tags, state border crossings, and ghat sections
+    const textChunks = [
+      String(route.description || ''),
+      ...(Array.isArray(route.warnings) ? route.warnings.map(String) : []),
+    ];
+    for (const leg of legs) {
+      const steps = Array.isArray(leg.steps) ? leg.steps : [];
+      for (const st of steps) {
+        const instr = st?.navigationInstruction?.instructions;
+        if (instr) textChunks.push(String(instr));
+      }
+    }
+    const combinedRouteText = textChunks.join(' ');
+    const hwMatches = combinedRouteText.match(/\b(?:NH|SH|NE|AH)[-\s]?\d+[A-Z]?\b/gi) || [];
+    const highways = Array.from(new Set(hwMatches.map((h) => h.toUpperCase().replace(/\s+/g, '-')))).slice(0, 8);
+    const crossesStateBorder = /\b(entering\s+[a-z\s]+|state\s*border|check\s*post|rto\s*border)\b/i.test(combinedRouteText) ||
+      (() => {
+        const s1 = waypointLabel(rawOrigin).toLowerCase();
+        const s2 = waypointLabel(rawDest).toLowerCase();
+        const states = ['telangana', 'andhra pradesh', 'maharashtra', 'karnataka', 'tamil nadu', 'gujarat', 'rajasthan', 'madhya pradesh', 'uttar pradesh', 'delhi', 'haryana', 'punjab', 'west bengal', 'odisha', 'chhattisgarh', 'kerala', 'jharkhand', 'bihar', 'assam', 'goa'];
+        const f1 = states.find((st) => s1.includes(st));
+        const f2 = states.find((st) => s2.includes(st));
+        return Boolean(f1 && f2 && f1 !== f2);
+      })();
+    const hasGhatSection = /\b(ghat|ghats|hills|mountain\s*pass|kasara|khandala|bhor|shiradi|charmadi|thamarassery|anmod|chorla|malsej|lonavala|kumbharli|amba\s*ghat|tamhini)\b/i.test(combinedRouteText);
 
     let estimatedTollInr = 0;
     let tollSource = 'estimated';
@@ -211,10 +238,14 @@ router.post('/route', async (req, res) => {
       distanceKm,
       distanceText: `${distanceKm} km`,
       durationHours,
+      suggestedDays,
       durationText,
       durationSeconds: secs,
       estimatedTollInr,
       tollSource,
+      highways,
+      crossesStateBorder,
+      hasGhatSection,
       startAddress: waypointLabel(rawOrigin),
       endAddress: waypointLabel(rawDest),
       originCoords: firstLeg.startLocation?.latLng
