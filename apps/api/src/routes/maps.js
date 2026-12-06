@@ -86,7 +86,8 @@ router.post('/route', async (req, res) => {
     });
   }
 
-  const cacheKey = `${waypointKey(rawOrigin)}|${rawIntermediates.map(waypointKey).join('>')}|${waypointKey(rawDest)}`;
+  const axleMultiplier = Number(req.body?.axleMultiplier) > 0 ? Number(req.body.axleMultiplier) : 2.2;
+  const cacheKey = `${waypointKey(rawOrigin)}|${rawIntermediates.map(waypointKey).join('>')}|${waypointKey(rawDest)}|ax:${axleMultiplier}`;
   const cached = routeCache.get(cacheKey);
   if (cached && (Date.now() - cached.ts) < 24 * 3600 * 1000) {
     return res.json({ success: true, cached: true, ...cached.data });
@@ -106,7 +107,7 @@ router.post('/route', async (req, res) => {
         destination: destWp,
         ...(interWps.length > 0 ? { intermediates: interWps } : {}),
         travelMode: 'DRIVE',
-        routingPreference: 'TRAFFIC_UNAWARE',
+        routingPreference: 'TRAFFIC_AWARE_OPTIMAL',
         extraComputations: ['TOLLS'],
         routeModifiers: { avoidFerries: true },
         regionCode: 'IN',
@@ -134,10 +135,9 @@ router.post('/route', async (req, res) => {
     const hrs = Math.floor(secs / 3600);
     const mins = Math.round((secs % 3600) / 60);
     const durationText = hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} mins`;
-    // Commercial heavy-truck transit hours (floor at ~48 km/h avg highway speed)
+    // Commercial heavy-truck transit hours: base hours + 15% heavy-truck buffer (1 decimal place)
     const rawHours = secs / 3600;
-    const truckHours = Math.max(rawHours, distanceKm / 48);
-    const durationHours = Math.max(0.5, Math.round(truckHours * 2) / 2);
+    const durationHours = Math.max(0.5, Math.round((rawHours * 1.15) * 10) / 10);
 
     let estimatedTollInr = 0;
     let tollSource = 'estimated';
@@ -147,12 +147,12 @@ router.post('/route', async (req, res) => {
       const units = Number(inr?.units || 0);
       const nanos = Number(inr?.nanos || 0) / 1e9;
       if (units + nanos > 0) {
-        estimatedTollInr = Math.round(units + nanos);
+        estimatedTollInr = Math.round((units + nanos) * axleMultiplier);
         tollSource = 'google_tolls';
       }
     }
     if (estimatedTollInr <= 0 && distanceKm > 0) {
-      estimatedTollInr = Math.round((distanceKm * 2.4) / 10) * 10;
+      estimatedTollInr = Math.round((distanceKm * 2.4 * axleMultiplier) / 10) * 10;
     }
 
     const data = {

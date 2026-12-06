@@ -410,23 +410,28 @@ function RouteCorridorManagerTab() {
       const dCity = destPt?.city || formData.destinationCity;
       const oCode = origPt?.shortCode || jbcDeriveShortCode(oCity);
       const dCode = destPt?.shortCode || jbcDeriveShortCode(dCity);
+      const viaCodes = validVias.map(v => v.shortCode || jbcDeriveShortCode(v.city)).filter(Boolean);
+      const viaCities = validVias.map(v => v.city).filter(Boolean);
+      const autoCode = [oCode, ...viaCodes, dCode].filter(Boolean).join("-");
+      const autoName = oCity + " → " + dCity + (viaCities.length > 0 ? " (via " + viaCities.join(", ") + ")" : "");
 
       setFormData(prev => ({
         ...prev,
-        corridorCode: prev.corridorCode || (oCode + "-" + dCode),
-        corridorName: prev.corridorName || (oCity + " ➔ " + dCity),
+        corridorCode: autoCode,
+        corridorName: autoName,
         originCity: oCity,
         destinationCity: dCity,
         originPoint: origPt || prev.originPoint || (json.originCoords ? { placeId: "", city: oCity, formattedAddress: oCity, shortCode: oCode, lat: json.originCoords.lat, lng: json.originCoords.lng } : null),
         destinationPoint: destPt || prev.destinationPoint || (json.destinationCoords ? { placeId: "", city: dCity, formattedAddress: dCity, shortCode: dCode, lat: json.destinationCoords.lat, lng: json.destinationCoords.lng } : null),
         viaPoints: vias,
         overviewPolyline: json.overviewPolyline || "",
-        typicalDistanceKm: distKm || prev.typicalDistanceKm,
-        typicalDurationHours: durHrs || prev.typicalDurationHours,
-        typicalToll: tollInr >= 0 ? tollInr : prev.typicalToll,
-        typicalFuelLitres: fuelLitres || prev.typicalFuelLitres,
+        route_polyline: json.overviewPolyline || "",
+        typicalDistanceKm: distKm,
+        typicalDurationHours: durHrs,
+        typicalToll: tollInr,
+        typicalFuelLitres: fuelLitres,
         driverBata,
-        recommendedQuote: recQuote || prev.recommendedQuote
+        recommendedQuote: recQuote
       }));
       F.success("Calculated: " + distKm + " km · " + durHrs + " hrs · Toll ₹" + tollInr.toLocaleString("en-IN"));
     } catch (err) {
@@ -442,9 +447,25 @@ function RouteCorridorManagerTab() {
       F.error("Please fill corridor code, origin and destination.");
       return;
     }
+    const oPt = formData.originPoint;
+    const dPt = formData.destinationPoint;
+    const vPts = (formData.viaPoints || []).filter(Boolean);
+    const poly = formData.route_polyline || formData.overviewPolyline || "";
     const payload = {
       ...formData,
       id: editingId || ("corr_" + Date.now()),
+      origin_place_id: oPt?.placeId || "",
+      origin_city: oPt?.city || formData.originCity || "",
+      origin_address: oPt?.formattedAddress || "",
+      origin_lat: Number(oPt?.lat || 0),
+      origin_lng: Number(oPt?.lng || 0),
+      destination_place_id: dPt?.placeId || "",
+      destination_city: dPt?.city || formData.destinationCity || "",
+      destination_address: dPt?.formattedAddress || "",
+      destination_lat: Number(dPt?.lat || 0),
+      destination_lng: Number(dPt?.lng || 0),
+      via_stops: vPts,
+      route_polyline: poly,
       typicalDistanceKm: Number(formData.typicalDistanceKm) || 100,
       typicalDurationHours: Number(formData.typicalDurationHours) || 5,
       typicalToll: Number(formData.typicalToll) || 0,
@@ -510,10 +531,11 @@ function RouteCorridorManagerTab() {
       corridorName: corr.corridorName || "",
       originCity: corr.originCity || "",
       destinationCity: corr.destinationCity || "",
-      originPoint: corr.originPoint || null,
-      destinationPoint: corr.destinationPoint || null,
-      viaPoints: Array.isArray(corr.viaPoints) ? corr.viaPoints : [],
-      overviewPolyline: corr.overviewPolyline || "",
+      originPoint: corr.originPoint || (corr.origin_place_id ? { placeId: corr.origin_place_id, city: corr.origin_city || corr.originCity || "", formattedAddress: corr.origin_address || "", shortCode: jbcDeriveShortCode(corr.origin_city || corr.originCity), lat: Number(corr.origin_lat || 0), lng: Number(corr.origin_lng || 0) } : null),
+      destinationPoint: corr.destinationPoint || (corr.destination_place_id ? { placeId: corr.destination_place_id, city: corr.destination_city || corr.destinationCity || "", formattedAddress: corr.destination_address || "", shortCode: jbcDeriveShortCode(corr.destination_city || corr.destinationCity), lat: Number(corr.destination_lat || 0), lng: Number(corr.destination_lng || 0) } : null),
+      viaPoints: Array.isArray(corr.via_stops) ? corr.via_stops : (Array.isArray(corr.viaPoints) ? corr.viaPoints : []),
+      overviewPolyline: corr.route_polyline || corr.overviewPolyline || "",
+      route_polyline: corr.route_polyline || corr.overviewPolyline || "",
       typicalDistanceKm: corr.typicalDistanceKm || 500,
       typicalDurationHours: corr.typicalDurationHours || 10,
       typicalToll: corr.typicalToll || 1200,
@@ -927,6 +949,12 @@ function RouteCorridorManagerTab() {
         e.jsxs("div",{className:"flex items-center justify-between border-b border-border/60 pb-3",children:[
           e.jsxs("h3",{className:"text-lg font-bold text-foreground",children:[editingId ? "Edit Route Corridor" : "Add New Route Corridor"]})
         ]}),
+        (()=>{
+          const oPid=formData.originPoint?.placeId||"";
+          const dPid=formData.destinationPoint?.placeId||"";
+          const dup=(oPid&&dPid)?corridors.find(c=>c.id!==editingId&&(c.origin_place_id||c.originPoint?.placeId)===oPid&&(c.destination_place_id||c.destinationPoint?.placeId)===dPid):null;
+          return dup?e.jsxs("div",{className:"rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 font-semibold",children:["⚠️ Duplicate Corridor Detected: ",dup.corridorCode," (",dup.corridorName,") already exists for this Origin & Destination."]}):null;
+        })(),
         e.jsxs("form",{onSubmit:handleSaveCorridor,className:"space-y-4",children:[
           e.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             e.jsxs("div",{className:"space-y-1",children:[
@@ -1086,7 +1114,13 @@ function RouteCorridorManagerTab() {
           ]}),
           e.jsxs("div",{className:"flex justify-end gap-2 pt-2 border-t border-border/60",children:[
             e.jsx(L,{type:"button",variant:"outline",onClick:()=>{setIsAddOpen(!1);setEditingId(null);},className:"rounded-xl text-xs",children:"Cancel"}),
-            e.jsx(L,{type:"submit",className:"rounded-xl bg-primary text-primary-foreground font-semibold text-xs",children:editingId ? "Update Corridor" : "Save Corridor"})
+            (()=>{
+              const oPid=formData.originPoint?.placeId||"";
+              const dPid=formData.destinationPoint?.placeId||"";
+              const hasValidPts=Boolean(oPid&&formData.originPoint?.lat&&dPid&&formData.destinationPoint?.lat);
+              const dup=(oPid&&dPid)?corridors.some(c=>c.id!==editingId&&(c.origin_place_id||c.originPoint?.placeId)===oPid&&(c.destination_place_id||c.destinationPoint?.placeId)===dPid):!1;
+              return e.jsx(L,{type:"submit",disabled:!hasValidPts||calcRouteLoading||dup,title:!hasValidPts?"Select Origin and Destination from Google Places suggestions first":dup?"Duplicate corridor already exists":"",className:"rounded-xl bg-primary text-primary-foreground font-semibold text-xs disabled:opacity-40 disabled:cursor-not-allowed",children:calcRouteLoading?"Calculating...":(editingId?"Update Corridor":"Save Corridor")});
+            })()
           ]})
         ]})
       ]})
