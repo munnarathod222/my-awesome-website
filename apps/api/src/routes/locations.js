@@ -8,6 +8,7 @@ import {
   getRouteHeatmap,
   autocompletePlaces,
   getDrivingDirections,
+  syncLocationsFromRoutes,
 } from '../services/locationsService.js';
 import { requireVerifiedWorkforceAuth } from '../middleware/workforceAuth.js';
 
@@ -22,6 +23,15 @@ router.get('/', async (req, res) => {
     return res.json({ success: true, data });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/sync-from-routes', async (req, res) => {
+  try {
+    const data = await syncLocationsFromRoutes();
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
