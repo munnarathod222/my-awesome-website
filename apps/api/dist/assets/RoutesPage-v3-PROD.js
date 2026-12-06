@@ -1,6 +1,6 @@
-import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js?v=20261207_locdir1";
+import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js?v=20261207_locunify1";
 const JbcLocationsMapLazy=h.lazy(()=>import("./LocationsDirectoryPage-JBC1.js?v=20261206_leaflet1"));import{r as h,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";
-import{D as JbcDialog,a as JbcDialogContent}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js?v=20261207_locdir1";import{f as U,getDirectGoogleMapsUrl}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
+import{D as JbcDialog,a as JbcDialogContent}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js?v=20261207_locunify1";import{f as U,getDirectGoogleMapsUrl}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
 const JBC_SHORT_CODES = {
   hyderabad: "HYD", bengaluru: "BLR", bangalore: "BLR", mumbai: "BOM",
   delhi: "DEL", "new delhi": "DEL", chennai: "MAA", kolkata: "CCU",
@@ -1050,7 +1050,7 @@ function RouteCorridorManagerTab() {
                   });
                 }
               }),
-              dirLocations.length>0&&e.jsxs("select",{
+              e.jsxs("select",{
                 value:"",
                 onChange:ev=>{
                   const loc=dirLocations.find(l=>l.id===ev.target.value);
@@ -1067,10 +1067,11 @@ function RouteCorridorManagerTab() {
                 },
                 className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300",
                 children:[
-                  e.jsx("option",{value:"",children:"📍 Pick from Locations Directory ("+dirLocations.length+")..."}),
+                  e.jsx("option",{value:"",children:dirLocations.length>0?"📍 Pick from Locations Directory ("+dirLocations.length+")...":"📍 Locations Directory (0 saved places yet)"}),
                   dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))
                 ]
-              })
+              }),
+              formData.originPoint?.lat&&formData.originPoint?.lng&&e.jsx("a",{href:`https://www.google.com/maps/search/?api=1&query=${formData.originPoint.lat},${formData.originPoint.lng}`,target:"_blank",rel:"noopener noreferrer",className:"inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 hover:underline pt-0.5",children:"🗺️ View Origin Pin on Google Maps"})
             ]}),
             e.jsxs("div",{className:"space-y-1",children:[
               e.jsx("label",{className:"text-xs font-semibold text-muted-foreground",children:"Destination City / Hub*"}),
@@ -1096,7 +1097,7 @@ function RouteCorridorManagerTab() {
                   });
                 }
               }),
-              dirLocations.length>0&&e.jsxs("select",{
+              e.jsxs("select",{
                 value:"",
                 onChange:ev=>{
                   const loc=dirLocations.find(l=>l.id===ev.target.value);
@@ -1113,10 +1114,11 @@ function RouteCorridorManagerTab() {
                 },
                 className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300",
                 children:[
-                  e.jsx("option",{value:"",children:"📍 Pick from Locations Directory ("+dirLocations.length+")..."}),
+                  e.jsx("option",{value:"",children:dirLocations.length>0?"📍 Pick from Locations Directory ("+dirLocations.length+")...":"📍 Locations Directory (0 saved places yet)"}),
                   dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))
                 ]
-              })
+              }),
+              formData.destinationPoint?.lat&&formData.destinationPoint?.lng&&e.jsx("a",{href:`https://www.google.com/maps/search/?api=1&query=${formData.destinationPoint.lat},${formData.destinationPoint.lng}`,target:"_blank",rel:"noopener noreferrer",className:"inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 hover:underline pt-0.5",children:"🗺️ View Destination Pin on Google Maps"})
             ]})
           ]}),
           e.jsxs("div",{className:"rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2",children:[
@@ -1129,7 +1131,7 @@ function RouteCorridorManagerTab() {
                   className:"px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-300 text-[11px] font-semibold border border-slate-700 cursor-pointer",
                   children:"+ Add Via-Stop"
                 }),
-                dirLocations.length>0&&e.jsxs("select",{
+                e.jsxs("select",{
                   value:"",
                   onChange:ev=>{
                     const loc=dirLocations.find(l=>l.id===ev.target.value);
@@ -1140,7 +1142,7 @@ function RouteCorridorManagerTab() {
                   },
                   className:"h-7 px-2 rounded-lg bg-slate-900 border border-cyan-500/30 text-[11px] text-cyan-300 max-w-[190px]",
                   children:[
-                    e.jsx("option",{value:"",children:"+ Directory Via-Stop"}),
+                    e.jsx("option",{value:"",children:dirLocations.length>0?"+ Directory Via-Stop ("+dirLocations.length+")":"+ Directory Via-Stop (0)"}),
                     dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" ("+loc.city+")":"")},loc.id))
                   ]
                 }),

@@ -312,6 +312,9 @@ export async function listLocations({ category = '', q = '' } = {}) {
     if (Array.isArray(ledgerRows) && ledgerRows.length > 0) rows = ledgerRows;
   }
   if (!rows || rows.length === 0) rows = readLocal();
+  if (!rows || rows.length === 0) {
+    rows = await syncLocationsFromRoutes().catch(() => []);
+  }
 
   const catFilter = String(category || '').trim().toUpperCase();
   const qNorm = String(q || '').trim().toLowerCase();
@@ -425,6 +428,73 @@ export async function deleteLocation(id) {
   await writeLocationsToSettingsLedger(next);
   writeLocal(next);
   return { deletedId: id };
+}
+
+function parseLatLngFromMapUrl(url) {
+  if (!url) return null;
+  const s = String(url);
+  const m = s.match(/(?:query=|q=|@)(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+  if (m) {
+    const lat = Number(m[1]), lng = Number(m[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) return [lat, lng];
+  }
+  return null;
+}
+
+export async function syncLocationsFromRoutes() {
+  const existing = (await readFromSupabaseStorage()) || (await listFromPb()) || (await readLocationsFromSettingsLedger()) || readLocal() || [];
+  const existingNames = new Set(existing.map((r) => String(r.name || '').trim().toLowerCase()));
+  const routes = await pb.collection('routes').getFullList({ $autoCancel: false }).catch(() => []);
+  const added = [];
+
+  const tryAdd = (rawName, mapUrl, phone, category = 'HUB') => {
+    const name = String(rawName || '').trim();
+    if (!name || existingNames.has(name.toLowerCase())) return;
+    let coords = parseLatLngFromMapUrl(mapUrl);
+    if (!coords) {
+      const low = name.toLowerCase();
+      for (const [k, v] of Object.entries(INDIA_HUB_COORDS)) {
+        if (low.includes(k) || k.includes(low)) { coords = v; break; }
+      }
+    }
+    if (!coords) return;
+    existingNames.add(name.toLowerCase());
+    const rec = normalizeRecord({
+      name,
+      category,
+      lat: coords[0],
+      lng: coords[1],
+      city: name,
+      contact_phone: String(phone || '').trim(),
+    });
+    added.push(rec);
+  };
+
+  for (const r of routes) {
+    tryAdd(r.start_location || r.origin_village, r.start_location_map_link || r.google_map_link, r.loading_supervisor_phone, 'HUB');
+    tryAdd(r.end_location || r.destination_village, r.end_location_map_link, r.unloading_supervisor_phone, 'WAREHOUSE');
+    let stops = r.stops;
+    if (typeof stops === 'string') {
+      try { stops = JSON.parse(stops); } catch { stops = []; }
+    }
+    if (Array.isArray(stops)) {
+      for (const st of stops) {
+        tryAdd(st.village_name || st.stop_name, st.map_link, st.contact_phone, st.type === 'loading_dock' ? 'HUB' : 'WAREHOUSE');
+      }
+    }
+  }
+
+  if (added.length > 0) {
+    const merged = [...added, ...existing];
+    await writeToSupabaseStorage(merged);
+    await writeLocationsToSettingsLedger(merged);
+    writeLocal(merged);
+    for (const item of added) {
+      await upsertToPb(item);
+    }
+    return merged;
+  }
+  return existing;
 }
 
 const INDIA_HUB_COORDS = {

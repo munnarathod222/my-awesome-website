@@ -63,8 +63,7 @@ function gs(){const s=a,ia=Qe,ca=U,de=k,ma=Xe,ua=Ge,pa=Je,ba=Ue,xa=he,fa=Ye,ga=Z
 [gmDest,setGmDest]=s.useState(""),
 [gmStops,setGmStops]=s.useState([]),
 [gmResult,setGmResult]=s.useState(null),
-[dirLocations,setDirLocations]=s.useState([]);
-s.useEffect(()=>{fetch("/api/locations").then(r=>r.json()).then(d=>{if(d&&d.success&&Array.isArray(d.data))setDirLocations(d.data)}).catch(()=>{})},[]);
+[dirLocations,setDirLocations]=s.useState([]),
 [gmLoading,setGmLoading]=s.useState(!1),
 [gmSavingPreset,setGmSavingPreset]=s.useState(!1),
 [ghatApplied,setGhatApplied]=s.useState(!1),
@@ -78,6 +77,7 @@ polylineRef=s.useRef(null),
 markersRef=s.useRef([]),
 originInputRef=s.useRef(null),
 destInputRef=s.useRef(null),Pe=async()=>{Jt(!0);try{const t=await(await fetch("/hcgi/api/trip-calculations/list")).json();t.success?Oa(t.calculations||[]):u.error(t.error||"Failed to fetch saved calculations")}catch{u.error("Failed to load saved calculations")}finally{Jt(!1)}},Ka=async e=>{if(window.confirm("Are you sure you want to delete this saved calculation report?"))try{const b=await(await fetch(`/hcgi/api/trip-calculations/${e}`,{method:"DELETE"})).json();b.success?(u.success("Report deleted successfully"),Pe()):u.error(b.error||"Failed to delete report")}catch{u.error("Failed to delete report. Connection error.")}},Gt=e=>{G("oneway"),at(!1),Z([e.distance||500]),ce([e.fuel_price||94.5]),ee([e.mileage||4.5]),A([e.tolls||1200]),ue([e.driver_expenses||1200]),Te(0),st([e.tyre_depreciation_rate||3]),Fe(e.vehicle_emi||0),Le(e.insurance||0),Be(e.quarterly_tax||0),tt(!1),lt(e.freight_revenue||32e3),dt(e.tds_rate!==void 0?e.tds_rate:1),H({routeName:e.route_name||"",vehicleNumber:e.vehicle_number||""}),xt("calculator"),u.success(`Loaded parameters for Route: ${e.route_name}`)};s.useEffect(()=>{(async()=>{try{const[e,t,fp,mc]=await Promise.all([jt.collection("routes").getFullList({sort:"route_name",$autoCancel:!1}),jt.collection("trucks").getFullList({sort:"truck_number",$autoCancel:!1}),fetch("/hcgi/api/trip-calculations/fleet-presets").then(r=>r.json()).catch(()=>({presets:[]})),fetch("/hcgi/api/maps/config").then(r=>r.json()).catch(()=>({enabled:!1,browserKey:""}))]);ja(e),Ea(t),fp?.presets&&setFleetPresets(fp.presets),mc?.browserKey&&setMapsConfig({enabled:!!mc.enabled,browserKey:mc.browserKey})}catch(e){console.error("Failed to load routes/trucks:",e)}})(),Pe()},[]);
+s.useEffect(()=>{fetch("/api/locations").then(r=>r.json()).then(d=>{if(d&&d.success&&Array.isArray(d.data))setDirLocations(d.data)}).catch(()=>{})},[]);
 s.useEffect(()=>{
   if(!mapsConfig.browserKey||!mapOpen)return;
   let active=!0;
@@ -235,10 +235,10 @@ a.createElement(S,{className:"border-border bg-slate-900/80 shadow-sm overflow-h
         a.createElement("div",{className:"space-y-1"},
           a.createElement("label",{className:"text-[10px] font-bold uppercase text-slate-400"},"Origin (India Places)"),
           a.createElement("input",{ref:originInputRef,type:"text",value:gmOrigin,onChange:e=>setGmOrigin(e.target.value),placeholder:"e.g. Hyderabad, Telangana",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
-          dirLocations.length>0&&a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmOrigin(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
+          dirLocations.length>0?a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmOrigin(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
             a.createElement("option",{value:""},"📍 Pick Origin from Locations Directory ("+dirLocations.length+")..."),
             dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"))
-          )
+          ):a.createElement("select",{disabled:!0,className:"w-full h-8 px-2.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-500"},a.createElement("option",{value:""},"📍 Locations Directory: No saved places yet"))
         ),
         gmStops.map((stp,idx)=>a.createElement("div",{key:idx,className:"flex items-center gap-1.5"},
           a.createElement("input",{type:"text",value:stp,onChange:e=>setGmStops(prev=>prev.map((x,i)=>i===idx?e.target.value:x)),placeholder:`Stop #${idx+1} (City / Industrial Area)`,className:"flex-1 h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
@@ -256,14 +256,15 @@ a.createElement(S,{className:"border-border bg-slate-900/80 shadow-sm overflow-h
             )
           ),
           a.createElement("input",{ref:destInputRef,type:"text",value:gmDest,onChange:e=>setGmDest(e.target.value),placeholder:"e.g. Bengaluru, Karnataka",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
-          dirLocations.length>0&&a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmDest(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
+          dirLocations.length>0?a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmDest(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
             a.createElement("option",{value:""},"📍 Pick Destination from Locations Directory ("+dirLocations.length+")..."),
             dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"))
-          )
+          ):a.createElement("select",{disabled:!0,className:"w-full h-8 px-2.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-500"},a.createElement("option",{value:""},"📍 Locations Directory: No saved places yet"))
         ),
         a.createElement("div",{className:"flex flex-wrap items-center gap-2 pt-1"},
           a.createElement(N,{type:"button",size:"sm",onClick:handleComputeGoogleRoute,disabled:gmLoading,className:"rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-8 px-3.5 cursor-pointer"},gmLoading?"Mapping...":"Map Route & Auto-Fill KM / Tolls"),
-          a.createElement(N,{type:"button",variant:"outline",size:"sm",onClick:handleSaveRoutePreset,disabled:gmSavingPreset,className:"rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800 text-xs h-8 px-3 cursor-pointer"},gmSavingPreset?"Saving...":"Save as Route Preset")
+          a.createElement(N,{type:"button",variant:"outline",size:"sm",onClick:handleSaveRoutePreset,disabled:gmSavingPreset,className:"rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800 text-xs h-8 px-3 cursor-pointer"},gmSavingPreset?"Saving...":"Save as Route Preset"),
+          (gmOrigin&&gmDest)&&a.createElement("a",{href:`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(gmOrigin)}&destination=${encodeURIComponent(gmDest)}`,target:"_blank",rel:"noopener noreferrer",className:"inline-flex items-center gap-1 h-8 px-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-bold"},"🗺️ Open in Google Maps")
         ),
         corridorBenchmark&&a.createElement("div",{className:"p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-200 flex items-center justify-between gap-2"},
           a.createElement("span",null,`Past ${corridorBenchmark.count} trip(s) on this corridor averaged ${o(corridorBenchmark.avgFreight)} freight • ${o(corridorBenchmark.avgCost)} cost`),
