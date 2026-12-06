@@ -584,6 +584,57 @@ router.get('/public-track/:ref', async (req, res) => {
       } : undefined
     };
 
+    // Enrich assigned driver details (photo_url, full_name, phone, languages, dl_verified, license_class)
+    let empRec = null;
+    if (trip.driver_employee_id) {
+      empRec = await pb.collection('employees').getOne(trip.driver_employee_id, { $autoCancel: false }).catch(() => null);
+    }
+    if (!empRec && trip.driver_name && trip.driver_name !== 'Temporary Driver') {
+      const cleanDriverName = String(trip.driver_name).replace(/["'\\]/g, '').trim();
+      const foundEmp = await pb.collection('employees').getList(1, 1, {
+        filter: pb.filter('name ~ {:dname}', { dname: cleanDriverName }),
+        $autoCancel: false
+      }).catch(() => ({ items: [] }));
+      if (foundEmp.items && foundEmp.items.length > 0) empRec = foundEmp.items[0];
+    }
+
+    let photoUrl = '';
+    const rawPhoto = empRec?.photo_url || empRec?.avatar_url || empRec?.photo || empRec?.avatar || '';
+    if (rawPhoto) {
+      if (/^https?:\/\//i.test(rawPhoto) || rawPhoto.startsWith('/')) {
+        photoUrl = rawPhoto;
+      } else if (empRec?.collectionId && empRec?.id) {
+        photoUrl = `/api/files/${empRec.collectionId}/${empRec.id}/${encodeURIComponent(rawPhoto)}`;
+      }
+    }
+
+    let langs = [];
+    const rawLangs = empRec?.languages;
+    if (Array.isArray(rawLangs)) {
+      langs = rawLangs.map(x => String(x || '').trim()).filter(Boolean);
+    } else if (typeof rawLangs === 'string' && rawLangs.trim()) {
+      try {
+        const parsed = JSON.parse(rawLangs);
+        if (Array.isArray(parsed)) langs = parsed.map(x => String(x || '').trim()).filter(Boolean);
+      } catch {
+        langs = rawLangs.split(',').map(x => x.trim()).filter(Boolean);
+      }
+    }
+
+    const licenseClass = String(empRec?.license_class || empRec?.dl_class || '').trim().toUpperCase();
+    const hasValidCommercialClass = ['HMV', 'TRANS', 'HTV', 'HGV'].includes(licenseClass);
+    const dlVerified = Boolean(empRec?.dl_verified === true && (hasValidCommercialClass || !licenseClass)) ||
+      (empRec?.dl_verified !== false && hasValidCommercialClass);
+
+    safeTrip.driver = {
+      photo_url: photoUrl,
+      full_name: empRec?.name || trip.driver_name || 'Assigned Driver',
+      phone: empRec?.phone || trip.driver_phone || '',
+      languages: langs,
+      dl_verified: dlVerified,
+      license_class: licenseClass || (dlVerified ? 'HMV' : '')
+    };
+
     return res.json({ success: true, trip: safeTrip });
   } catch (err) {
     logger.error('Public tracking error:', err);
