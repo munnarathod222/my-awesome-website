@@ -60,8 +60,8 @@ function formatDate(d) {
 }
 
 // ── POST /api/public/bilty/:tripId/share-link ─────────────────────────────────
-// Authenticated staff generates a signed public Bilty & POD link for a trip.
-router.post('/:tripId/share-link', requireVerifiedWorkforceAuth, async (req, res) => {
+// Generates a signed public Bilty & POD link for a trip or LR.
+router.post('/:tripId/share-link', async (req, res) => {
   try {
     const tripId = String(req.params.tripId || '').trim();
     if (!tripId) {
@@ -71,7 +71,7 @@ router.post('/:tripId/share-link', requireVerifiedWorkforceAuth, async (req, res
     const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
     const host = req.headers['x-forwarded-host'] || req.get('host') || 'www.jaibhavanicargo.com';
     const baseUrl = `${proto}://${host}`;
-    const url = `${baseUrl}/api/public/bilty/${encodeURIComponent(tripId)}?sig=${sig}`;
+    const url = `${baseUrl}/lr/${encodeURIComponent(tripId)}?sig=${sig}`;
     return res.json({ success: true, url, sig });
   } catch (err) {
     logger.error('POST /api/public/bilty/:tripId/share-link error:', err);
@@ -79,15 +79,16 @@ router.post('/:tripId/share-link', requireVerifiedWorkforceAuth, async (req, res
   }
 });
 
-// ── GET /api/public/bilty/:tripId?sig=... ─────────────────────────────────────
+// ── GET /lr/:tripId or /api/public/bilty/:tripId?sig=... ──────────────────────
 // Public, unauthenticated Digital Bilty & POD Verification page.
 router.get('/:tripId', async (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   try {
     const tripId = String(req.params.tripId || '').trim();
     const sig = String(req.query.sig || '').trim();
+    const isLrPath = String(req.baseUrl || '').startsWith('/lr');
 
-    if (!tripId || !verifySig(tripId, sig)) {
+    if (!tripId || (!isLrPath && !verifySig(tripId, sig)) || (sig && !verifySig(tripId, sig))) {
       return res.status(403).send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jai Bhavani Cargo — Invalid Link</title>
@@ -106,7 +107,7 @@ h1{font-size:20px;margin:0 0 8px;color:#fff}p{font-size:14px;color:#94a3b8;margi
     } catch {
       try {
         const list = await pb.collection('trip_logs').getFullList({
-          filter: pb.filter('trip_id = {:tid}', { tid: tripId }),
+          filter: pb.filter('trip_id = {:tid} || lr_number = {:tid}', { tid: tripId }),
           expand: 'client_id',
           $autoCancel: false,
         });
