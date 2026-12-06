@@ -1,4 +1,197 @@
-import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js";import{r as h,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js";import{f as U}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";function vt(i=[],C=[]){
+import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js";import{r as h,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js";import{f as U}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
+const JBC_SHORT_CODES = {
+  hyderabad: "HYD", bengaluru: "BLR", bangalore: "BLR", mumbai: "BOM",
+  delhi: "DEL", "new delhi": "DEL", chennai: "MAA", kolkata: "CCU",
+  pune: "PNQ", ahmedabad: "AMD", jaipur: "JAI", surat: "STV", nagpur: "NAG",
+  vijayawada: "VGA", visakhapatnam: "VTZ", hubli: "HBX", hubballi: "HBX",
+  gulbarga: "GBR", kalaburagi: "GBR", indore: "IDR", bhopal: "BHO",
+  lucknow: "LKO", kanpur: "KNU", patna: "PAT", coimbatore: "CJB",
+  kochi: "COK", vadodara: "BDQ", nashik: "ISK", aurangabad: "IXU",
+  raipur: "RPR", bhubaneswar: "BBI", guwahati: "GAU"
+};
+function jbcDeriveShortCode(cityName) {
+  const clean = String(cityName || "").trim();
+  if (!clean) return "LOC";
+  const mapped = JBC_SHORT_CODES[clean.toLowerCase()];
+  if (mapped) return mapped;
+  const letters = clean.replace(/[^a-zA-Z]/g, "").toUpperCase();
+  return (letters.slice(0, 3) || "LOC").padEnd(3, "X");
+}
+let jbcPlacesLibPromise = null;
+function jbcLoadPlacesLib() {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  if (window.google?.maps?.places?.AutocompleteSuggestion) return Promise.resolve(window.google.maps.places);
+  if (jbcPlacesLibPromise) return jbcPlacesLibPromise;
+  jbcPlacesLibPromise = fetch("/api/maps/config")
+    .then(r => r.json())
+    .then(async cfg => {
+      if (!cfg?.enabled || !cfg?.browserKey) return null;
+      if (!window.google?.maps) {
+        await new Promise((res, rej) => {
+          const sc = document.createElement("script");
+          sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.browserKey) + "&libraries=places&v=weekly";
+          sc.async = true; sc.defer = true;
+          sc.onload = res; sc.onerror = () => rej(new Error("Maps JS load failed"));
+          document.head.appendChild(sc);
+        });
+      }
+      if (window.google?.maps?.importLibrary) return await window.google.maps.importLibrary("places");
+      return window.google?.maps?.places || null;
+    })
+    .catch(() => { jbcPlacesLibPromise = null; return null; });
+  return jbcPlacesLibPromise;
+}
+function PlaceAutocompleteInput({ value, textValue = "", onSelect, onTextChange, placeholder = "Search city, industrial hub, logistics park...", required = false }) {
+  const [query, setQuery] = h.useState(value?.city || value?.formattedAddress || textValue || "");
+  const [suggestions, setSuggestions] = h.useState([]);
+  const [open, setOpen] = h.useState(false);
+  const [loading, setLoading] = h.useState(false);
+  const [activeIdx, setActiveIdx] = h.useState(-1);
+  const tokenRef = h.useRef(null);
+  const wrapRef = h.useRef(null);
+  const debRef = h.useRef(null);
+
+  h.useEffect(() => {
+    setQuery(value?.city || value?.formattedAddress || textValue || "");
+  }, [value?.placeId, value?.city, textValue]);
+
+  h.useEffect(() => {
+    const onDown = ev => { if (wrapRef.current && !wrapRef.current.contains(ev.target)) setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
+
+  const ensureToken = async () => {
+    const places = await jbcLoadPlacesLib();
+    if (!places) return null;
+    if (!tokenRef.current && places.AutocompleteSessionToken) {
+      tokenRef.current = new places.AutocompleteSessionToken();
+    }
+    return places;
+  };
+
+  const runSearch = async input => {
+    const trimmed = String(input || "").trim();
+    if (trimmed.length < 3) { setSuggestions([]); setOpen(false); return; }
+    setLoading(true);
+    try {
+      const places = await ensureToken();
+      if (!places?.AutocompleteSuggestion) { setSuggestions([]); return; }
+      const req = {
+        input: trimmed,
+        includedRegionCodes: ["IN"],
+        includedPrimaryTypes: ["locality", "sublocality", "administrative_area_level_3", "establishment", "transit_station"],
+        sessionToken: tokenRef.current
+      };
+      let res;
+      try {
+        res = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(req);
+      } catch (_) {
+        res = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+          input: trimmed, includedRegionCodes: ["IN"], sessionToken: tokenRef.current
+        });
+      }
+      const list = Array.isArray(res?.suggestions) ? res.suggestions : [];
+      setSuggestions(list);
+      setActiveIdx(-1);
+      setOpen(list.length > 0);
+    } catch (_) {
+      setSuggestions([]); setOpen(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = ev => {
+    const val = ev.target.value;
+    setQuery(val);
+    if (onTextChange) onTextChange(val);
+    if (debRef.current) clearTimeout(debRef.current);
+    debRef.current = setTimeout(() => runSearch(val), 300);
+  };
+
+  const handlePick = async sug => {
+    const pred = sug?.placePrediction;
+    if (!pred) return;
+    setOpen(false);
+    setLoading(true);
+    try {
+      const places = await jbcLoadPlacesLib();
+      const place = pred.toPlace();
+      await place.fetchFields({ fields: ["id", "displayName", "formattedAddress", "location", "addressComponents"] });
+      tokenRef.current = places?.AutocompleteSessionToken ? new places.AutocompleteSessionToken() : null;
+      const comps = Array.isArray(place.addressComponents) ? place.addressComponents : [];
+      const pickComp = tp => comps.find(c => Array.isArray(c.types) && c.types.includes(tp))?.longText || "";
+      const city = pickComp("locality") || pickComp("administrative_area_level_3") || pickComp("administrative_area_level_2") || place.displayName || pred.mainText?.text || "";
+      const formattedAddress = place.formattedAddress || pred.text?.text || city;
+      const lat = typeof place.location?.lat === "function" ? place.location.lat() : Number(place.location?.lat || 0);
+      const lng = typeof place.location?.lng === "function" ? place.location.lng() : Number(place.location?.lng || 0);
+      const pt = {
+        placeId: place.id || pred.placeId || "",
+        city: String(city).trim(),
+        formattedAddress: String(formattedAddress).trim(),
+        shortCode: jbcDeriveShortCode(city),
+        lat,
+        lng
+      };
+      setQuery(pt.city || pt.formattedAddress);
+      if (onSelect) onSelect(pt);
+    } catch (_) {
+      const fb = pred.mainText?.text || query;
+      const pt = { placeId: pred.placeId || "", city: fb, formattedAddress: pred.text?.text || fb, shortCode: jbcDeriveShortCode(fb), lat: 0, lng: 0 };
+      setQuery(pt.city);
+      if (onSelect) onSelect(pt);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleKeyDown = ev => {
+    if (!open || suggestions.length === 0) return;
+    if (ev.key === "ArrowDown") { ev.preventDefault(); setActiveIdx(i => Math.min(suggestions.length - 1, i + 1)); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); setActiveIdx(i => Math.max(0, i - 1)); }
+    else if (ev.key === "Enter" && activeIdx >= 0) { ev.preventDefault(); handlePick(suggestions[activeIdx]); }
+    else if (ev.key === "Escape") { setOpen(false); }
+  };
+
+  return e.jsxs("div", {
+    ref: wrapRef,
+    className: "relative",
+    children: [
+      e.jsx("input", {
+        type: "text",
+        required,
+        value: query,
+        onFocus: ensureToken,
+        onChange: handleChange,
+        onKeyDown: handleKeyDown,
+        placeholder,
+        autoComplete: "off",
+        className: "w-full h-9 px-3 rounded-md border border-slate-700/80 bg-slate-950/80 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+      }),
+      loading && e.jsx("span", { className: "absolute right-2.5 top-2.5 text-[10px] text-blue-400", children: "..." }),
+      open && suggestions.length > 0 && e.jsx("div", {
+        className: "absolute z-50 mt-1 w-full rounded-xl border border-slate-700 bg-[#0c1324] shadow-2xl max-h-56 overflow-y-auto",
+        children: suggestions.map((sug, idx) => {
+          const pred = sug.placePrediction;
+          const mainText = pred?.mainText?.text || pred?.text?.text || "";
+          const secondaryText = pred?.secondaryText?.text || "";
+          return e.jsxs("button", {
+            type: "button",
+            onMouseDown: ev => { ev.preventDefault(); handlePick(sug); },
+            className: "w-full text-left px-3 py-2 text-xs transition border-b border-slate-800/70 last:border-b-0 " + (idx === activeIdx ? "bg-blue-600/20 text-white" : "hover:bg-slate-800/70 text-slate-200"),
+            children: [
+              e.jsx("div", { className: "font-bold text-slate-100 truncate", children: mainText }),
+              secondaryText && e.jsx("div", { className: "text-[11px] text-slate-400 truncate mt-0.5", children: secondaryText })
+            ]
+          }, pred?.placeId || idx);
+        })
+      })
+    ]
+  });
+}
+
+function vt(i=[],C=[]){
   const f=Array.isArray(C)?C:[],l={};
   (Array.isArray(i)?i:[]).forEach(r=>{
     const N=r.id,p=r.route_name||`${r.origin_village||r.start_location||""} - ${r.destination_village||r.end_location||""}`,w=r.route_code||"CORRIDOR";
@@ -53,11 +246,16 @@ function RouteCorridorManagerTab() {
   const [isAddOpen, setIsAddOpen] = h.useState(!1);
   const [editingId, setEditingId] = h.useState(null);
 
+  const [calcRouteLoading, setCalcRouteLoading] = h.useState(!1);
   const [formData, setFormData] = h.useState({
     corridorCode: "",
     corridorName: "",
     originCity: "",
     destinationCity: "",
+    originPoint: null,
+    destinationPoint: null,
+    viaPoints: [],
+    overviewPolyline: "",
     typicalDistanceKm: 500,
     typicalDurationHours: 10,
     typicalToll: 1200,
@@ -106,6 +304,64 @@ function RouteCorridorManagerTab() {
   h.useEffect(() => {
     fetchCorridors();
   }, []);
+
+  const calculateCommercialRoute = async (origPt, destPt, vias = []) => {
+    const oPayload = origPt?.placeId || origPt?.lat ? origPt : formData.originCity;
+    const dPayload = destPt?.placeId || destPt?.lat ? destPt : formData.destinationCity;
+    if (!oPayload || !dPayload) {
+      F.error("Select Origin and Destination first.");
+      return;
+    }
+    setCalcRouteLoading(!0);
+    try {
+      const validVias = (vias || []).filter(v => v && (v.placeId || v.lat || v.city || v.formattedAddress));
+      const res = await fetch("/api/maps/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ origin: oPayload, destination: dPayload, intermediates: validVias })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Route calculation failed");
+      }
+      const distKm = Math.round(Number(json.distanceKm || 0));
+      const durHrs = Number(json.durationHours || Math.max(1, Math.round((distKm / 48) * 2) / 2));
+      const tollInr = Math.round(Number(json.estimatedTollInr || 0));
+      const fuelLitres = Math.max(10, Math.round(distKm / 4.0));
+      const fuelRate = Number(formData.typicalFuelRate || 92.5);
+      const driverBata = Math.max(1000, Math.ceil(durHrs / 12) * 800);
+      const maintRes = Number(formData.maintenanceReserve || 800);
+      const totalCost = Math.round(fuelLitres * fuelRate + tollInr + driverBata + maintRes);
+      const recQuote = Math.round((totalCost / 0.78) / 100) * 100;
+      const oCity = origPt?.city || formData.originCity;
+      const dCity = destPt?.city || formData.destinationCity;
+      const oCode = origPt?.shortCode || jbcDeriveShortCode(oCity);
+      const dCode = destPt?.shortCode || jbcDeriveShortCode(dCity);
+
+      setFormData(prev => ({
+        ...prev,
+        corridorCode: prev.corridorCode || (oCode + "-" + dCode),
+        corridorName: prev.corridorName || (oCity + " ➔ " + dCity),
+        originCity: oCity,
+        destinationCity: dCity,
+        originPoint: origPt || prev.originPoint,
+        destinationPoint: destPt || prev.destinationPoint,
+        viaPoints: vias,
+        overviewPolyline: json.overviewPolyline || "",
+        typicalDistanceKm: distKm || prev.typicalDistanceKm,
+        typicalDurationHours: durHrs || prev.typicalDurationHours,
+        typicalToll: tollInr >= 0 ? tollInr : prev.typicalToll,
+        typicalFuelLitres: fuelLitres || prev.typicalFuelLitres,
+        driverBata,
+        recommendedQuote: recQuote || prev.recommendedQuote
+      }));
+      F.success("Calculated: " + distKm + " km · " + durHrs + " hrs · Toll ₹" + tollInr.toLocaleString("en-IN"));
+    } catch (err) {
+      F.error(err?.message || "Failed to calculate truck route");
+    } finally {
+      setCalcRouteLoading(!1);
+    }
+  };
 
   const handleSaveCorridor = async (eForm) => {
     if (eForm) eForm.preventDefault();
@@ -181,6 +437,10 @@ function RouteCorridorManagerTab() {
       corridorName: corr.corridorName || "",
       originCity: corr.originCity || "",
       destinationCity: corr.destinationCity || "",
+      originPoint: corr.originPoint || null,
+      destinationPoint: corr.destinationPoint || null,
+      viaPoints: Array.isArray(corr.viaPoints) ? corr.viaPoints : [],
+      overviewPolyline: corr.overviewPolyline || "",
       typicalDistanceKm: corr.typicalDistanceKm || 500,
       typicalDurationHours: corr.typicalDurationHours || 10,
       typicalToll: corr.typicalToll || 1200,
@@ -367,6 +627,10 @@ function RouteCorridorManagerTab() {
           corridorName:"",
           originCity:"",
           destinationCity:"",
+          originPoint:null,
+          destinationPoint:null,
+          viaPoints:[],
+          overviewPolyline:"",
           typicalDistanceKm:500,
           typicalDurationHours:10,
           typicalToll:1200,
@@ -604,13 +868,93 @@ function RouteCorridorManagerTab() {
           ]}),
           e.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             e.jsxs("div",{className:"space-y-1",children:[
-              e.jsx("label",{className:"text-xs font-semibold text-muted-foreground",children:"Origin City*"}),
-              e.jsx(Se,{required:!0,value:formData.originCity,onChange:t=>setFormData({...formData,originCity:t.target.value}),placeholder:"Hyderabad",className:"h-9 text-xs"})
+              e.jsx("label",{className:"text-xs font-semibold text-muted-foreground",children:"Origin City / Hub*"}),
+              e.jsx(PlaceAutocompleteInput,{
+                required:!0,
+                value:formData.originPoint,
+                textValue:formData.originCity,
+                placeholder:"Search origin city, industrial hub...",
+                onTextChange:txt=>setFormData(prev=>({...prev,originCity:txt,originPoint:null})),
+                onSelect:pt=>{
+                  setFormData(prev=>{
+                    const dCity=prev.destinationPoint?.city||prev.destinationCity;
+                    const dCode=prev.destinationPoint?.shortCode||(dCity?jbcDeriveShortCode(dCity):"");
+                    const next={
+                      ...prev,
+                      originPoint:pt,
+                      originCity:pt.city,
+                      corridorCode:dCode?(pt.shortCode+"-"+dCode):prev.corridorCode,
+                      corridorName:dCity?(pt.city+" ➔ "+dCity):prev.corridorName
+                    };
+                    if(prev.destinationPoint)setTimeout(()=>calculateCommercialRoute(pt,prev.destinationPoint,prev.viaPoints),50);
+                    return next;
+                  });
+                }
+              })
             ]}),
             e.jsxs("div",{className:"space-y-1",children:[
-              e.jsx("label",{className:"text-xs font-semibold text-muted-foreground",children:"Destination City*"}),
-              e.jsx(Se,{required:!0,value:formData.destinationCity,onChange:t=>setFormData({...formData,destinationCity:t.target.value}),placeholder:"Bengaluru",className:"h-9 text-xs"})
+              e.jsx("label",{className:"text-xs font-semibold text-muted-foreground",children:"Destination City / Hub*"}),
+              e.jsx(PlaceAutocompleteInput,{
+                required:!0,
+                value:formData.destinationPoint,
+                textValue:formData.destinationCity,
+                placeholder:"Search destination city, industrial hub...",
+                onTextChange:txt=>setFormData(prev=>({...prev,destinationCity:txt,destinationPoint:null})),
+                onSelect:pt=>{
+                  setFormData(prev=>{
+                    const oCity=prev.originPoint?.city||prev.originCity;
+                    const oCode=prev.originPoint?.shortCode||(oCity?jbcDeriveShortCode(oCity):"");
+                    const next={
+                      ...prev,
+                      destinationPoint:pt,
+                      destinationCity:pt.city,
+                      corridorCode:oCode?(oCode+"-"+pt.shortCode):prev.corridorCode,
+                      corridorName:oCity?(oCity+" ➔ "+pt.city):prev.corridorName
+                    };
+                    if(prev.originPoint)setTimeout(()=>calculateCommercialRoute(prev.originPoint,pt,prev.viaPoints),50);
+                    return next;
+                  });
+                }
+              })
             ]})
+          ]}),
+          e.jsxs("div",{className:"rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2",children:[
+            e.jsxs("div",{className:"flex items-center justify-between gap-2",children:[
+              e.jsx("span",{className:"text-[11px] font-semibold text-slate-300",children:"Highway Via-Stops (Optional)"}),
+              e.jsxs("div",{className:"flex items-center gap-2",children:[
+                e.jsx("button",{
+                  type:"button",
+                  onClick:()=>setFormData(prev=>({...prev,viaPoints:[...(prev.viaPoints||[]),null]})),
+                  className:"px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-300 text-[11px] font-semibold border border-slate-700 cursor-pointer",
+                  children:"+ Add Via-Stop"
+                }),
+                e.jsx("button",{
+                  type:"button",
+                  disabled:calcRouteLoading||(!formData.originCity&&!formData.originPoint)||(!formData.destinationCity&&!formData.destinationPoint),
+                  onClick:()=>calculateCommercialRoute(formData.originPoint,formData.destinationPoint,formData.viaPoints||[]),
+                  className:"px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer",
+                  children:calcRouteLoading?"Calculating...":"Calculate Truck Route & Tolls"
+                })
+              ]})
+            ]}),
+            (formData.viaPoints||[]).map((vp,vIdx)=>e.jsxs("div",{className:"flex items-center gap-2",children:[
+              e.jsx("div",{className:"flex-1",children:e.jsx(PlaceAutocompleteInput,{
+                value:vp,
+                textValue:vp?.city||"",
+                placeholder:"Search highway via-stop (e.g., Solapur, Kurnool)...",
+                onSelect:pt=>setFormData(prev=>{
+                  const nextVias=[...(prev.viaPoints||[])];
+                  nextVias[vIdx]=pt;
+                  return {...prev,viaPoints:nextVias};
+                })
+              })}),
+              e.jsx("button",{
+                type:"button",
+                onClick:()=>setFormData(prev=>({...prev,viaPoints:(prev.viaPoints||[]).filter((_,i)=>i!==vIdx)})),
+                className:"h-9 w-8 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs font-bold border border-slate-700 cursor-pointer",
+                children:"✕"
+              })
+            ]},"via_"+vIdx))
           ]}),
           e.jsxs("div",{className:"grid grid-cols-3 gap-3",children:[
             e.jsxs("div",{className:"space-y-1",children:[

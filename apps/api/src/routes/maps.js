@@ -1,7 +1,7 @@
 /**
  * maps.js
  * ─────────────────────────────────────────────────────────────────────────────
- * Lightweight Google Maps Platform proxy for Type & Search Route Widget.
+ * Google Maps Platform proxy for commercial truck routing & toll estimation.
  * Uses GOOGLE_MAPS_API_KEY (server) and GOOGLE_MAPS_BROWSER_KEY (optional).
  */
 
@@ -18,6 +18,40 @@ function getBrowserKey() {
   return String(process.env.GOOGLE_MAPS_BROWSER_KEY || process.env.GOOGLE_MAPS_API_KEY || '').trim();
 }
 
+function toWaypoint(point) {
+  if (!point) return null;
+  if (typeof point === 'string') {
+    const addr = point.trim();
+    return addr ? { address: addr } : null;
+  }
+  if (point.placeId) {
+    return { placeId: String(point.placeId).trim() };
+  }
+  const lat = Number(point.lat);
+  const lng = Number(point.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+    return { location: { latLng: { latitude: lat, longitude: lng } } };
+  }
+  const addr = String(point.formattedAddress || point.city || point.address || '').trim();
+  return addr ? { address: addr } : null;
+}
+
+function waypointKey(point) {
+  if (!point) return '';
+  if (typeof point === 'string') return point.trim().toLowerCase();
+  if (point.placeId) return `pid:${point.placeId}`;
+  if (Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng))) {
+    return `${Number(point.lat).toFixed(4)},${Number(point.lng).toFixed(4)}`;
+  }
+  return String(point.formattedAddress || point.city || point.address || '').trim().toLowerCase();
+}
+
+function waypointLabel(point) {
+  if (!point) return '';
+  if (typeof point === 'string') return point.trim();
+  return String(point.formattedAddress || point.city || point.address || '').trim();
+}
+
 router.get('/config', (req, res) => {
   const browserKey = getBrowserKey();
   res.json({
@@ -28,12 +62,18 @@ router.get('/config', (req, res) => {
 });
 
 router.post('/route', async (req, res) => {
-  const origin = String(req.body?.origin || '').trim();
-  const destination = String(req.body?.destination || '').trim();
-  const intermediates = Array.isArray(req.body?.intermediates)
-    ? req.body.intermediates.map((s) => String(s || '').trim()).filter(Boolean)
-    : [];
-  if (!origin || !destination) {
+  const rawOrigin = req.body?.origin;
+  const rawDest = req.body?.destination;
+  const rawIntermediates = Array.isArray(req.body?.intermediates) ? req.body.intermediates : [];
+
+  const originWp = toWaypoint(rawOrigin);
+  const destWp = toWaypoint(rawDest);
+  const interWps = rawIntermediates
+    .map((item) => toWaypoint(item))
+    .filter(Boolean)
+    .map((wp) => ({ ...wp, via: true }));
+
+  if (!originWp || !destWp) {
     return res.status(400).json({ success: false, error: 'Origin and destination are required.' });
   }
 
@@ -46,7 +86,7 @@ router.post('/route', async (req, res) => {
     });
   }
 
-  const cacheKey = `${origin.toLowerCase()}|${intermediates.join('>').toLowerCase()}|${destination.toLowerCase()}`;
+  const cacheKey = `${waypointKey(rawOrigin)}|${rawIntermediates.map(waypointKey).join('>')}|${waypointKey(rawDest)}`;
   const cached = routeCache.get(cacheKey);
   if (cached && (Date.now() - cached.ts) < 24 * 3600 * 1000) {
     return res.json({ success: true, cached: true, ...cached.data });
@@ -59,14 +99,15 @@ router.post('/route', async (req, res) => {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': key,
-        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation',
+        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation,routes.travelAdvisory.tollInfo',
       },
       body: JSON.stringify({
-        origin: { address: origin },
-        destination: { address: destination },
-        ...(intermediates.length > 0 ? { intermediates: intermediates.map((addr) => ({ address: addr, via: true })) } : {}),
+        origin: originWp,
+        destination: destWp,
+        ...(interWps.length > 0 ? { intermediates: interWps } : {}),
         travelMode: 'DRIVE',
         routingPreference: 'TRAFFIC_UNAWARE',
+        extraComputations: ['TOLLS'],
         routeModifiers: { avoidFerries: true },
         regionCode: 'IN',
         units: 'METRIC',
@@ -83,22 +124,53 @@ router.post('/route', async (req, res) => {
     }
 
     const route = json.routes[0];
-    const leg = route.legs?.[0] || {};
+    const legs = Array.isArray(route.legs) ? route.legs : [];
+    const firstLeg = legs[0] || {};
+    const lastLeg = legs[legs.length - 1] || firstLeg;
+
     const meters = Number(route.distanceMeters || 0);
+    const distanceKm = Math.round((meters / 1000) * 10) / 10;
     const secs = parseInt(String(route.duration || '0s').replace(/[^0-9]/g, ''), 10) || 0;
     const hrs = Math.floor(secs / 3600);
     const mins = Math.round((secs % 3600) / 60);
     const durationText = hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} mins`;
+    // Commercial heavy-truck transit hours (floor at ~48 km/h avg highway speed)
+    const rawHours = secs / 3600;
+    const truckHours = Math.max(rawHours, distanceKm / 48);
+    const durationHours = Math.max(0.5, Math.round(truckHours * 2) / 2);
+
+    let estimatedTollInr = 0;
+    let tollSource = 'estimated';
+    const prices = route.travelAdvisory?.tollInfo?.estimatedPrice;
+    if (Array.isArray(prices) && prices.length > 0) {
+      const inr = prices.find((p) => p.currencyCode === 'INR') || prices[0];
+      const units = Number(inr?.units || 0);
+      const nanos = Number(inr?.nanos || 0) / 1e9;
+      if (units + nanos > 0) {
+        estimatedTollInr = Math.round(units + nanos);
+        tollSource = 'google_tolls';
+      }
+    }
+    if (estimatedTollInr <= 0 && distanceKm > 0) {
+      estimatedTollInr = Math.round((distanceKm * 2.4) / 10) * 10;
+    }
 
     const data = {
-      distanceKm: Math.round((meters / 1000) * 10) / 10,
-      distanceText: `${Math.round((meters / 1000) * 10) / 10} km`,
+      distanceKm,
+      distanceText: `${distanceKm} km`,
+      durationHours,
       durationText,
       durationSeconds: secs,
-      startAddress: origin,
-      endAddress: destination,
-      originCoords: leg.startLocation?.latLng ? { lat: leg.startLocation.latLng.latitude, lng: leg.startLocation.latLng.longitude } : null,
-      destinationCoords: leg.endLocation?.latLng ? { lat: leg.endLocation.latLng.latitude, lng: leg.endLocation.latLng.longitude } : null,
+      estimatedTollInr,
+      tollSource,
+      startAddress: waypointLabel(rawOrigin),
+      endAddress: waypointLabel(rawDest),
+      originCoords: firstLeg.startLocation?.latLng
+        ? { lat: firstLeg.startLocation.latLng.latitude, lng: firstLeg.startLocation.latLng.longitude }
+        : null,
+      destinationCoords: lastLeg.endLocation?.latLng
+        ? { lat: lastLeg.endLocation.latLng.latitude, lng: lastLeg.endLocation.latLng.longitude }
+        : null,
       overviewPolyline: route.polyline?.encodedPolyline || '',
     };
 
