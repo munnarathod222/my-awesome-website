@@ -7,10 +7,11 @@ import logger from '../utils/logger.js';
  */
 export const enforceFinancialLockdown = (resourceName) => {
   return async (req, res, next) => {
-    const userId = req.pocketbaseUserId || req.workforceUser?.userId;
-    const collectionName = req.pocketbaseCollectionName || req.workforceUser?.collectionName;
-    const userEmail = req.pocketbaseUserEmail || req.workforceUser?.email;
-    const wfRole = String(req.workforceUser?.role || '').toLowerCase();
+    const wf = req.workforceAuth || req.workforceUser;
+    const userId = req.pocketbaseUserId || wf?.userId;
+    const collectionName = req.pocketbaseCollectionName || wf?.collectionName;
+    const userEmail = req.pocketbaseUserEmail || wf?.email;
+    const wfRole = String(wf?.role || '').toLowerCase();
     if (!userId) {
       return res.status(401).json({ error: 'Authentication required' });
     }
