@@ -368,6 +368,15 @@ function RouteCorridorManagerTab() {
   const [calcTargetMargin, setCalcTargetMargin] = h.useState(22);
   const [isAddOpen, setIsAddOpen] = h.useState(!1);
   const [editingId, setEditingId] = h.useState(null);
+  const [dirLocations, setDirLocations] = h.useState([]);
+  h.useEffect(() => {
+    fetch("/api/locations")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.success && Array.isArray(d.data)) setDirLocations(d.data);
+      })
+      .catch(() => {});
+  }, [isAddOpen]);
 
   const [calcRouteLoading, setCalcRouteLoading] = h.useState(!1);
   const [formData, setFormData] = h.useState({
@@ -1040,6 +1049,27 @@ function RouteCorridorManagerTab() {
                     return next;
                   });
                 }
+              }),
+              dirLocations.length>0&&e.jsxs("select",{
+                value:"",
+                onChange:ev=>{
+                  const loc=dirLocations.find(l=>l.id===ev.target.value);
+                  if(!loc)return;
+                  const cityName=loc.name+(loc.city?(", "+loc.city):"");
+                  const pt={city:cityName,shortCode:jbcDeriveShortCode(loc.name),lat:Number(loc.lat),lng:Number(loc.lng),placeId:loc.google_place_id||("loc_"+loc.id),formattedAddress:loc.address||cityName};
+                  setFormData(prev=>{
+                    const dCity=prev.destinationPoint?.city||prev.destinationCity;
+                    const dCode=prev.destinationPoint?.shortCode||(dCity?jbcDeriveShortCode(dCity):"");
+                    const next={...prev,originPoint:pt,originCity:pt.city,corridorCode:dCode?(pt.shortCode+"-"+dCode):prev.corridorCode,corridorName:dCity?(pt.city+" ➔ "+dCity):prev.corridorName};
+                    if(prev.destinationPoint)setTimeout(()=>calculateCommercialRoute(pt,prev.destinationPoint,prev.viaPoints),50);
+                    return next;
+                  });
+                },
+                className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300",
+                children:[
+                  e.jsx("option",{value:"",children:"📍 Pick from Locations Directory ("+dirLocations.length+")..."}),
+                  dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))
+                ]
               })
             ]}),
             e.jsxs("div",{className:"space-y-1",children:[
@@ -1065,6 +1095,27 @@ function RouteCorridorManagerTab() {
                     return next;
                   });
                 }
+              }),
+              dirLocations.length>0&&e.jsxs("select",{
+                value:"",
+                onChange:ev=>{
+                  const loc=dirLocations.find(l=>l.id===ev.target.value);
+                  if(!loc)return;
+                  const cityName=loc.name+(loc.city?(", "+loc.city):"");
+                  const pt={city:cityName,shortCode:jbcDeriveShortCode(loc.name),lat:Number(loc.lat),lng:Number(loc.lng),placeId:loc.google_place_id||("loc_"+loc.id),formattedAddress:loc.address||cityName};
+                  setFormData(prev=>{
+                    const oCity=prev.originPoint?.city||prev.originCity;
+                    const oCode=prev.originPoint?.shortCode||(oCity?jbcDeriveShortCode(oCity):"");
+                    const next={...prev,destinationPoint:pt,destinationCity:pt.city,corridorCode:oCode?(oCode+"-"+pt.shortCode):prev.corridorCode,corridorName:oCity?(oCity+" ➔ "+pt.city):prev.corridorName};
+                    if(prev.originPoint)setTimeout(()=>calculateCommercialRoute(prev.originPoint,pt,prev.viaPoints),50);
+                    return next;
+                  });
+                },
+                className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300",
+                children:[
+                  e.jsx("option",{value:"",children:"📍 Pick from Locations Directory ("+dirLocations.length+")..."}),
+                  dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))
+                ]
               })
             ]})
           ]}),
@@ -1077,6 +1128,21 @@ function RouteCorridorManagerTab() {
                   onClick:()=>setFormData(prev=>({...prev,viaPoints:[...(prev.viaPoints||[]),null]})),
                   className:"px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-300 text-[11px] font-semibold border border-slate-700 cursor-pointer",
                   children:"+ Add Via-Stop"
+                }),
+                dirLocations.length>0&&e.jsxs("select",{
+                  value:"",
+                  onChange:ev=>{
+                    const loc=dirLocations.find(l=>l.id===ev.target.value);
+                    if(!loc)return;
+                    const cityName=loc.name+(loc.city?(", "+loc.city):"");
+                    const pt={city:cityName,shortCode:jbcDeriveShortCode(loc.name),lat:Number(loc.lat),lng:Number(loc.lng),placeId:loc.google_place_id||("loc_"+loc.id),formattedAddress:loc.address||cityName};
+                    setFormData(prev=>({...prev,viaPoints:[...(prev.viaPoints||[]),pt]}));
+                  },
+                  className:"h-7 px-2 rounded-lg bg-slate-900 border border-cyan-500/30 text-[11px] text-cyan-300 max-w-[190px]",
+                  children:[
+                    e.jsx("option",{value:"",children:"+ Directory Via-Stop"}),
+                    dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" ("+loc.city+")":"")},loc.id))
+                  ]
                 }),
                 e.jsx("button",{
                   type:"button",
