@@ -258,4 +258,64 @@ function GoogleMapsPinPickerModal({isOpen,onClose,onConfirm,initialLat,initialLn
   );
 }
 
-export{n as f,p as o,getDirectGoogleMapsUrl,buildPinMapsUrl,openDirectGoogleMaps,GoogleMapsPinPickerModal};
+function formatEtaDuration(ms){
+  const abs=Math.abs(ms);
+  const mins=Math.floor(abs/60000);
+  const h=Math.floor(mins/60);
+  const m=mins%60;
+  if(h>=24){
+    const d=Math.floor(h/24),rh=h%24;
+    return `${d}d ${rh}h`;
+  }
+  return h>0?`${h}h ${m}m`:`${m}m`;
+}
+
+function EtaCountdownBadge({eta,status="",deliveredAt="",tripCode="",route="",truckNumber="",onSetEta,onShareRevisedEta}){
+  const[,setTick]=React.useState(0);
+  React.useEffect(()=>{
+    const id=setInterval(()=>setTick(t=>t+1),60000);
+    return()=>clearInterval(id);
+  },[]);
+
+  if(!eta){
+    return onSetEta
+      ?React.createElement("button",{type:"button",onClick:(ev)=>{ev.stopPropagation();onSetEta();},className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-300 cursor-pointer"},"Set ETA")
+      :React.createElement("span",{className:"text-[10px] text-slate-500 font-mono"},"No ETA");
+  }
+
+  const etaDt=new Date(eta);
+  if(Number.isNaN(etaDt.getTime())){
+    return React.createElement("span",{className:"text-[10px] text-slate-500 font-mono"},"Invalid ETA");
+  }
+  const etaStr=etaDt.toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:!0});
+  const isDone=/deliver|complete/i.test(String(status||""));
+
+  if(isDone){
+    const delDt=deliveredAt?new Date(deliveredAt):new Date();
+    const diffMs=etaDt.getTime()-(Number.isNaN(delDt.getTime())?Date.now():delDt.getTime());
+    if(diffMs>=0){
+      return React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold font-mono"},"✓ On-Time");
+    }
+    return React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold font-mono"},`Late by ${formatEtaDuration(diffMs)}`);
+  }
+
+  const diffMs=etaDt.getTime()-Date.now();
+  if(diffMs<0){
+    const handleShare=(ev)=>{
+      ev.stopPropagation();
+      if(onShareRevisedEta){onShareRevisedEta();return;}
+      const msg=`🚨 *JAI BHAVANI CARGO - REVISED ETA UPDATE*\n\n• Trip: *${tripCode||"Shipment"}*\n• Truck: *${truckNumber||"Assigned Vehicle"}*\n• Route: *${route||"Corridor"}*\n• Original ETA: ${etaStr}\n• Status: Delayed (+${formatEtaDuration(diffMs)})\n\nWe are monitoring closely and will update the revised arrival shortly.\n📞 Control Desk: +91 7794072244`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`,"_blank","noopener,noreferrer");
+    };
+    return React.createElement("div",{className:"inline-flex flex-wrap items-center gap-1"},
+      React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-black font-mono animate-pulse",title:`Expected ETA: ${etaStr}`},`DELAYED (+${formatEtaDuration(diffMs)})`),
+      React.createElement("button",{type:"button",onClick:handleShare,className:"px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[9px] font-bold cursor-pointer",title:"Share Revised ETA via WhatsApp"},"Share Revised ETA")
+    );
+  }
+  if(diffMs<2*3600000){
+    return React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-bold font-mono"},`ETA: ${etaStr} (Due in ${formatEtaDuration(diffMs)})`);
+  }
+  return React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold font-mono"},`ETA: ${etaStr} (in ${formatEtaDuration(diffMs)})`);
+}
+
+export{n as f,p as o,getDirectGoogleMapsUrl,buildPinMapsUrl,openDirectGoogleMaps,GoogleMapsPinPickerModal,EtaCountdownBadge};
