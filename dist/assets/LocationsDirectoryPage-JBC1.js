@@ -855,6 +855,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           zIndex: 400,
           display: "flex",
           flexDirection: "row",
+          flexWrap: "wrap",
           alignItems: "flex-start",
           gap: "12px",
           pointerEvents: "none"

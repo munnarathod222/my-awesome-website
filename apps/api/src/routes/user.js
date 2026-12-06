@@ -4,6 +4,12 @@ import { pocketbaseAuth } from '../middleware/pocketbase-auth.js';
 import logger from '../utils/logger.js';
 import * as auditService from '../services/auditService.js';
 import * as totpService from '../services/totpService.js';
+import {
+  getUserProfile as getPersistentProfile,
+  saveUserProfile as savePersistentProfile,
+  getCompanySettings,
+  saveCompanySettings,
+} from '../services/settingsService.js';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -337,39 +343,28 @@ router.get('/profile', pocketbaseAuth, async (req, res) => {
   try {
     const userId = req.pocketbaseUserId;
     const userEmail = (req.pocketbaseUserEmail || '').toLowerCase();
-    
-    let profile = null;
-    try {
-      const db = await getSqliteDb();
-      if (db) {
-        profile = db.prepare("SELECT * FROM user_profiles WHERE id = ? OR user_id = ? OR LOWER(user_email) = ?").get(userId, userId, userEmail);
-      }
-    } catch (_) {}
 
-    // Fallback if not found in user_profiles
+    let profile = await getPersistentProfile({ userId, userEmail }).catch(() => null);
     if (!profile) {
       let uRecord = {};
-      try {
-        uRecord = await resolveUser(userId, userEmail);
-      } catch (_) {}
-
+      try { uRecord = await resolveUser(userId, userEmail); } catch (_) {}
       const isOps = userEmail.includes('operations');
       const rawName = uRecord.full_name || uRecord.name || '';
       const resolvedFullName = (rawName && rawName !== 'Jai Bhavani Operations') ? rawName : (isOps ? 'Vinod kumar Rathod' : 'Munna Rathod');
       const parts = resolvedFullName.split(' ');
-      const resolvedFirst = parts[0] || (isOps ? 'Vinod kumar' : 'Munna');
-      const resolvedLast = parts.slice(1).join(' ') || 'Rathod';
-
       profile = {
         id: uRecord.id || userId,
         user_id: uRecord.id || userId,
         user_email: uRecord.email || userEmail,
-        first_name: resolvedFirst,
-        last_name: resolvedLast,
+        email: uRecord.email || userEmail,
+        first_name: parts[0] || (isOps ? 'Vinod kumar' : 'Munna'),
+        last_name: parts.slice(1).join(' ') || 'Rathod',
         full_name: resolvedFullName,
         phone_number: uRecord.phone_number || '+91 99086 52525',
-        company_name: uRecord.company_name || 'Jai Bhavani Cargo',
+        phone: uRecord.phone_number || '+91 99086 52525',
+        company_name: uRecord.company_name || 'JAI BHAVANI CARGO',
         job_title: uRecord.job_title || (isOps ? 'Chief Operations Officer (COO)' : 'Managing Director & Founder'),
+        designation: uRecord.job_title || (isOps ? 'Chief Operations Officer (COO)' : 'Managing Director & Founder'),
         department: uRecord.department || (isOps ? 'Fleet Operations & Logistics Hub' : 'Executive Management'),
         address: uRecord.address || 'Plot No. 12, Commercial Transport Nagar',
         city: uRecord.city || 'Hyderabad',
@@ -377,68 +372,17 @@ router.get('/profile', pocketbaseAuth, async (req, res) => {
         postal_code: uRecord.postal_code || '500040',
         status: uRecord.status || 'active',
         profile_picture: uRecord.profile_picture || uRecord.avatar || '',
+        avatar_url: uRecord.profile_picture || uRecord.avatar || '',
+        signature_url: '',
         created: uRecord.created || '2026-08-31 21:44:59',
         role: uRecord.role || 'super_admin'
       };
     }
 
-    const isOps = userEmail.includes('operations');
-    const hasSavedRow = Boolean(profile && profile.updated);
-    const fName = (profile.full_name && profile.full_name !== 'Jai Bhavani Operations')
-      ? profile.full_name
-      : (isOps ? 'Vinod kumar Rathod' : 'Munna Rathod');
-    const parts = fName.split(' ');
-    const firstN = (hasSavedRow && profile.first_name) ? profile.first_name : (parts[0] || (isOps ? 'Vinod kumar' : 'Munna'));
-    const lastN = (hasSavedRow && profile.last_name !== undefined && profile.last_name !== null) ? profile.last_name : (parts.slice(1).join(' ') || 'Rathod');
-
-    return res.json({
-      success: true,
-      profile: {
-        id: profile.id || userId,
-        user_id: profile.user_id || userId,
-        email: profile.user_email || userEmail,
-        first_name: firstN,
-        last_name: lastN,
-        full_name: fName,
-        phone_number: hasSavedRow ? (profile.phone_number ?? '') : (profile.phone_number || '+91 99086 52525'),
-        company_name: hasSavedRow ? (profile.company_name ?? '') : (profile.company_name || 'Jai Bhavani Cargo'),
-        job_title: hasSavedRow ? (profile.job_title ?? '') : (profile.job_title || (isOps ? 'Chief Operations Officer (COO)' : 'Managing Director & Founder')),
-        department: hasSavedRow ? (profile.department ?? '') : (profile.department || (isOps ? 'Fleet Operations & Logistics Hub' : 'Executive Management')),
-        address: hasSavedRow ? (profile.address ?? '') : (profile.address || 'Plot No. 12, Commercial Transport Nagar'),
-        city: hasSavedRow ? (profile.city ?? '') : (profile.city || 'Hyderabad'),
-        state: hasSavedRow ? (profile.state ?? '') : (profile.state || 'Telangana'),
-        postal_code: hasSavedRow ? (profile.postal_code ?? '') : (profile.postal_code || '500040'),
-        status: profile.status || 'active',
-        profile_picture: profile.profile_picture || '',
-        created: profile.created || '2026-08-31 21:44:59',
-        role: profile.role || 'super_admin'
-      }
-    });
+    return res.json({ success: true, profile });
   } catch (err) {
     logger.error(`[API/User] Error fetching profile: ${err.message}`);
-    return res.json({
-      success: true,
-      profile: {
-        id: req.pocketbaseUserId || 'usr_ops_superadmin',
-        user_id: req.pocketbaseUserId || 'usr_ops_superadmin',
-        email: req.pocketbaseUserEmail || 'operations@jaibhavanicargo.com',
-        first_name: 'Vinod kumar',
-        last_name: 'Rathod',
-        full_name: 'Vinod kumar Rathod',
-        phone_number: '+91 99086 52525',
-        company_name: 'Jai Bhavani Cargo',
-        job_title: 'Chief Operations Officer (COO)',
-        department: 'Fleet Operations & Logistics Hub',
-        address: 'Plot No. 12, Commercial Transport Nagar',
-        city: 'Hyderabad',
-        state: 'Telangana',
-        postal_code: '500040',
-        status: 'active',
-        profile_picture: '',
-        created: '2026-08-31 21:44:59',
-        role: 'super_admin'
-      }
-    });
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -446,91 +390,34 @@ router.post('/profile', pocketbaseAuth, async (req, res) => {
   try {
     const userId = req.pocketbaseUserId;
     const userEmail = (req.pocketbaseUserEmail || '').toLowerCase();
-    const data = req.body || {};
-
-    const firstName = (data.first_name || '').trim();
-    const lastName = (data.last_name || '').trim();
-    const fullName = (data.full_name || `${firstName} ${lastName}`).trim();
-    const phoneNumber = (data.phone_number || data.phone || '').trim();
-    const companyName = (data.company_name || 'Jai Bhavani Cargo').trim();
-    const jobTitle = (data.job_title || '').trim();
-    const department = (data.department || '').trim();
-    const address = (data.address || '').trim();
-    const city = (data.city || '').trim();
-    const state = (data.state || '').trim();
-    const postalCode = (data.postal_code || '').trim();
-    const status = (data.status || 'active').trim();
-    const profilePicture = (data.profile_picture || data.previewUrl || '').trim();
-
-    const now = new Date().toISOString();
-    const pid = userId || `usr_${Date.now()}`;
-
-    try {
-      const db = await getSqliteDb();
-      if (db) {
-        db.prepare(`
-          INSERT INTO user_profiles (id, user_id, user_email, first_name, last_name, full_name, phone_number, company_name, job_title, department, address, city, state, postal_code, status, profile_picture, updated)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            user_email = excluded.user_email,
-            first_name = excluded.first_name,
-            last_name = excluded.last_name,
-            full_name = excluded.full_name,
-            phone_number = excluded.phone_number,
-            company_name = excluded.company_name,
-            job_title = excluded.job_title,
-            department = excluded.department,
-            address = excluded.address,
-            city = excluded.city,
-            state = excluded.state,
-            postal_code = excluded.postal_code,
-            status = excluded.status,
-            profile_picture = CASE WHEN excluded.profile_picture != '' THEN excluded.profile_picture ELSE user_profiles.profile_picture END,
-            updated = excluded.updated
-        `).run(pid, pid, userEmail, firstName, lastName, fullName, phoneNumber, companyName, jobTitle, department, address, city, state, postalCode, status, profilePicture, now);
-
-        try {
-          db.prepare(`UPDATE _superusers SET full_name = ?, name = ?, phone_number = ?, company_name = ?, job_title = ?, department = ?, address = ?, city = ?, state = ?, postal_code = ?, status = ? WHERE id = ? OR LOWER(email) = ?`)
-            .run(fullName, fullName, phoneNumber, companyName, jobTitle, department, address, city, state, postalCode, status, pid, userEmail);
-        } catch (_) {}
-
-        try {
-          db.prepare(`UPDATE users SET name = ?, full_name = ?, phone_number = ?, company_name = ?, job_title = ?, department = ?, address = ?, city = ?, state = ?, postal_code = ?, status = ? WHERE id = ? OR LOWER(email) = ?`)
-            .run(fullName, fullName, phoneNumber, companyName, jobTitle, department, address, city, state, postalCode, status, pid, userEmail);
-        } catch (_) {}
-      }
-    } catch (dbErr) {
-      logger.warn(`[API/User] DB save notice: ${dbErr.message}`);
-    }
-
-    logger.info(`[API/User] Profile successfully updated for user ${userEmail || pid}`);
-
+    const profile = await savePersistentProfile({ userId, userEmail, data: req.body || {} });
+    logger.info(`[API/User] Profile saved persistently for ${userEmail || userId}`);
     return res.json({
       success: true,
       message: 'Profile details saved and permanently secured in database',
-      profile: {
-        id: pid,
-        user_id: pid,
-        email: userEmail,
-        first_name: firstName,
-        last_name: lastName,
-        full_name: fullName,
-        phone_number: phoneNumber,
-        company_name: companyName,
-        job_title: jobTitle,
-        department: department,
-        address,
-        city,
-        state,
-        postal_code: postalCode,
-        status,
-        profile_picture: profilePicture,
-        updated: now
-      }
+      profile,
     });
   } catch (err) {
     logger.error(`[API/User] Error saving user profile: ${err.message}`);
     return res.status(500).json({ success: false, error: 'Failed to save profile details' });
+  }
+});
+
+router.get('/company-settings', pocketbaseAuth, async (req, res) => {
+  try {
+    const settings = await getCompanySettings();
+    return res.json({ success: true, settings });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/company-settings', pocketbaseAuth, async (req, res) => {
+  try {
+    const settings = await saveCompanySettings(req.body || {});
+    return res.json({ success: true, message: 'Company settings saved permanently', settings });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
