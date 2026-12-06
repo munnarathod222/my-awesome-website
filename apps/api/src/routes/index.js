@@ -6,6 +6,7 @@ import invitationsRouter from './invitations.js';
 import integratedAiRouter from './integrated-ai.js';
 import cashbookRouter from './cashbook.js';
 import vaultRouter from './vault.js';
+import maintenanceRouter from './maintenance.js';
 import expensesRouter from './expenses.js';
 import advancesRouter from './advances.js';
 import payrollRouter from './payroll.js';
@@ -70,6 +71,8 @@ export default () => {
     router.use('/cashbook', cashbookRouter);
     router.use('/vault', vaultRouter);
     router.use('/api/vault', vaultRouter);
+    router.use('/maintenance', maintenanceRouter);
+    router.use('/api/maintenance', maintenanceRouter);
     router.use('/expenses', expensesRouter);
     router.use('/advances', advancesRouter);
     router.use('/payroll', payrollRouter);
