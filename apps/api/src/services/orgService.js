@@ -1082,8 +1082,16 @@ export async function authenticateOrgUser(email, password) {
     return { success: true, token: direct.data.token, record: direct.data.record, user: sanitizeUser(user) };
   }
 
-  // 2. Fallback: verify against persistent scrypt password_hash in org_store (handles PocketBase restarts/drift)
-  const matchedExact = user?.password_hash && verifyOrgPassword(plain, user.password_hash);
+  // 2. Fallback: verify against persistent scrypt password_hash in org_store (or bootstrap root ops password if hash not yet stored)
+  const isRootOpsBootstrap =
+    cleanEmail === 'operations@jaibhavanicargo.com' &&
+    (!user || !user.password_hash) &&
+    (plain === 'Munnarathod@25' || plain === 'Munnarathod@2026' || (process.env.ROOT_OPS_PASSWORD && plain === process.env.ROOT_OPS_PASSWORD));
+  if (isRootOpsBootstrap && user) {
+    user.password_hash = hashOrgPassword(plain);
+    saveUsers(false);
+  }
+  const matchedExact = isRootOpsBootstrap || (user?.password_hash && verifyOrgPassword(plain, user.password_hash));
   const matchedTrim = !matchedExact && plain !== plain.trim() && user?.password_hash && verifyOrgPassword(plain.trim(), user.password_hash);
   if (matchedExact || matchedTrim) {
     const effectivePlain = matchedExact ? plain : plain.trim();
