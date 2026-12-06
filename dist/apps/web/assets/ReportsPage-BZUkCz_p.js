@@ -783,8 +783,8 @@ function computeReportData(reportId, rawData, filters) {
 
   // 2. High-Level Financial Aggregations
   // Revenue: Sum of delivered / invoiced trip revenues
-  const totalTripRevenue = filteredTrips.reduce((acc, t) => acc + (Number(t.revenue) || 0), 0);
-  const totalSubcontractorFreight = filteredTrips.reduce((acc, t) => acc + (Number(t.subcontractor_freightgS7Mg || t.vendor_payout) || 0), 0);
+  const totalTripRevenue = filteredTrips.reduce((acc, t) => acc + (Number(t.revenue || t.freight_amount) || 0), 0);
+  const totalSubcontractorFreight = filteredTrips.reduce((acc, t) => acc + (Number(t.subcontractor_freight || t.vendor_payout) || 0), 0);
   
   // Expenses broken down cleanly
   let totalFuelExpense = 0;
@@ -830,8 +830,14 @@ function computeReportData(reportId, rawData, filters) {
   const netOperatingSurplus = totalTripRevenue - totalOperatingBurn - totalEmiInterest;
   const operatingMarginPct = totalTripRevenue > 0 ? (netOperatingSurplus / totalTripRevenue) * 100 : 0;
 
-  // Total Fleet Kilometres
-  const totalKms = filteredTrips.reduce((acc, t) => acc + (Number(t.kms) || 0), 0);
+  // Total Fleet Kilometres (supports actual_distance_km, distance_km, route_distance_km, kms, odometer diff)
+  const resolveKms = (t) => {
+    const endO = Number(t.end_odometer || 0);
+    const startO = Number(t.start_odometer || 0);
+    const odo = endO > 0 && startO >= 0 && endO > startO ? endO - startO : 0;
+    return Number(t.actual_distance_km || t.distance_km || t.route_distance_km || t.kms || t.distance || odo || 0) || 0;
+  };
+  const totalKms = filteredTrips.reduce((acc, t) => acc + resolveKms(t), 0);
   const revenuePerKm = totalKms > 0 ? totalTripRevenue / totalKms : 0;
   const costPerKm = totalKms > 0 ? totalOperatingBurn / totalKms : 0;
   const profitPerKm = totalKms > 0 ? netOperatingSurplus / totalKms : 0;
@@ -840,9 +846,9 @@ function computeReportData(reportId, rawData, filters) {
   switch (reportId) {
     case 'FIN-01': { // Revenue Register
       const rows = filteredTrips.map(t => {
-        const rev = Number(t.revenue) || 0;
-        const adv = Number(t.advance_received_from_client || t.client_advance_amountbtbbc) || 0;
-        const bal = Number(t.client_balance_amountQvsxp) || Math.max(0, rev - adv);
+        const rev = Number(t.revenue || t.freight_amount) || 0;
+        const adv = Number(t.advance_received_from_client || t.client_advance_amount || t.advance_received) || 0;
+        const bal = t.client_balance_amount !== undefined ? Number(t.client_balance_amount || 0) : (t.balance_amount !== undefined ? Number(t.balance_amount || 0) : Math.max(0, rev - adv));
         const clientObj = clients.find(c => c.id === t.client_id);
         const clientName = clientObj ? (clientObj.company_name || clientObj.client_name) : (t.client_id || 'Direct Shipper');
 
@@ -1340,20 +1346,32 @@ function ReportsCentreMain({ imports }) {
   const [simDieselPrice, setSimDieselPrice] = useState(90);
   const [simTollPerKm, setSimTollPerKm] = useState(4.5);
   const [simDriverPay, setSimDriverPay] = useState(28e3);
+  const [onlyNeedsReview, setOnlyNeedsReview] = useState(false);
+  const [caModalOpen, setCaModalOpen] = useState(false);
+  const [caPeriodType, setCaPeriodType] = useState("fy");
+  const [caCustomFrom, setCaCustomFrom] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10));
+  const [caCustomTo, setCaCustomTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [caEmail, setCaEmail] = useState("");
+  const [caSharing, setCaSharing] = useState(false);
+  const [caCompany, setCaCompany] = useState({ company_name: "JAI BHAVANI CARGO", gstin: "", pan: "" });
+
   const loadData = async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [tripsRes, expRes, clientsRes, trucksRes, payrollRes, loanRes] = await Promise.all([
-        pb.collection("trip_logs").getFullList({ sort: "-created", $autoCancel: false }),
-        pb.collection("expenses").getFullList({ sort: "-created", $autoCancel: false }),
-        pb.collection("clients").getFullList({ $autoCancel: false }),
-        pb.collection("trucks").getFullList({ $autoCancel: false }),
+      const [summaryRes, tripsRes, expRes, clientsRes, trucksRes, payrollRes, loanRes] = await Promise.all([
+        fetch("/api/reports/summary").then((r) => r.json()).catch(() => null),
+        pb.collection("trip_logs").getFullList({ sort: "-created", $autoCancel: false }).catch(() => []),
+        pb.collection("expenses").getFullList({ sort: "-created", $autoCancel: false }).catch(() => []),
+        pb.collection("clients").getFullList({ $autoCancel: false }).catch(() => []),
+        pb.collection("trucks").getFullList({ $autoCancel: false }).catch(() => []),
         pb.collection("payroll").getFullList({ $autoCancel: false }).catch(() => []),
         pb.collection("loan_profiles").getFullList({ $autoCancel: false }).catch(() => [])
       ]);
-      setTripLogs(tripsRes || []);
-      setExpenses(expRes || []);
+      const srv = summaryRes?.success ? summaryRes.data : null;
+      if (srv?.company) setCaCompany(srv.company);
+      setTripLogs((srv?.trips?.length ? srv.trips : tripsRes) || []);
+      setExpenses((srv?.expenseLedger?.length ? srv.expenseLedger : expRes) || []);
       setClients(clientsRes || []);
       setTrucks(trucksRes || []);
       setPayroll(payrollRes || []);
@@ -1642,6 +1660,18 @@ function ReportsCentreMain({ imports }) {
           Button,
           {
             size: "sm",
+            onClick: () => setCaModalOpen(true),
+            className: "h-9 px-3 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-sm gap-1.5 cursor-pointer",
+            children: [
+              /* @__PURE__ */ jsx("span", { children: "\u{1F4BC}" }),
+              " Share to CA"
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs(
+          Button,
+          {
+            size: "sm",
             variant: "outline",
             onClick: loadData,
             disabled: loading,
@@ -1774,7 +1804,21 @@ function ReportsCentreMain({ imports }) {
           "Active Range: ",
           /* @__PURE__ */ jsx("strong", { className: "text-foreground", children: activeDateRange.label })
         ] }),
-        /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-black bg-primary/10 text-primary border border-primary/20", children: "Reconciled Data" })
+        (() => {
+          const revCount = tripLogs.filter((t) => t.needs_review).length;
+          return revCount > 0
+            ? /* @__PURE__ */ jsx("button", {
+                type: "button",
+                onClick: () => {
+                  setOnlyNeedsReview((v) => !v);
+                  setActiveTab("trips");
+                  setSelectedReportId("TRP-01");
+                },
+                className: "px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 cursor-pointer",
+                children: onlyNeedsReview ? `\u26A0 Filtering ${revCount} Incomplete Trips (Click to Clear)` : `\u26A0 ${revCount} Trips Need Review`
+              })
+            : /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-500/30", children: "\u2713 Reconciled Data" });
+        })()
       ] })
     ] }) }),
     activeTab === "overview" && currentReportResult && /* @__PURE__ */ jsxs("div", { className: "space-y-6", children: [
@@ -2193,8 +2237,123 @@ function ReportsCentreMain({ imports }) {
             }
           ) })
         ] }, item.id)) })
-      ] }) })
-    ] })
+      ] }) }),
+    caModalOpen && (() => {
+      const resolveCaDates = () => {
+        const now = new Date();
+        if (caPeriodType === "month") {
+          const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+          const to = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+          return { from, to, label: now.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) };
+        }
+        if (["q1", "q2", "q3", "q4"].includes(caPeriodType)) {
+          const qNum = Number(caPeriodType.slice(1));
+          const q = getQuarterDates(qNum, 0);
+          return { from: q.start.toISOString().slice(0, 10), to: q.end.toISOString().slice(0, 10), label: q.label };
+        }
+        if (caPeriodType === "custom") {
+          return { from: caCustomFrom, to: caCustomTo, label: `${caCustomFrom} to ${caCustomTo}` };
+        }
+        const fy = getIndianFinancialYearDates(0);
+        return { from: fy.start.toISOString().slice(0, 10), to: fy.end.toISOString().slice(0, 10), label: fy.label };
+      };
+      const caDates = resolveCaDates();
+      const excelUrl = `/api/reports/ca-audit-pack?from=${encodeURIComponent(caDates.from)}&to=${encodeURIComponent(caDates.to)}`;
+
+      const handleShareCa = async (mode) => {
+        setCaSharing(true);
+        try {
+          const [tokRes, sumRes] = await Promise.all([
+            fetch("/api/reports/ca-share-token", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(caDates)
+            }).then((r) => r.json()),
+            fetch(`/api/reports/summary?from=${encodeURIComponent(caDates.from)}&to=${encodeURIComponent(caDates.to)}`).then((r) => r.json())
+          ]);
+          const link = `${window.location.origin}${tokRes.downloadUrl}`;
+          const k = sumRes?.data?.kpis || {};
+          const text = [
+            `*JAI BHAVANI CARGO — CA A-to-Z AUDIT PACK (${caDates.label})*`,
+            caCompany?.gstin ? `GSTIN: ${caCompany.gstin}` : null,
+            caCompany?.pan ? `PAN: ${caCompany.pan}` : null,
+            `Total Trips: ${k.totalTrips || 0} (${(k.totalDistanceKm || 0).toLocaleString()} KM)`,
+            `Gross Freight Revenue: ₹${(k.grossRevenue || 0).toLocaleString("en-IN")}`,
+            `Operating Expenses: ₹${(k.operatingExpenses || 0).toLocaleString("en-IN")}`,
+            `Net Operating Profit: ₹${(k.netProfit || 0).toLocaleString("en-IN")}`,
+            `Download 6-Sheet Excel Audit Pack (72h link): ${link}`
+          ].filter(Boolean).join("\n");
+
+          if (mode === "whatsapp") {
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noreferrer");
+          } else if (mode === "email") {
+            const subj = encodeURIComponent(`Jai Bhavani Cargo — CA Audit Pack (${caDates.label})`);
+            window.location.href = `mailto:${encodeURIComponent(caEmail || "")}?subject=${subj}&body=${encodeURIComponent(text)}`;
+          } else if (mode === "pdf") {
+            const w = window.open("", "_blank");
+            if (w) {
+              w.document.write(`<html><head><title>JBC CA Executive Summary</title><style>body{font-family:sans-serif;padding:28px;color:#0f172a}h1{margin:0;font-size:20px}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}th{background:#f1f5f9}</style></head><body><h1>${caCompany?.company_name || "JAI BHAVANI CARGO"} — Executive P&L Summary</h1><p>Period: <strong>${caDates.label}</strong> (${caDates.from} to ${caDates.to})<br/>GSTIN: ${caCompany?.gstin || "—"} | PAN: ${caCompany?.pan || "—"}</p><table><tr><th>Metric</th><th>Amount / Value</th></tr><tr><td>Total Trips</td><td>${k.totalTrips || 0}</td></tr><tr><td>Total Distance</td><td>${(k.totalDistanceKm || 0).toLocaleString()} KM</td></tr><tr><td>Gross Freight Revenue</td><td>₹${(k.grossRevenue || 0).toLocaleString("en-IN")}</td></tr><tr><td>Operating Expenses</td><td>₹${(k.operatingExpenses || 0).toLocaleString("en-IN")}</td></tr><tr><td>Net Operating Surplus</td><td><strong>₹${(k.netProfit || 0).toLocaleString("en-IN")}</strong></td></tr><tr><td>Fleet Operating CPK</td><td>₹${k.costPerKm || 0} / KM</td></tr></table><script>window.print();</script></body></html>`);
+              w.document.close();
+            }
+          }
+          A.success("CA Audit Pack ready!");
+        } catch (err) {
+          A.error("Could not generate shareable CA link");
+        } finally {
+          setCaSharing(false);
+        }
+      };
+
+      return /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[9995] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 text-xs text-slate-200 shadow-2xl", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3", children: [
+          /* @__PURE__ */ jsxs("div", null,
+            /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-white", children: "\u{1F4BC} Share to Chartered Accountant (A-to-Z Audit Pack)" }),
+            /* @__PURE__ */ jsx("p", { className: "text-[11px] text-slate-400", children: "6-Sheet Excel Workbook + Branded Executive P&L PDF" })
+          ),
+          /* @__PURE__ */ jsx("button", { type: "button", onClick: () => setCaModalOpen(false), className: "text-slate-400 hover:text-white cursor-pointer", children: "\u2715" })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "space-y-2", children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-[11px] text-slate-400 font-bold uppercase", children: "Select Audit Period" }),
+          /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-1.5", children: [
+            { id: "month", label: "Current Month" },
+            { id: "q1", label: "Q1 (Apr-Jun)" },
+            { id: "q2", label: "Q2 (Jul-Sep)" },
+            { id: "q3", label: "Q3 (Oct-Dec)" },
+            { id: "q4", label: "Q4 (Jan-Mar)" },
+            { id: "fy", label: "Full FY 2026-27" },
+            { id: "custom", label: "Custom Range" }
+          ].map((opt) => /* @__PURE__ */ jsx("button", {
+            key: opt.id,
+            type: "button",
+            onClick: () => setCaPeriodType(opt.id),
+            className: `px-2.5 py-1.5 rounded-lg font-semibold border cursor-pointer ${caPeriodType === opt.id ? "bg-blue-600 text-white border-blue-500" : "bg-slate-950 text-slate-300 border-slate-800"}`,
+            children: opt.label
+          })) })
+        ] }),
+        caPeriodType === "custom" && /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-2", children: [
+          /* @__PURE__ */ jsx("input", { type: "date", value: caCustomFrom, onChange: (ev) => setCaCustomFrom(ev.target.value), className: "h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-800 text-white" }),
+          /* @__PURE__ */ jsx("input", { type: "date", value: caCustomTo, onChange: (ev) => setCaCustomTo(ev.target.value), className: "h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-800 text-white" })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-1 text-[11px] text-slate-300", children: [
+          /* @__PURE__ */ jsx("div", { className: "font-bold text-white", children: "Included in 6-Sheet .xlsx Workbook:" }),
+          /* @__PURE__ */ jsx("div", { children: "1. Executive P&L Summary · 2. Complete Trip Register · 3. Itemized Expense Ledger" }),
+          /* @__PURE__ */ jsx("div", { children: "4. Vehicle Profitability · 5. Client Receivables Ledger · 6. GTA GST Register" })
+        ] }),
+        /* @__PURE__ */ jsx("input", {
+          type: "email",
+          value: caEmail,
+          onChange: (ev) => setCaEmail(ev.target.value),
+          placeholder: "CA Email Address (optional, for 1-click Email)",
+          className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-800 text-white"
+        }),
+        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 gap-2 pt-2 border-t border-slate-800", children: [
+          /* @__PURE__ */ jsx("a", { href: excelUrl, className: "py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-center", children: "\u2B07 Download Excel (.xlsx)" }),
+          /* @__PURE__ */ jsx("button", { type: "button", disabled: caSharing, onClick: () => handleShareCa("pdf"), className: "py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer", children: "\u{1F5A8} Print / Save PDF" }),
+          /* @__PURE__ */ jsx("button", { type: "button", disabled: caSharing, onClick: () => handleShareCa("whatsapp"), className: "py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold cursor-pointer", children: "\u{1F4AC} Share via WhatsApp" }),
+          /* @__PURE__ */ jsx("button", { type: "button", disabled: caSharing, onClick: () => handleShareCa("email"), className: "py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer", children: "\u2709 Email to CA" })
+        ] })
+      ] }) });
+    })()
   ] });
 }
 

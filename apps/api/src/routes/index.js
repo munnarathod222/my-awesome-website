@@ -29,6 +29,7 @@ import whatsappRouter from './whatsapp.js';
 import ownerInboxRouter from './ownerInbox.js';
 import ticketsRouter from './tickets.js';
 import calendarRouter from './calendar.js';
+import reportsRouter from './reports.js';
 import reservationsRouter from './reservations.js';
 import corridorsRouter from './corridors.js';
 import marketplaceRouter from './marketplace.js';
@@ -59,6 +60,8 @@ export default () => {
     router.use('/api/tickets', ticketsRouter);
     router.use('/calendar', calendarRouter);
     router.use('/api/calendar', calendarRouter);
+    router.use('/reports', reportsRouter);
+    router.use('/api/reports', reportsRouter);
     router.use('/bidding', bidsRouter);
     router.use('/whatsapp', whatsappRouter);
     router.use('/api/whatsapp', whatsappRouter);
