@@ -165,6 +165,7 @@ function LorryReceiptsPodHubPage() {
   const [groupBySameAddress, setGroupBySameAddress] = useState(true);
   const [slipPreviewGroups, setSlipPreviewGroups] = useState([]);
   const [slipLayout, setSlipLayout] = useState("a4_4up"); // 'a4_4up' | 'thermal_4x6'
+  const [shareBiltyData, setShareBiltyData] = useState(null);
   const [courierFilter, setCourierFilter] = useState("all");
   const [courierAddresses, setCourierAddresses] = useState([]);
   const [selectedCourierAddressId, setSelectedCourierAddressId] = useState("");
@@ -1380,16 +1381,16 @@ function LorryReceiptsPodHubPage() {
   };
   const handleShareWhatsApp = async (trip) => {
     const lrNum = getLrNumber(trip);
+    const tripCode = trip.trip_id || trip.id;
     const truck = trip.truck_number || "Assigned Vehicle";
     const driver = trip.driver_name || "Assigned Driver";
     const route = formatRoute(trip);
     const client = getClientName(trip);
-    const waWin = window.open("", "_blank");
-    let shareUrl = "";
+    let shareUrl = `${window.location.origin}/lr/${encodeURIComponent(tripCode)}`;
     try {
       const rawAuth = localStorage.getItem("pocketbase_auth");
-      const token = rawAuth ? (JSON.parse(rawAuth)?.token || "") : "";
-      const res = await fetch("/api/public/bilty/" + encodeURIComponent(trip.id) + "/share-link", {
+      const token = (rawAuth ? JSON.parse(rawAuth)?.token : "") || localStorage.getItem("jbc_auth_token") || "";
+      const res = await fetch("/hcgi/api/public/bilty/" + encodeURIComponent(tripCode) + "/share-link", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1399,17 +1400,17 @@ function LorryReceiptsPodHubPage() {
       const data = await res.json();
       if (res.ok && data?.url) shareUrl = data.url;
     } catch (_) {}
-    if (!shareUrl) {
-      if (waWin) waWin.close();
-      alert("Unable to generate Bilty share link. Please try again.");
-      return;
-    }
-    const msg = encodeURIComponent(
-      "*JAI BHAVANI CARGO*\n\u{1F4C4} *OFFICIAL LORRY RECEIPT / BILTY*\n\n\u{1F539} *LR Number:* #" + lrNum + "\n\u{1F539} *Client:* " + client + "\n\u{1F539} *Vehicle:* " + truck + "\n\u{1F539} *Driver:* " + driver + "\n\u{1F539} *Route:* " + route + "\n\u{1F539} *POD Status:* " + getPodStatus(trip) + "\n\nView & download verified Bilty / POD:\n" + shareUrl
-    );
-    const waHref = "https://api.whatsapp.com/send?text=" + msg;
-    if (waWin) waWin.location.href = waHref;
-    else window.open(waHref, "_blank");
+    setShareBiltyData({
+      trip,
+      lrNum,
+      tripCode,
+      truck,
+      driver,
+      route,
+      client,
+      podStatus: getPodStatus(trip),
+      shareUrl
+    });
   };
   const handlePrintLrIframe = () => {
     const content = document.getElementById("lr-printable-area");
@@ -3617,6 +3618,80 @@ function LorryReceiptsPodHubPage() {
               className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
             },
             "Print Now"
+          )
+        )
+      )
+    ),
+    shareBiltyData && /* @__PURE__ */ React.createElement(
+      "div",
+      { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4", onClick: (e) => { if (e.target === e.currentTarget) setShareBiltyData(null); } },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "w-full max-w-md rounded-2xl bg-slate-950 border border-slate-800 shadow-2xl overflow-hidden text-slate-100" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/70" },
+          /* @__PURE__ */ React.createElement(
+            "div",
+            null,
+            /* @__PURE__ */ React.createElement("h3", { className: "text-base font-bold text-white" }, "Share Digital Bilty / LR"),
+            /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, `LR #${shareBiltyData.lrNum} • ${shareBiltyData.client}`)
+          ),
+          /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setShareBiltyData(null), className: "text-slate-400 hover:text-white text-sm font-bold px-2 py-1 rounded-lg hover:bg-slate-800 cursor-pointer" }, "✕")
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "p-5 space-y-4 text-xs" },
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5" },
+            /* @__PURE__ */ React.createElement("div", { className: "flex justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Route:"), /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white" }, shareBiltyData.route)),
+            /* @__PURE__ */ React.createElement("div", { className: "flex justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Vehicle:"), /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, shareBiltyData.truck)),
+            /* @__PURE__ */ React.createElement("div", { className: "flex justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "POD Status:"), /* @__PURE__ */ React.createElement("span", { className: "font-bold text-emerald-400" }, shareBiltyData.podStatus))
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "space-y-1.5" },
+            /* @__PURE__ */ React.createElement("label", { className: "text-[11px] font-bold uppercase text-slate-400 block" }, "Public Bilty Verification Link"),
+            /* @__PURE__ */ React.createElement("input", { type: "text", readOnly: true, value: shareBiltyData.shareUrl, className: "w-full h-9 px-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-mono text-emerald-300 select-all" })
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1" },
+            /* @__PURE__ */ React.createElement(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                onClick: () => { navigator.clipboard.writeText(shareBiltyData.shareUrl); toast.success("Bilty link copied!"); },
+                className: "rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800 font-bold text-xs cursor-pointer"
+              },
+              "Copy Link"
+            ),
+            /* @__PURE__ */ React.createElement(
+              Button,
+              {
+                type: "button",
+                onClick: () => {
+                  const msg = encodeURIComponent(
+                    "*JAI BHAVANI CARGO*\n📄 *OFFICIAL LORRY RECEIPT / BILTY*\n\n🔹 *LR Number:* #" + shareBiltyData.lrNum + "\n🔹 *Trip ID:* " + shareBiltyData.tripCode + "\n🔹 *Client:* " + shareBiltyData.client + "\n🔹 *Vehicle:* " + shareBiltyData.truck + "\n🔹 *Driver:* " + shareBiltyData.driver + "\n🔹 *Route:* " + shareBiltyData.route + "\n🔹 *POD Status:* " + shareBiltyData.podStatus + "\n\nView & download verified Bilty / POD:\n" + shareBiltyData.shareUrl
+                  );
+                  window.open("https://api.whatsapp.com/send?text=" + msg, "_blank");
+                },
+                className: "rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+              },
+              "WhatsApp"
+            ),
+            /* @__PURE__ */ React.createElement(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                onClick: () => window.open(shareBiltyData.shareUrl, "_blank", "noopener,noreferrer"),
+                className: "rounded-xl border-amber-500/40 text-amber-300 hover:bg-amber-500/10 font-bold text-xs cursor-pointer"
+              },
+              "Open / PDF"
+            )
           )
         )
       )
