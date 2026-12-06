@@ -91,7 +91,7 @@ function createPinElement(category, label = "") {
 let gmapsLoader = null;
 function loadGoogleMapsFull() {
   if (typeof window === "undefined") return Promise.resolve(null);
-  if (window.google?.maps?.places?.AutocompleteSuggestion && window.google?.maps?.marker?.AdvancedMarkerElement) {
+  if (window.google?.maps?.Map) {
     return Promise.resolve(window.google.maps);
   }
   if (gmapsLoader) return gmapsLoader;
@@ -99,7 +99,7 @@ function loadGoogleMapsFull() {
     .then((r) => r.json())
     .then(async (cfg) => {
       if (!cfg?.enabled || !cfg?.browserKey) return null;
-      if (!window.google?.maps) {
+      if (!window.google?.maps?.Map) {
         await new Promise((res, rej) => {
           const sc = document.createElement("script");
           sc.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(cfg.browserKey)}&libraries=places,marker,geometry&v=weekly`;
@@ -111,7 +111,7 @@ function loadGoogleMapsFull() {
         });
       }
       if (window.google?.maps?.importLibrary) {
-        await Promise.all([
+        await Promise.allSettled([
           window.google.maps.importLibrary("maps"),
           window.google.maps.importLibrary("places"),
           window.google.maps.importLibrary("marker"),
@@ -199,23 +199,24 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     fetchLocations();
   }, []);
 
+  const [mapReady, setMapReady] = d.useState(false);
+
   // Initialize Google Map
   d.useEffect(() => {
     let cancelled = false;
     loadGoogleMapsFull().then((gmaps) => {
-      if (cancelled || !gmaps || !mapContainerRef.current || mapInstanceRef.current) return;
+      if (cancelled || !gmaps || !gmaps.Map || !mapContainerRef.current || mapInstanceRef.current) return;
       const map = new gmaps.Map(mapContainerRef.current, {
         center: { lat: 17.385, lng: 78.4867 },
         zoom: 6,
-        mapId: "DEMO_MAP_ID",
         mapTypeControl: true,
         streetViewControl: true,
         fullscreenControl: true,
         styles: [
-          { elementType: "geometry", stylers: [{ color: "#0b1120" }] },
-          { elementType: "labels.text.stroke", stylers: [{ color: "#0b1120" }] },
+          { elementType: "geometry", stylers: [{ color: "#0f172a" }] },
+          { elementType: "labels.text.stroke", stylers: [{ color: "#0f172a" }] },
           { elementType: "labels.text.fill", stylers: [{ color: "#94a3b8" }] },
-          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#1e3a8a" }] },
+          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#1d4ed8" }] },
           { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: "#1e293b" }] },
           { featureType: "water", elementType: "geometry", stylers: [{ color: "#020617" }] }
         ]
@@ -227,6 +228,10 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       });
 
       mapInstanceRef.current = map;
+      setMapReady(true);
+      setTimeout(() => {
+        try { gmaps.event.trigger(map, "resize"); map.setCenter({ lat: 17.385, lng: 78.4867 }); } catch (_) {}
+      }, 150);
     });
     return () => {
       cancelled = true;
@@ -353,7 +358,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       bounds.extend(pos);
 
       let marker;
-      if (gmaps.marker?.AdvancedMarkerElement) {
+      if (false && gmaps.marker?.AdvancedMarkerElement) {
         marker = new gmaps.marker.AdvancedMarkerElement({
           map,
           position: pos,
@@ -367,10 +372,13 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           if ((map.getZoom() || 6) < 12) map.setZoom(13);
         });
       } else {
+        const pinColor = (CAT_META[loc.category]?.color || "#6366f1");
+        const svgPin = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="40" viewBox="0 0 32 40"><path d="M16 0C7.163 0 0 7.163 0 16C0 27.25 16 40 16 40C16 40 32 27.25 32 16C32 7.163 24.837 0 16 0Z" fill="'+pinColor+'"/><circle cx="16" cy="15" r="6" fill="#0b1120"/><circle cx="16" cy="15" r="3" fill="#ffffff"/></svg>';
         marker = new gmaps.Marker({
           map,
           position: pos,
-          title: loc.name
+          title: loc.name,
+          icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svgPin), scaledSize: new gmaps.Size(32, 40) }
         });
         marker.addListener("click", () => {
           setTempPlace(null);
@@ -385,7 +393,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     if (visibleLocations.length > 0 && !bounds.isEmpty() && !selectedLoc) {
       map.fitBounds(bounds, 60);
     }
-  }, [visibleLocations, mapInstanceRef.current]);
+  }, [visibleLocations, mapReady]);
 
   // Unified Search (Saved Directory + Google Places New)
   const runUnifiedSearch = async (q) => {
@@ -571,7 +579,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     { className: embedded ? "relative w-full h-[76vh] min-h-[600px] rounded-2xl overflow-hidden border border-slate-800 bg-[#070b14]" : "relative w-full h-[calc(100vh-64px)] min-h-[620px] overflow-hidden bg-[#070b14]" },
 
     // Full-screen Map Canvas
-    h("div", { ref: mapContainerRef, className: "w-full h-full" }),
+    h("div", { ref: mapContainerRef, className: "w-full h-full", style: { width: "100%", height: embedded ? "76vh" : "calc(100vh - 64px)", minHeight: "600px" } }),
 
     // Floating Google Maps-Style Top Search & Category Bar
     h(
