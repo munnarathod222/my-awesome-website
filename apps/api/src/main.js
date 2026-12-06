@@ -454,6 +454,7 @@ app.use('/hcgi/api/employee/bank-details', bankRouter);
 // ── Public Truck QR Verification Endpoint ─────────────────────────────────────
 const handlePublicTruckVerification = async (req, res) => {
   try {
+    const { default: pb } = await import('./utils/pocketbaseClient.js');
     const raw = String(req.params.token || '').trim();
     const norm = raw.replace(/[^A-Z0-9]/gi, '').toUpperCase();
     const trucks = await pb.collection('trucks').getFullList({ $autoCancel: false }).catch(() => []);
