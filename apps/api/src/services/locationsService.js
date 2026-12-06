@@ -156,7 +156,7 @@ async function readFromSupabaseStorage() {
   const key = getSupabaseStorageKey();
   if (!key) return null;
   try {
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store.json`, {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store_v2.json`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
     });
     if (!res.ok) return null;
@@ -173,7 +173,7 @@ async function writeToSupabaseStorage(list) {
   if (!key) return false;
   try {
     const body = JSON.stringify(list || [], null, 2);
-    let res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store.json`, {
+    let res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store_v2.json`, {
       method: 'POST',
       headers: {
         apikey: key,
@@ -184,7 +184,7 @@ async function writeToSupabaseStorage(list) {
       body,
     });
     if (!res.ok) {
-      res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store.json`, {
+      res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store_v2.json`, {
         method: 'PUT',
         headers: {
           apikey: key,
@@ -205,7 +205,7 @@ async function writeToSupabaseStorage(list) {
   }
 }
 
-const SETTINGS_LEDGER_KEY = 'jbc_custom_locations_v1';
+const SETTINGS_LEDGER_KEY = 'jbc_custom_locations_v2';
 
 async function readLocationsFromSettingsLedger() {
   try {
@@ -241,10 +241,17 @@ async function listFromPb() {
     const ok = await ensurePbLocationsCollection();
     if (!ok) return null;
     const recs = await pb.collection('custom_locations').getFullList({ sort: '-updated', $autoCancel: false });
+    const AUTO_SEEDED_IDS = new Set([
+      '491c9882-1816-4d37-ad59-ffe7f4f02084',
+      '415f916e-3ead-41a3-a5a8-ed7261d83652',
+      '59fc6bbf-d7ec-4a30-99b4-ec1c6c7cdd24',
+      '72ea2899-b892-4fa7-b4ae-44390695a3a8',
+      '223d61bb-bfb9-4426-ae41-6d20aed328db',
+    ]);
     return (recs || []).map((r) => {
       const p = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload || {});
       return { ...p, id: p.id || r.loc_id || r.id };
-    });
+    }).filter((r) => !AUTO_SEEDED_IDS.has(r.id));
   } catch (err) {
     logger.warn('[LocationsService] PocketBase list failed:', err.message);
     return null;
