@@ -60,8 +60,15 @@ function normalizeRecord(payload, existing = null) {
     throw err;
   }
   const name = String(payload.name ?? existing?.name ?? '').trim();
-  const lat = Number(payload.lat ?? existing?.lat);
-  const lng = Number(payload.lng ?? existing?.lng);
+  let lat = Number(payload.lat ?? existing?.lat);
+  let lng = Number(payload.lng ?? existing?.lng);
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) && (payload.google_maps_url || payload.map_url || payload.location_url)) {
+    const parsed = parseLatLngFromMapUrl(payload.google_maps_url || payload.map_url || payload.location_url);
+    if (parsed) {
+      lat = parsed[0];
+      lng = parsed[1];
+    }
+  }
   if (!name) {
     const err = new Error('Facility name is required.');
     err.statusCode = 400;
@@ -101,6 +108,7 @@ function normalizeRecord(payload, existing = null) {
     internal_rating,
     gate_notes: String(payload.gate_notes ?? existing?.gate_notes ?? '').trim(),
     linked_client_id: payload.linked_client_id !== undefined ? (payload.linked_client_id || null) : (existing?.linked_client_id || null),
+    linked_contact_id: payload.linked_contact_id !== undefined ? (payload.linked_contact_id || null) : (existing?.linked_contact_id || null),
     created_at: existing?.created_at || new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

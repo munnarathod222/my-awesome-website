@@ -2,6 +2,77 @@ import{r as h,j as e,ak as me,ad as ee,a0 as qe,ao as ae,a_ as Ne,ae as se,as as
 
 // Master Architecture for Jai Bhavani Cargo Transport CRM & Fleet Service Directory
 
+function inferLocationCategory(mainGroup = "", primaryCategory = "") {
+  const txt = `${mainGroup} ${primaryCategory}`.toLowerCase();
+  if (txt.includes("fuel") || txt.includes("diesel") || txt.includes("petrol")) return "FUEL_PUMP";
+  if (txt.includes("repair") || txt.includes("mechanic") || txt.includes("electrician") || txt.includes("puncture") || txt.includes("showroom") || txt.includes("spare") || txt.includes("bodywork") || txt.includes("crane") || txt.includes("hydraulic") || txt.includes("washing") || txt.includes("service")) return "SERVICE_CENTER";
+  if (txt.includes("warehouse") || txt.includes("godown")) return "WAREHOUSE";
+  if (txt.includes("industry") || txt.includes("factory") || txt.includes("plant")) return "INDUSTRY";
+  if (txt.includes("hub")) return "HUB";
+  return "CLIENT_SITE";
+}
+
+function getContactsAuthHeaders() {
+  try {
+    const raw = localStorage.getItem("pocketbase_auth");
+    if (raw) {
+      const t = JSON.parse(raw)?.token;
+      if (t) return { Authorization: "Bearer " + t };
+    }
+    const appRaw = localStorage.getItem("app_auth_user");
+    if (appRaw) {
+      const o = JSON.parse(appRaw);
+      const t2 = o?.token || o?.staff_token;
+      if (t2) return { Authorization: "Bearer " + t2 };
+    }
+  } catch (_) {}
+  return {};
+}
+
+async function syncContactToLocationDirectory(contactRec, opts = {}) {
+  const lat = Number(opts.lat ?? contactRec?.lat);
+  const lng = Number(opts.lng ?? contactRec?.lng);
+  const mapUrl = opts.google_maps_url || contactRec?.google_maps_url || contactRec?.google_map_link || contactRec?.maps_url || "";
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+  const hasUrlCoords = /(?:query=|q=|@)(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.test(String(mapUrl));
+  if (!hasCoords && !hasUrlCoords) return null;
+
+  const payload = {
+    name: (contactRec?.company_name || contactRec?.organisation_name || contactRec?.contact_person || "Contact Place").trim(),
+    category: opts.category || inferLocationCategory(contactRec?.main_group, contactRec?.primary_category || contactRec?.contact_type),
+    ...(hasCoords ? { lat, lng } : {}),
+    google_maps_url: mapUrl,
+    google_place_id: opts.place_id || contactRec?.place_id || null,
+    address: (contactRec?.physical_address || "").trim(),
+    city: (contactRec?.city || "").trim(),
+    contact_name: (contactRec?.contact_person || contactRec?.company_name || "").trim(),
+    contact_phone: (contactRec?.phone_number || "").split(/[,;\/\n]+/)[0]?.trim() || "",
+    gate_notes: (contactRec?.notes || "").trim(),
+    linked_contact_id: contactRec?.id || null
+  };
+
+  const existingLocId = opts.linked_location_id || contactRec?.linked_location_id || "";
+  const url = existingLocId ? `/api/locations/${encodeURIComponent(existingLocId)}` : "/api/locations";
+  const method = existingLocId ? "PUT" : "POST";
+  let res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json", ...getContactsAuthHeaders() },
+    body: JSON.stringify(payload)
+  });
+  if (existingLocId && res.status === 404) {
+    res = await fetch("/api/locations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getContactsAuthHeaders() },
+      body: JSON.stringify(payload)
+    });
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || "Failed to add contact to Locations Directory");
+  }
+  return json.data || null;
+}
+
 const TRUCK_BRANDS_MASTER = [
   "Ashok Leyland",
   "Tata Motors",
@@ -616,6 +687,8 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
   const [googleMapsUrl, setGoogleMapsUrl] = useState("");
   const [pinCoords, setPinCoords] = useState({ lat: null, lng: null, place_id: "" });
   const [pinPickerOpen, setPinPickerOpen] = useState(false);
+  const [addToLocationDir, setAddToLocationDir] = useState(false);
+  const [locationDirCat, setLocationDirCat] = useState("SERVICE_CENTER");
   const [mainGroup, setMainGroup] = useState("Fleet Repairs & Services");
   const [primaryCategory, setPrimaryCategory] = useState("Mechanic");
   const [secondaryCategories, setSecondaryCategories] = useState([]);
@@ -665,6 +738,8 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
       setWorkingHours(contact.working_hours || "8:00 AM - 9:00 PM");
       const cleanNotes = (contact.notes || "").replace(/<!--\s*MAPS_URL:[^>]*-->/gi, "").replace(/\[Location:\s*[^\]]+\]/gi, "").replace(/\[Finance:\s*[^\]]+\]/gi, "").trim();
       setInternalNotes(cleanNotes);
+      setAddToLocationDir(Boolean(contact.linked_location_id));
+      setLocationDirCat(inferLocationCategory(contact.main_group, contact.primary_category || contact.contact_type));
     } else {
       setCompanyName("");
       setOrganisationName("");
@@ -688,6 +763,8 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
       setServiceSpecialisations(["Engine Diagnostic & Overhaul"]);
       setEmergencyAvailable(true);
       setRoadsideService(true);
+      setAddToLocationDir(false);
+      setLocationDirCat("SERVICE_CENTER");
       setIsPreferred(false);
       setVerificationStatus("verified");
       setWorkingHours("8:00 AM - 9:00 PM");
@@ -796,12 +873,33 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
         notes: finalNotes,
         created_by: currentUser?.id || ""
       };
+      let savedRec = null;
       if (contact && contact.id) {
-        await pb.collection("contacts").update(contact.id, payload, { $autoCancel: false });
+        savedRec = await pb.collection("contacts").update(contact.id, payload, { $autoCancel: false });
         toast.success(`Contact "${companyName}" updated successfully!`);
       } else {
-        await pb.collection("contacts").create(payload, { $autoCancel: false });
+        savedRec = await pb.collection("contacts").create(payload, { $autoCancel: false });
         toast.success(`Contact "${companyName}" created successfully!`);
+      }
+      if (addToLocationDir && savedRec) {
+        try {
+          const syncedLoc = await syncContactToLocationDirectory(savedRec, {
+            category: locationDirCat,
+            lat: pinCoords.lat,
+            lng: pinCoords.lng,
+            place_id: pinCoords.place_id,
+            google_maps_url: mapUrl,
+            linked_location_id: contact?.linked_location_id || ""
+          });
+          if (syncedLoc?.id) {
+            await pb.collection("contacts").update(savedRec.id, { linked_location_id: syncedLoc.id }, { $autoCancel: false }).catch(() => {});
+            toast.success("Synced to Locations Directory Map!");
+          } else {
+            toast.info("Contact saved. Drop a Map Pin to add it to Locations Directory.");
+          }
+        } catch (locErr) {
+          toast.error(locErr?.message || "Contact saved, but map sync failed");
+        }
       }
       onSuccess();
       onClose();
@@ -1033,6 +1131,27 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
                 ]
               }
             )
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "p-3 rounded-xl bg-cyan-500/5 border border-cyan-500/25 space-y-2.5 mt-2", children: [
+            /* @__PURE__ */ jsxs("label", { className: "flex items-center gap-2 cursor-pointer", children: [
+              /* @__PURE__ */ jsx("input", { type: "checkbox", checked: addToLocationDir, onChange: (e2) => {
+                const checked = e2.target.checked;
+                setAddToLocationDir(checked);
+                if (checked) setLocationDirCat(inferLocationCategory(mainGroup, primaryCategory));
+              }, className: "rounded text-cyan-400 focus:ring-0" }),
+              /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-cyan-300", children: "📍 Also Add / Sync to Locations Directory Map" })
+            ] }),
+            addToLocationDir && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-[11px] text-slate-400 shrink-0", children: "Map Category:" }),
+              /* @__PURE__ */ jsxs("select", { value: locationDirCat, onChange: (e2) => setLocationDirCat(e2.target.value), className: "flex-1 h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200", children: [
+                /* @__PURE__ */ jsx("option", { value: "SERVICE_CENTER", children: "🔧 Service Center / Mechanic" }),
+                /* @__PURE__ */ jsx("option", { value: "WAREHOUSE", children: "🏭 Warehouse" }),
+                /* @__PURE__ */ jsx("option", { value: "HUB", children: "🚚 Transport Hub" }),
+                /* @__PURE__ */ jsx("option", { value: "FUEL_PUMP", children: "⛽ Fuel Pump" }),
+                /* @__PURE__ */ jsx("option", { value: "INDUSTRY", children: "🏗️ Industry / Factory" }),
+                /* @__PURE__ */ jsx("option", { value: "CLIENT_SITE", children: "🏢 Client Site" })
+              ] })
+            ] })
           ] })
         ] })
       ] }),
@@ -1133,7 +1252,7 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
                 children: "Add Subcategory"
               }
             )
-          ] })
+          ] }),
         ] })
       ] }),
       activeTab === "service" && /* @__PURE__ */ jsxs("div", { className: "space-y-4 animate-in fade-in duration-150", children: [
@@ -1300,7 +1419,7 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
               /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-amber-300 block", children: "\u2B50 Preferred Vendor" }),
               /* @__PURE__ */ jsx("span", { className: "text-[10px] text-slate-400", children: "High priority dispatch status" })
             ] })
-          ] })
+          ] }),
         ] })
       ] }),
       activeTab === "corporate" && /* @__PURE__ */ jsxs("div", { className: "space-y-4 animate-in fade-in duration-150", children: [
@@ -1425,6 +1544,10 @@ function te(r){if(!r)return"";const p=[r.company_name,r.physical_address,r.wareh
 
 function Sa({ isOpen, onClose, contact, onEdit, imports }) {
   const { e, h, Dialog, DialogContent, DialogHeader, DialogTitle, Button, Badge, Phone, Mail, MapPin, Wrench, Building, Copy, Share2, Check, ExternalLink, ShieldCheck, Star } = imports;
+  const [viewPinOpen, setViewPinOpen] = h.useState(false);
+  const [addingToMap, setAddingToMap] = h.useState(false);
+  const [linkedLocId, setLinkedLocId] = h.useState(contact?.linked_location_id || "");
+  h.useEffect(() => { setLinkedLocId(contact?.linked_location_id || ""); }, [contact?.id, contact?.linked_location_id]);
   if (!contact) return null;
   const brands = safeParseArray(contact.truck_brands);
   const subcats = safeParseArray(contact.subcategories);
@@ -1525,7 +1648,7 @@ Shared via Jai Bhavani Cargo Fleet CRM`
           contact.workshop_type && /* @__PURE__ */ jsxs("span", { className: "px-3 py-1 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 capitalize", children: [
             contact.workshop_type,
             " Centre"
-          ] })
+          ] }),
         ] })
       ] }),
       (subcats.length > 0 || specs.length > 0) && /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-4", children: [
@@ -1606,7 +1729,38 @@ Shared via Jai Bhavani Cargo Fleet CRM`
         /* @__PURE__ */ jsx("span", { children: "\u{1F4CB}" }),
         " Copy Dossier"
       ] }),
-      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+      /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [
+        /* @__PURE__ */ jsxs(Button, {
+          type: "button",
+          variant: "outline",
+          disabled: addingToMap,
+          onClick: async () => {
+            const hasCoords = Number(contact.lat) && Number(contact.lng);
+            const hasUrlCoords = /(?:query=|q=|@)(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.test(String(mapsUrl || ""));
+            if (!hasCoords && !hasUrlCoords) {
+              setViewPinOpen(true);
+              return;
+            }
+            setAddingToMap(true);
+            try {
+              const loc = await syncContactToLocationDirectory(contact, { google_maps_url: mapsUrl, linked_location_id: linkedLocId });
+              if (loc?.id) {
+                setLinkedLocId(loc.id);
+                await W.collection("contacts").update(contact.id, { linked_location_id: loc.id }, { $autoCancel: false }).catch(() => {});
+                S.success(linkedLocId ? "Updated on Locations Directory Map!" : "Added to Locations Directory Map!");
+              }
+            } catch (err) {
+              S.error(err?.message || "Failed to add to Locations Directory");
+            } finally {
+              setAddingToMap(false);
+            }
+          },
+          className: linkedLocId ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300 text-xs font-bold gap-1.5" : "border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold gap-1.5",
+          children: [
+            /* @__PURE__ */ jsx("span", { children: linkedLocId ? "✓" : "📍" }),
+            addingToMap ? "Syncing..." : linkedLocId ? "On Locations Map" : "Add to Map"
+          ]
+        }),
         /* @__PURE__ */ jsxs(Button, { onClick: shareWhatsApp, className: "bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5 shadow-md", children: [
           /* @__PURE__ */ jsx("span", { children: "\u{1F4AC}" }),
           " WhatsApp"
@@ -1619,7 +1773,39 @@ Shared via Jai Bhavani Cargo Fleet CRM`
           " Edit Record"
         ] })
       ] })
-    ] })
+    ] }),
+    /* @__PURE__ */ jsx(GoogleMapsPinPickerModal, {
+      isOpen: viewPinOpen,
+      onClose: () => setViewPinOpen(false),
+      initialLat: contact.lat,
+      initialLng: contact.lng,
+      initialAddress: displayAddr || contact.company_name,
+      title: `Pin "${contact.company_name}" for Locations Directory`,
+      onConfirm: async (res) => {
+        setAddingToMap(true);
+        try {
+          const loc = await syncContactToLocationDirectory(contact, {
+            lat: res.lat,
+            lng: res.lng,
+            place_id: res.place_id,
+            google_maps_url: res.google_maps_url,
+            linked_location_id: linkedLocId
+          });
+          await W.collection("contacts").update(contact.id, {
+            lat: res.lat,
+            lng: res.lng,
+            google_maps_url: res.google_maps_url,
+            ...(loc?.id ? { linked_location_id: loc.id } : {})
+          }, { $autoCancel: false }).catch(() => {});
+          if (loc?.id) setLinkedLocId(loc.id);
+          S.success("Pinned & added to Locations Directory Map!");
+        } catch (err) {
+          S.error(err?.message || "Failed to add contact pin");
+        } finally {
+          setAddingToMap(false);
+        }
+      }
+    })
   ] }) });
 }
 
@@ -1931,7 +2117,7 @@ function CrmDirectoryMain({ imports, onOpenEdit, onOpenDetail, onOpenExport, onO
                 children: "\u{1F5C2}\uFE0F Cards"
               }
             )
-          ] })
+          ] }),
         ] })
       ] }),
       selectedIds.length > 0 && /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row items-center justify-between gap-3 p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-xs", children: [
