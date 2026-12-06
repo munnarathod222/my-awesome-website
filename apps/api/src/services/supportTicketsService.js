@@ -1,8 +1,33 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pb from '../utils/pocketbaseClient.js';
 import getWorkforceDb from './supabaseWorkforceClient.js';
 import { escalateToOwner, resolvePrimaryOwner } from './escalationLedgerService.js';
 import logger from '../utils/logger.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const STORE_FILE = path.resolve(__dirname, '../../../../data/support_tickets_store.json');
+
+function readLocalStore() {
+  try {
+    if (fs.existsSync(STORE_FILE)) {
+      const d = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+      if (d && Array.isArray(d.tickets)) return { tickets: d.tickets, messages: Array.isArray(d.messages) ? d.messages : [] };
+    }
+  } catch (_) {}
+  return { tickets: [], messages: [] };
+}
+
+function writeLocalStore(store) {
+  try {
+    const dir = path.dirname(STORE_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), 'utf8');
+  } catch (_) {}
+}
 
 export const VALID_CATEGORIES = new Set(['DELAY', 'DAMAGE', 'POD', 'BILLING', 'DRIVER', 'OTHER']);
 export const VALID_PRIORITIES = new Set(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
@@ -62,7 +87,7 @@ async function ensurePbCollections() {
         await pb.collections.create({
           name: 'support_tickets',
           type: 'base',
-          schema: [
+          fields: [
             { name: 'ticket_id', type: 'text', required: true },
             { name: 'ticket_number', type: 'text', required: false },
             { name: 'client_id', type: 'text', required: false },
@@ -85,7 +110,7 @@ async function ensurePbCollections() {
         await pb.collections.create({
           name: 'ticket_messages',
           type: 'base',
-          schema: [
+          fields: [
             { name: 'msg_id', type: 'text', required: true },
             { name: 'ticket_id', type: 'text', required: true },
             { name: 'payload', type: 'json', required: false },
@@ -111,14 +136,15 @@ async function listTicketsRaw() {
   await ensurePbCollections();
   try {
     const recs = await pb.collection('support_tickets').getFullList({ sort: '-created', $autoCancel: false });
-    return (recs || []).map((r) => {
+    const pbTickets = (recs || []).map((r) => {
       const p = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload || {});
       return { ...p, id: p.id || r.ticket_id || r.id };
     });
+    if (pbTickets.length > 0) return pbTickets;
   } catch (e) {
     logger.warn('[SupportTickets] PB list error:', e.message);
-    return [];
   }
+  return readLocalStore().tickets;
 }
 
 async function listMessagesRaw(ticketId) {
@@ -142,12 +168,12 @@ async function listMessagesRaw(ticketId) {
       sort: 'created',
       $autoCancel: false,
     });
-    return (recs || [])
+    const pbMsgs = (recs || [])
       .map((r) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload || {})))
       .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
-  } catch {
-    return [];
-  }
+    if (pbMsgs.length > 0) return pbMsgs;
+  } catch (_) {}
+  return readLocalStore().messages.filter((m) => m.ticket_id === ticketId);
 }
 
 async function saveTicketRecord(ticket, isNew = false) {
@@ -185,6 +211,11 @@ async function saveTicketRecord(ticket, isNew = false) {
   } catch (err) {
     logger.warn('[SupportTickets] PB save warning:', err.message);
   }
+  const store = readLocalStore();
+  const idx = store.tickets.findIndex((t) => t.id === ticket.id);
+  if (idx >= 0) store.tickets[idx] = ticket;
+  else store.tickets.unshift(ticket);
+  writeLocalStore(store);
   return ticket;
 }
 
@@ -208,6 +239,9 @@ async function saveMessageRecord(msg) {
   } catch (err) {
     logger.warn('[SupportTickets] PB message save warning:', err.message);
   }
+  const store = readLocalStore();
+  store.messages.push(msg);
+  writeLocalStore(store);
   return msg;
 }
 

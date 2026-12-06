@@ -115,7 +115,7 @@ async function ensurePbLocationsCollection() {
       await pb.collections.create({
         name: 'custom_locations',
         type: 'base',
-        schema: [
+        fields: [
           { name: 'loc_id', type: 'text', required: true },
           { name: 'name', type: 'text', required: false },
           { name: 'category', type: 'text', required: false },
