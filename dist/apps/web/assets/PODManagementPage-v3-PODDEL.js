@@ -163,7 +163,7 @@ function LorryReceiptsPodHubPage() {
   const [extraLrInput, setExtraLrInput] = useState("");
   const [selectedTripIds, setSelectedTripIds] = useState([]);
   const [groupBySameAddress, setGroupBySameAddress] = useState(true);
-  const [slipPreviewGroups, setSlipPreviewGroups] = useState(null);
+  const [slipPreviewGroups, setSlipPreviewGroups] = useState([]);
   const [slipLayout, setSlipLayout] = useState("a4_4up"); // 'a4_4up' | 'thermal_4x6'
   const [courierFilter, setCourierFilter] = useState("all");
   const [courierAddresses, setCourierAddresses] = useState([]);
@@ -3529,7 +3529,7 @@ function LorryReceiptsPodHubPage() {
         "Clear"
       )
     ),
-    slipPreviewGroups.length > 0 && /* @__PURE__ */ React.createElement(
+    Array.isArray(slipPreviewGroups) && slipPreviewGroups.length > 0 && /* @__PURE__ */ React.createElement(
       "div",
       { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" },
       /* @__PURE__ */ React.createElement(
