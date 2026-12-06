@@ -6999,6 +6999,7 @@ app.use('/api/owner-inbox', ownerInboxRouter);
 app.use('/hcgi/api/owner-inbox', ownerInboxRouter);
 app.use('/api/public/bilty', publicBiltyRouter);
 app.use('/hcgi/api/public/bilty', publicBiltyRouter);
+app.use('/lr', publicBiltyRouter);
 app.use('/api/locations', locationsRouter);
 app.use('/hcgi/api/locations', locationsRouter);
 app.use('/api/workforce', workforceRouter);
