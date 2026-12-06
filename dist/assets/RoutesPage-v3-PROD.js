@@ -1,5 +1,5 @@
 import TripOverviewCalculator from"./TripOverviewCalculator-v2-CLEAN.js";
-const JbcLocationsMapLazy=h.lazy(()=>import("./LocationsDirectoryPage-JBC1.js?v=20261206_mapfix2"));import{r as h,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";
+const JbcLocationsMapLazy=h.lazy(()=>import("./LocationsDirectoryPage-JBC1.js?v=20261206_leaflet1"));import{r as h,j as e,aw as ae,ai as $e,be as fe,cK as be,aR as Fe,aU as Ze,bs as Qe,cp as de,ag as et,aK as Re,at as Pe,bb as tt,b_ as st,ae as rt,n as W,aq as Y,bT as Te,a2 as Me,cr as I,a6 as at,cA as Ae,by as ot,ap as nt,c1 as lt,c2 as dt,c3 as it}from"./vendor-react-Bs5V2qFE.js";import{C as m,ag as k,w as R,B as L,n as ct,s as xt,v as De,x as Le,O as A,l as g,I as Se,S as ie,e as ce,g as xe,h as me,i as P,o as Ke,y as ue,z as pe,A as G,E as x,F as he,G as c,t as F,p as ge}from"./index-F7L3R9.js";
 import{D as JbcDialog,a as JbcDialogContent}from"./index-F7L3R9.js";import{A as mt,a as ut,b as pt,c as ht,d as gt,e as ft,f as bt,g as jt}from"./alert-dialog-BoC_xsw5.js";import{R as Nt}from"./RouteModal-v2-AUTH.js";import{f as U}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
 const JBC_SHORT_CODES = {
   hyderabad: "HYD", bengaluru: "BLR", bangalore: "BLR", mumbai: "BOM",
@@ -233,77 +233,84 @@ function PlaceAutocompleteInput({ value, textValue = "", onSelect, onTextChange,
 }
 
 
+function jbcDecodePolyline(str) {
+  if (!str) return [];
+  let index = 0, lat = 0, lng = 0, coords = [];
+  while (index < str.length) {
+    let b, shift = 0, result = 0;
+    do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+    shift = 0; result = 0;
+    do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+    coords.push([lat / 1e5, lng / 1e5]);
+  }
+  return coords;
+}
+let jbcLeafletModalPromise = null;
+function jbcLoadLeafletModal() {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (jbcLeafletModalPromise) return jbcLeafletModalPromise;
+  jbcLeafletModalPromise = new Promise((res, rej) => {
+    if (!document.getElementById("jbc-leaflet-css")) {
+      const l = document.createElement("link");
+      l.id = "jbc-leaflet-css"; l.rel = "stylesheet"; l.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      document.head.appendChild(l);
+    }
+    const sc = document.createElement("script");
+    sc.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; sc.async = true;
+    sc.onload = () => res(window.L || null); sc.onerror = rej;
+    document.head.appendChild(sc);
+  }).catch(() => { jbcLeafletModalPromise = null; return null; });
+  return jbcLeafletModalPromise;
+}
 function RouteMapPreview({ originPoint, destinationPoint, viaPoints = [], overviewPolyline = "" }) {
   const mapRef = h.useRef(null);
+  const instRef = h.useRef(null);
   const hasRoute = Boolean(overviewPolyline || (originPoint?.lat && destinationPoint?.lat));
 
   h.useEffect(() => {
     if (!hasRoute || !mapRef.current) return;
     let cancelled = false;
-    jbcLoadPlacesLib().then(() => {
-      if (cancelled || !mapRef.current || !window.google?.maps) return;
-      const gmaps = window.google.maps;
-      const center = originPoint?.lat ? { lat: Number(originPoint.lat), lng: Number(originPoint.lng) } : { lat: 17.385, lng: 78.4867 };
-      const map = new gmaps.Map(mapRef.current, {
-        center,
-        zoom: 6,
-        mapTypeControl: false,
-        streetViewControl: false,
-        fullscreenControl: true,
-        styles: [
-          { elementType: "geometry", stylers: [{ color: "#0f172a" }] },
-          { elementType: "labels.text.stroke", stylers: [{ color: "#0f172a" }] },
-          { elementType: "labels.text.fill", stylers: [{ color: "#94a3b8" }] },
-          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#1d4ed8" }] },
-          { featureType: "water", elementType: "geometry", stylers: [{ color: "#020617" }] }
-        ]
-      });
-      const bounds = new gmaps.LatLngBounds();
-      if (overviewPolyline && gmaps.geometry?.encoding?.decodePath) {
-        const path = gmaps.geometry.encoding.decodePath(overviewPolyline);
-        if (path && path.length > 0) {
-          new gmaps.Polyline({
-            path,
-            geodesic: true,
-            strokeColor: "#38bdf8",
-            strokeOpacity: 0.95,
-            strokeWeight: 4,
-            map
-          });
-          path.forEach(p => bounds.extend(p));
+    jbcLoadLeafletModal().then(L => {
+      if (cancelled || !L || !mapRef.current) return;
+      if (instRef.current) { try { instRef.current.remove(); } catch (_) {} instRef.current = null; }
+      const map = L.map(mapRef.current, { center: [17.385, 78.4867], zoom: 6, zoomControl: true });
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(map);
+      const pts = [];
+      if (overviewPolyline) {
+        const path = jbcDecodePolyline(overviewPolyline);
+        if (path.length > 0) {
+          L.polyline(path, { color: "#38bdf8", weight: 4, opacity: 0.95 }).addTo(map);
+          path.forEach(p => pts.push(p));
         }
       }
-      if (originPoint?.lat && originPoint?.lng) {
-        const pos = { lat: Number(originPoint.lat), lng: Number(originPoint.lng) };
-        new gmaps.Marker({ position: pos, map, label: "A", title: originPoint.city || "Origin" });
-        bounds.extend(pos);
-      }
-      (viaPoints || []).forEach((vp, i) => {
-        if (vp?.lat && vp?.lng) {
-          const pos = { lat: Number(vp.lat), lng: Number(vp.lng) };
-          new gmaps.Marker({ position: pos, map, label: String(i + 1), title: vp.city || ("Via " + (i + 1)) });
-          bounds.extend(pos);
-        }
-      });
-      if (destinationPoint?.lat && destinationPoint?.lng) {
-        const pos = { lat: Number(destinationPoint.lat), lng: Number(destinationPoint.lng) };
-        new gmaps.Marker({ position: pos, map, label: "B", title: destinationPoint.city || "Destination" });
-        bounds.extend(pos);
-      }
-      if (!bounds.isEmpty()) map.fitBounds(bounds, 28);
+      const addPin = (lat, lng, lbl, col) => {
+        const icon = L.divIcon({
+          className: "jbc-m-pin",
+          html: '<div style="width:22px;height:22px;border-radius:999px;background:'+col+';color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #0f172a;box-shadow:0 2px 6px rgba(0,0,0,.5);transform:translate(-50%,-50%);">'+lbl+'</div>',
+          iconSize: [0, 0]
+        });
+        L.marker([lat, lng], { icon }).addTo(map);
+        pts.push([lat, lng]);
+      };
+      if (originPoint?.lat && originPoint?.lng) addPin(Number(originPoint.lat), Number(originPoint.lng), "A", "#10b981");
+      (viaPoints || []).forEach((vp, i) => { if (vp?.lat && vp?.lng) addPin(Number(vp.lat), Number(vp.lng), String(i + 1), "#f59e0b"); });
+      if (destinationPoint?.lat && destinationPoint?.lng) addPin(Number(destinationPoint.lat), Number(destinationPoint.lng), "B", "#ef4444");
+      if (pts.length > 0) map.fitBounds(pts, { padding: [24, 24] });
+      instRef.current = map;
+      setTimeout(() => { try { map.invalidateSize(); } catch (_) {} }, 120);
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; if (instRef.current) { try { instRef.current.remove(); } catch (_) {} instRef.current = null; } };
   }, [hasRoute, overviewPolyline, originPoint?.lat, originPoint?.lng, destinationPoint?.lat, destinationPoint?.lng, JSON.stringify((viaPoints || []).map(v => v?.placeId || v?.city || ""))]);
 
   if (!hasRoute) return null;
-  return e.jsxs("div", {
+  return e.jsx("div", {
     className: "rounded-xl border border-slate-700/80 overflow-hidden bg-slate-950",
-    children: [
-      e.jsx("div", { ref: mapRef, className: "w-full h-44" })
-    ]
+    children: e.jsx("div", { ref: mapRef, className: "w-full h-44", style: { width: "100%", height: "176px" } })
   });
 }
-
 function vt(i=[],C=[]){
   const f=Array.isArray(C)?C:[],l={};
   (Array.isArray(i)?i:[]).forEach(r=>{
