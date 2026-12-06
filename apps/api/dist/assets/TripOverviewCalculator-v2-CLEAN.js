@@ -63,6 +63,8 @@ function gs(){const s=a,ia=Qe,ca=U,de=k,ma=Xe,ua=Ge,pa=Je,ba=Ue,xa=he,fa=Ye,ga=Z
 [gmDest,setGmDest]=s.useState(""),
 [gmStops,setGmStops]=s.useState([]),
 [gmResult,setGmResult]=s.useState(null),
+[dirLocations,setDirLocations]=s.useState([]);
+s.useEffect(()=>{fetch("/api/locations").then(r=>r.json()).then(d=>{if(d&&d.success&&Array.isArray(d.data))setDirLocations(d.data)}).catch(()=>{})},[]);
 [gmLoading,setGmLoading]=s.useState(!1),
 [gmSavingPreset,setGmSavingPreset]=s.useState(!1),
 [ghatApplied,setGhatApplied]=s.useState(!1),
@@ -232,18 +234,32 @@ a.createElement(S,{className:"border-border bg-slate-900/80 shadow-sm overflow-h
       a.createElement("div",{className:"lg:col-span-5 space-y-2.5"},
         a.createElement("div",{className:"space-y-1"},
           a.createElement("label",{className:"text-[10px] font-bold uppercase text-slate-400"},"Origin (India Places)"),
-          a.createElement("input",{ref:originInputRef,type:"text",value:gmOrigin,onChange:e=>setGmOrigin(e.target.value),placeholder:"e.g. Hyderabad, Telangana",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"})
+          a.createElement("input",{ref:originInputRef,type:"text",value:gmOrigin,onChange:e=>setGmOrigin(e.target.value),placeholder:"e.g. Hyderabad, Telangana",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
+          dirLocations.length>0&&a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmOrigin(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
+            a.createElement("option",{value:""},"📍 Pick Origin from Locations Directory ("+dirLocations.length+")..."),
+            dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"))
+          )
         ),
         gmStops.map((stp,idx)=>a.createElement("div",{key:idx,className:"flex items-center gap-1.5"},
           a.createElement("input",{type:"text",value:stp,onChange:e=>setGmStops(prev=>prev.map((x,i)=>i===idx?e.target.value:x)),placeholder:`Stop #${idx+1} (City / Industrial Area)`,className:"flex-1 h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
           a.createElement("button",{type:"button",onClick:()=>setGmStops(prev=>prev.filter((_,i)=>i!==idx)),className:"h-8 px-2 rounded-lg bg-rose-500/15 text-rose-400 text-xs font-bold cursor-pointer"},"✕")
         )),
         a.createElement("div",{className:"space-y-1"},
-          a.createElement("div",{className:"flex items-center justify-between"},
+          a.createElement("div",{className:"flex items-center justify-between gap-2"},
             a.createElement("label",{className:"text-[10px] font-bold uppercase text-slate-400"},"Destination (India Places)"),
-            a.createElement("button",{type:"button",onClick:()=>setGmStops(prev=>[...prev,""]),className:"text-[10px] font-bold text-amber-400 hover:underline cursor-pointer"},"+ Add Waypoint")
+            a.createElement("div",{className:"flex items-center gap-2"},
+              dirLocations.length>0&&a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmStops(prev=>[...prev,loc.name+(loc.city?", "+loc.city:"")])},className:"h-6 px-1.5 rounded border border-cyan-500/30 bg-slate-950 text-[10px] text-cyan-300 max-w-[140px]"},
+                a.createElement("option",{value:""},"+ Directory Stop"),
+                dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" ("+loc.city+")":"")))
+              ),
+              a.createElement("button",{type:"button",onClick:()=>setGmStops(prev=>[...prev,""]),className:"text-[10px] font-bold text-amber-400 hover:underline cursor-pointer"},"+ Add Waypoint")
+            )
           ),
-          a.createElement("input",{ref:destInputRef,type:"text",value:gmDest,onChange:e=>setGmDest(e.target.value),placeholder:"e.g. Bengaluru, Karnataka",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"})
+          a.createElement("input",{ref:destInputRef,type:"text",value:gmDest,onChange:e=>setGmDest(e.target.value),placeholder:"e.g. Bengaluru, Karnataka",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
+          dirLocations.length>0&&a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmDest(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
+            a.createElement("option",{value:""},"📍 Pick Destination from Locations Directory ("+dirLocations.length+")..."),
+            dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"))
+          )
         ),
         a.createElement("div",{className:"flex flex-wrap items-center gap-2 pt-1"},
           a.createElement(N,{type:"button",size:"sm",onClick:handleComputeGoogleRoute,disabled:gmLoading,className:"rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-8 px-3.5 cursor-pointer"},gmLoading?"Mapping...":"Map Route & Auto-Fill KM / Tolls"),
