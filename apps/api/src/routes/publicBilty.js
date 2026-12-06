@@ -143,6 +143,7 @@ h1{font-size:20px;margin:0 0 8px;color:#fff}p{font-size:14px;color:#94a3b8;margi
     const courierName = trip.pod_courier_name || '';
     const courierTracking = trip.pod_tracking_number || '';
 
+    res.setHeader('Content-Security-Policy', "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:;");
     return res.status(200).send(`<!doctype html>
 <html lang="en">
 <head>
@@ -207,9 +208,18 @@ h1{font-size:20px;margin:0 0 8px;color:#fff}p{font-size:14px;color:#94a3b8;margi
 
     <div class="ftr">
       <span>Jai Bhavani Cargo</span>
-      <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+      <button id="jbc-print-btn" type="button" class="print-btn" onclick="window.print()">Print / Save PDF</button>
     </div>
   </div>
+  <script>
+    (function(){
+      var btn = document.getElementById('jbc-print-btn');
+      if (btn) btn.addEventListener('click', function(){ window.print(); });
+      if (window.location.search.indexOf('print=1') !== -1) {
+        setTimeout(function(){ window.print(); }, 250);
+      }
+    })();
+  </script>
 </body>
 </html>`);
   } catch (err) {
