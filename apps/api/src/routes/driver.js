@@ -4992,6 +4992,8 @@ router.patch('/corridor-profile/:id', async (req, res) => {
     }
     if (body.special_skills !== undefined) payload.special_skills = parseStringArray(body.special_skills);
     const updated = await pb.collection('employees').update(id, payload, { $autoCancel: false });
+    const { invalidateTtlPrefix } = await import('../utils/ttlCache.js');
+    invalidateTtlPrefix('driver:corridor:');
     return res.json({ success: true, record: updated });
   } catch (err) {
     logger.error(`[DriverCorridorProfile Error] ${err?.data?.message || err.message}`);

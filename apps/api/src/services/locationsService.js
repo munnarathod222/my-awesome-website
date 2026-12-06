@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { getWorkforceDb } from './supabaseWorkforceClient.js';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
+import { withTtlCache, invalidateTtlPrefix } from '../utils/ttlCache.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -298,27 +299,30 @@ async function deleteFromPb(id) {
 }
 
 export async function listLocations({ category = '', q = '' } = {}) {
-  let rows = await readFromSupabaseStorage();
-  if (!rows || rows.length === 0) {
-    try {
-      const db = getWorkforceDb();
-      if (db) {
-        const res = await db.select('custom_locations', { select: '*', order: 'updated_at.desc', limit: '500' });
-        if (Array.isArray(res) && res.length > 0) rows = res;
+  const rows = await withTtlCache('locations:all', 60_000, async () => {
+    let list = await readFromSupabaseStorage();
+    if (!list || list.length === 0) {
+      try {
+        const db = getWorkforceDb();
+        if (db) {
+          const res = await db.select('custom_locations', { select: '*', order: 'updated_at.desc', limit: '500' });
+          if (Array.isArray(res) && res.length > 0) list = res;
+        }
+      } catch (_) {
+        /* fallback to PocketBase / local JSON ledger */
       }
-    } catch (_) {
-      /* fallback to PocketBase / local JSON ledger */
     }
-  }
-  if (!rows || rows.length === 0) {
-    const pbRows = await listFromPb();
-    if (Array.isArray(pbRows) && pbRows.length > 0) rows = pbRows;
-  }
-  if (!rows || rows.length === 0) {
-    const ledgerRows = await readLocationsFromSettingsLedger();
-    if (Array.isArray(ledgerRows) && ledgerRows.length > 0) rows = ledgerRows;
-  }
-  if (!rows || rows.length === 0) rows = readLocal();
+    if (!list || list.length === 0) {
+      const pbRows = await listFromPb();
+      if (Array.isArray(pbRows) && pbRows.length > 0) list = pbRows;
+    }
+    if (!list || list.length === 0) {
+      const ledgerRows = await readLocationsFromSettingsLedger();
+      if (Array.isArray(ledgerRows) && ledgerRows.length > 0) list = ledgerRows;
+    }
+    if (!list || list.length === 0) list = readLocal();
+    return Array.isArray(list) ? list : [];
+  });
 
   const catFilter = String(category || '').trim().toUpperCase();
   const qNorm = String(q || '').trim().toLowerCase();
@@ -358,6 +362,7 @@ export async function createLocation(payload) {
   await writeToSupabaseStorage(nextList);
   await writeLocationsToSettingsLedger(nextList);
   writeLocal(nextList);
+  invalidateTtlPrefix('locations:');
   return saved || row;
 }
 
@@ -413,6 +418,7 @@ export async function updateLocation(id, payload) {
   await writeToSupabaseStorage(list);
   await writeLocationsToSettingsLedger(list);
   writeLocal(list);
+  invalidateTtlPrefix('locations:');
   return saved || updated;
 }
 
@@ -431,6 +437,7 @@ export async function deleteLocation(id) {
   await writeToSupabaseStorage(next);
   await writeLocationsToSettingsLedger(next);
   writeLocal(next);
+  invalidateTtlPrefix('locations:');
   return { deletedId: id };
 }
 

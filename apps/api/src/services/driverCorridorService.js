@@ -1,5 +1,6 @@
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
+import { withTtlCache, invalidateTtlPrefix } from '../utils/ttlCache.js';
 
 let schemaEnsured = false;
 
@@ -126,13 +127,14 @@ export async function ensureEmployeeCorridorFields() {
 }
 
 export async function computeDriverCorridorStats({ driverId = null } = {}) {
+  return withTtlCache(`driver:corridor:${driverId || 'all'}`, 60_000, async () => {
   await ensureEmployeeCorridorFields().catch(() => {});
 
   const [employees, trips, routes, fuelLogs] = await Promise.all([
-    pb.collection('employees').getFullList({ $autoCancel: false }).catch(() => []),
-    pb.collection('trip_logs').getFullList({ sort: '-date,-created', $autoCancel: false }).catch(() => []),
-    pb.collection('routes').getFullList({ $autoCancel: false }).catch(() => []),
-    pb.collection('fuel_tracker').getFullList({ $autoCancel: false }).catch(() => []),
+    pb.collection('employees').getFullList({ fields: 'id,employee_code,name,employee_type,known_corridors,known_states,languages_spoken,languages,special_skills', $autoCancel: false }).catch(() => []),
+    pb.collection('trip_logs').getFullList({ sort: '-date,-created', fields: 'id,trip_status,status,delivered_time,delivery_date,delivery_eta,date,created,driver_employee_id,driver_employee_code,driver_name,route_id,route,kms,truck_number', $autoCancel: false }).catch(() => []),
+    pb.collection('routes').getFullList({ fields: 'id,route_code,route_name,start_location,end_location,origin,destination,from_city,to_city', $autoCancel: false }).catch(() => []),
+    pb.collection('fuel_tracker').getFullList({ fields: 'id,trip_id,truck_number,date,created,liters,fuel_quantity,quantity', $autoCancel: false }).catch(() => []),
   ]);
 
   const routeById = new Map();
@@ -352,6 +354,7 @@ export async function computeDriverCorridorStats({ driverId = null } = {}) {
     byDriverId,
     generated_at: new Date().toISOString(),
   };
+  });
 }
 
 export function matchDriverForCorridor(driverSummary, origin = '', destination = '', rawRoute = '') {
