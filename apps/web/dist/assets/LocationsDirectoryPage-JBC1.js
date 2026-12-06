@@ -3,15 +3,41 @@ import { r as d } from "./vendor-react-Bs5V2qFE.js";
 const h = d.createElement;
 
 const CATEGORIES = [
-  { id: "ALL", label: "All Places", color: "#94a3b8" },
-  { id: "WAREHOUSE", label: "Warehouse", color: "#6366f1" },
-  { id: "HUB", label: "Hub", color: "#f59e0b" },
-  { id: "FUEL_PUMP", label: "Fuel Pump", color: "#06b6d4" },
-  { id: "SERVICE_CENTER", label: "Service Center", color: "#f43f5e" },
-  { id: "CLIENT_SITE", label: "Client Site", color: "#10b981" }
+  { id: "ALL", label: "All Places", color: "#1a73e8" },
+  { id: "WAREHOUSE", label: "Warehouses", color: "#4f46e5" },
+  { id: "INDUSTRY", label: "Industries", color: "#7c3aed" },
+  { id: "HUB", label: "Hubs", color: "#d97706" },
+  { id: "FUEL_PUMP", label: "Fuel Pumps", color: "#0891b2" },
+  { id: "SERVICE_CENTER", label: "Service Centers", color: "#e11d48" },
+  { id: "CLIENT_SITE", label: "Client Sites", color: "#059669" }
 ];
 
 const CAT_META = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+const CAT_ICON_PATHS = {
+  ALL: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  WAREHOUSE: '<path d="M3 10L12 4l9 6v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10z"/><path d="M8 21v-7h8v7M9 11h6"/>',
+  INDUSTRY: '<path d="M2 21V9l6 4V9l6 4V6h3v15H2z"/><path d="M17 6l1-3h2l1 3"/><path d="M6 17h2M11 17h2"/>',
+  HUB: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+  FUEL_PUMP: '<path d="M4 20V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15M3 20h13M7 7h5v4H7z"/><path d="M15 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-2-2"/>',
+  SERVICE_CENTER: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a1.5 1.5 0 1 0 2.1 2.1l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.1-2.1 2.2-2.2z"/>',
+  CLIENT_SITE: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 10h4a1 1 0 0 1 1 1v10M8 7h4M8 11h4M8 15h4M2 21h20"/>'
+};
+
+function CategorySvg({ category, size = 14, color = "currentColor" }) {
+  const path = CAT_ICON_PATHS[category] || CAT_ICON_PATHS.WAREHOUSE;
+  return h("svg", {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: color,
+    strokeWidth: "2",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    dangerouslySetInnerHTML: { __html: path }
+  });
+}
 
 const DAYS = [
   { key: "sun", label: "Sun" },
@@ -133,13 +159,18 @@ function loadGooglePlacesOptional() {
 
 function makeDivPin(L, category, label = "") {
   const meta = CAT_META[category] || CAT_META.WAREHOUSE;
+  const iconSvg = CAT_ICON_PATHS[category] || CAT_ICON_PATHS.WAREHOUSE;
+  const safeLabel = String(label || "").replace(/</g, "&lt;");
   const html =
     `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">` +
-    `<svg width="30" height="38" viewBox="0 0 32 40" fill="none" style="filter:drop-shadow(0 4px 6px rgba(0,0,0,0.55));">` +
-    `<path d="M16 0C7.163 0 0 7.163 0 16C0 27.25 16 40 16 40C16 40 32 27.25 32 16C32 7.163 24.837 0 16 0Z" fill="${meta.color}"/>` +
-    `<circle cx="16" cy="15" r="6" fill="#0b1120"/>` +
-    `<circle cx="16" cy="15" r="3" fill="#ffffff"/></svg>` +
-    (label ? `<span style="margin-top:2px;padding:1px 6px;border-radius:6px;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.35);color:#f8fafc;font-size:10px;font-weight:700;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis;">${String(label).replace(/</g, "&lt;")}</span>` : "") +
+    `<div style="position:relative;width:36px;height:44px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.35));">` +
+    `<svg width="36" height="44" viewBox="0 0 36 44" fill="none">` +
+    `<path d="M18 1C8.611 1 1 8.611 1 18c0 12.2 17 25 17 25s17-12.8 17-25C35 8.611 27.389 1 18 1Z" fill="${meta.color}" stroke="#ffffff" stroke-width="2"/>` +
+    `<circle cx="18" cy="17.5" r="10.5" fill="#ffffff"/>` +
+    `</svg>` +
+    `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${meta.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute;top:10px;left:10.5px;">${iconSvg}</svg>` +
+    `</div>` +
+    (safeLabel ? `<span style="margin-top:2px;padding:2px 7px;border-radius:8px;background:#ffffff;border:1px solid rgba(15,23,42,0.12);box-shadow:0 2px 6px rgba(0,0,0,0.18);color:#1f2937;font-size:11px;font-weight:700;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;">${safeLabel}</span>` : "") +
     `</div>`;
   return L.divIcon({
     className: "jbc-custom-pin",
@@ -163,17 +194,25 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const mapInstanceRef = d.useRef(null);
   const tileLayerRef = d.useRef(null);
   const markersRef = d.useRef([]);
+  const heatmapLayersRef = d.useRef([]);
   const tempMarkerRef = d.useRef(null);
   const sessionTokenRef = d.useRef(null);
   const debounceRef = d.useRef(null);
 
   const [mapReady, setMapReady] = d.useState(false);
-  const [mapStyle, setMapStyle] = d.useState("dark"); // 'dark' | 'street' | 'satellite'
+  const [mapStyle, setMapStyle] = d.useState("google"); // 'google' | 'street' | 'satellite'
+  const [layersMenuOpen, setLayersMenuOpen] = d.useState(false);
+  const [sidebarOpen, setSidebarOpen] = d.useState(true);
+
   const [locations, setLocations] = d.useState([]);
   const [categoryFilter, setCategoryFilter] = d.useState("ALL");
   const [selectedLoc, setSelectedLoc] = d.useState(null);
   const [tempPlace, setTempPlace] = d.useState(null);
   const [dropPinMode, setDropPinMode] = d.useState(false);
+
+  const [heatmapEnabled, setHeatmapEnabled] = d.useState(false);
+  const [heatmapDays, setHeatmapDays] = d.useState(90);
+  const [heatmapData, setHeatmapData] = d.useState({ corridors: [], heatPoints: [], summary: null });
 
   const [searchQuery, setSearchQuery] = d.useState("");
   const [searchResults, setSearchResults] = d.useState({ saved: [], google: [] });
@@ -217,11 +256,26 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     } catch (_) {}
   };
 
+  const fetchHeatmap = async (days = heatmapDays) => {
+    try {
+      const res = await fetch(`/api/locations/heatmap?days=${encodeURIComponent(days)}`);
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        setHeatmapData(json.data);
+      }
+    } catch (_) {}
+  };
+
   d.useEffect(() => {
     fetchLocations();
+    fetchHeatmap(heatmapDays);
   }, []);
 
-  // Lock outer page scroll on standalone Locations Directory tab so there is no blank scroll below map
+  d.useEffect(() => {
+    fetchHeatmap(heatmapDays);
+  }, [heatmapDays]);
+
+  // Lock outer page scroll on standalone Locations Directory tab
   d.useEffect(() => {
     if (embedded) return;
     const prevBodyOverflow = document.body.style.overflow;
@@ -240,24 +294,20 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     };
   }, [embedded]);
 
-  // Initialize Leaflet Map (super compatible, zero Google Maps JS auth popup)
+  // Initialize Leaflet Map centered on Hyderabad/Telangana logistics hub
   d.useEffect(() => {
     let cancelled = false;
     loadLeaflet().then((L) => {
       if (cancelled || !L || !mapContainerRef.current || mapInstanceRef.current) return;
       const map = L.map(mapContainerRef.current, {
         center: [17.385, 78.4867],
-        zoom: 6,
+        zoom: 10,
         zoomControl: false
       });
-      L.control.zoom({ position: "bottomright" }).addTo(map);
-      const layer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap contributors"
+      const layer = L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+        maxZoom: 20,
+        attribution: "Map data"
       }).addTo(map);
-      if (map.getPane("tilePane")) {
-        map.getPane("tilePane").style.filter = "invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)";
-      }
       tileLayerRef.current = layer;
 
       map.on("contextmenu", (ev) => {
@@ -272,21 +322,21 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     return () => { cancelled = true; };
   }, []);
 
-  // Switch tile layer
+  // Switch tile layer (Google Maps bright / OSM Street / Google Satellite Hybrid)
   d.useEffect(() => {
     const map = mapInstanceRef.current;
     const L = window.L;
     if (!map || !L) return;
     if (tileLayerRef.current) map.removeLayer(tileLayerRef.current);
     const urls = {
-      dark: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      google: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
       street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      satellite: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
     };
     if (map.getPane("tilePane")) {
-      map.getPane("tilePane").style.filter = mapStyle === "dark" ? "invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)" : "";
+      map.getPane("tilePane").style.filter = "";
     }
-    tileLayerRef.current = L.tileLayer(urls[mapStyle] || urls.dark, { maxZoom: 19 }).addTo(map);
+    tileLayerRef.current = L.tileLayer(urls[mapStyle] || urls.google, { maxZoom: 20 }).addTo(map);
   }, [mapStyle, mapReady]);
 
   // Drop Pin click mode
@@ -308,19 +358,18 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     let state = preset.state || "";
     let pincode = preset.pincode || "";
     let placeId = preset.google_place_id || "";
-    if (!addr || !city) {
+    if (!addr) {
       try {
-        const rg = await fetch(`/api/maps/reverse-geocode?lat=${lat}&lng=${lng}`).then((r) => r.json());
-        if (rg?.success) {
-          addr = addr || rg.address || "";
-          city = city || rg.city || "";
-          state = state || rg.state || "";
-          pincode = pincode || rg.pincode || "";
-          placeId = placeId || rg.placeId || "";
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+        if (res.ok) {
+          const j = await res.json();
+          addr = j.display_name || "";
+          city = j.address?.city || j.address?.town || j.address?.village || j.address?.county || "";
+          state = j.address?.state || "";
+          pincode = j.address?.postcode || "";
         }
       } catch (_) {}
     }
-
     setEditingLocId(null);
     setFormState({
       name: preset.name || "",
@@ -361,7 +410,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         }));
       });
       tempMarkerRef.current = pin;
-      map.setView([lat, lng], Math.max(map.getZoom(), 12));
+      map.setView([lat, lng], Math.max(map.getZoom(), 13));
     }
     await reverseGeocodeAndOpenForm(lat, lng);
   };
@@ -371,7 +420,20 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     return locations.filter((l) => l.category === categoryFilter);
   }, [locations, categoryFilter]);
 
-  // Render markers
+  const fitAllPins = () => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const pts = visibleLocations
+      .map((l) => [Number(l.lat), Number(l.lng)])
+      .filter(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln));
+    if (pts.length > 0) {
+      map.fitBounds(pts, { padding: [70, 70], maxZoom: 13 });
+    } else {
+      map.setView([17.385, 78.4867], 10);
+    }
+  };
+
+  // Render saved location pins
   d.useEffect(() => {
     const map = mapInstanceRef.current;
     const L = window.L;
@@ -395,10 +457,81 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       markersRef.current.push(m);
     });
 
-    if (bounds.length > 0 && !selectedLoc) {
-      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13 });
+    if (bounds.length > 0 && !selectedLoc && !heatmapEnabled) {
+      map.fitBounds(bounds, { padding: [70, 70], maxZoom: 13 });
     }
   }, [visibleLocations, mapReady]);
+
+  // Render Truck Route Heatmap overlay
+  d.useEffect(() => {
+    const map = mapInstanceRef.current;
+    const L = window.L;
+    if (!map || !L || !mapReady) return;
+
+    heatmapLayersRef.current.forEach((lyr) => map.removeLayer(lyr));
+    heatmapLayersRef.current = [];
+
+    if (!heatmapEnabled) return;
+
+    const corridors = heatmapData?.corridors || [];
+    const heatPoints = heatmapData?.heatPoints || [];
+    const maxTrips = corridors[0]?.tripCount || 1;
+    const heatBounds = [];
+
+    // 1. Soft thermal aura points
+    heatPoints.forEach(([lat, lng, weight]) => {
+      const w = Math.max(0.2, Math.min(1, Number(weight) || 0.3));
+      const color = w >= 0.75 ? "#ef4444" : w >= 0.5 ? "#f97316" : w >= 0.35 ? "#eab308" : "#22c55e";
+      const outer = L.circleMarker([lat, lng], {
+        radius: 16 + w * 18,
+        stroke: false,
+        fillColor: color,
+        fillOpacity: 0.14 + w * 0.16,
+        interactive: false
+      }).addTo(map);
+      const inner = L.circleMarker([lat, lng], {
+        radius: 7 + w * 8,
+        stroke: false,
+        fillColor: color,
+        fillOpacity: 0.25 + w * 0.2,
+        interactive: false
+      }).addTo(map);
+      heatmapLayersRef.current.push(outer, inner);
+    });
+
+    // 2. Frequency-weighted glowing corridor polylines
+    corridors.forEach((c) => {
+      if (!Array.isArray(c.path) || c.path.length < 2) return;
+      c.path.forEach((pt) => heatBounds.push(pt));
+      const ratio = Math.max(0.2, c.tripCount / maxTrips);
+      const color = ratio >= 0.75 ? "#dc2626" : ratio >= 0.5 ? "#ea580c" : ratio >= 0.3 ? "#d97706" : "#16a34a";
+
+      const glow = L.polyline(c.path, {
+        color,
+        weight: 8 + ratio * 10,
+        opacity: 0.22,
+        lineCap: "round",
+        interactive: false
+      }).addTo(map);
+
+      const line = L.polyline(c.path, {
+        color,
+        weight: 3 + ratio * 5,
+        opacity: 0.9,
+        lineCap: "round"
+      }).addTo(map);
+
+      line.bindTooltip(
+        `<div style="font-family:sans-serif;font-size:12px;"><strong>${String(c.corridorName).replace(/</g, "&lt;")}</strong><br/>${c.tripCount} trips · ${Math.round(c.totalKm).toLocaleString()} km${c.trucks?.length ? `<br/>Trucks: ${c.trucks.slice(0, 4).join(", ")}` : ""}</div>`,
+        { sticky: true }
+      );
+      heatmapLayersRef.current.push(glow, line);
+    });
+
+    if (heatBounds.length > 0) {
+      map.fitBounds(heatBounds, { padding: [70, 70], maxZoom: 10 });
+    }
+  }, [heatmapEnabled, heatmapData, mapReady]);
 
   const runUnifiedSearch = async (q) => {
     const trimmed = String(q || "").trim();
@@ -413,25 +546,22 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         .then((j) => (j?.success && Array.isArray(j.data) ? j.data : []))
         .catch(() => []);
 
-      let googlePromise = Promise.resolve([]);
-      if (trimmed.length >= 3) {
-        googlePromise = loadGooglePlacesOptional().then(async (places) => {
-          if (!places?.AutocompleteSuggestion) return [];
+      const googlePromise = loadGooglePlacesOptional().then(async (places) => {
+        if (!places?.AutocompleteSuggestion) return [];
+        try {
           if (!sessionTokenRef.current && places.AutocompleteSessionToken) {
             sessionTokenRef.current = new places.AutocompleteSessionToken();
           }
-          try {
-            const res = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
-              input: trimmed,
-              includedRegionCodes: ["IN"],
-              sessionToken: sessionTokenRef.current
-            });
-            return Array.isArray(res?.suggestions) ? res.suggestions : [];
-          } catch (_) {
-            return [];
-          }
-        });
-      }
+          const resp = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+            input: trimmed,
+            includedRegionCodes: ["in"],
+            sessionToken: sessionTokenRef.current || undefined
+          });
+          return resp?.suggestions || [];
+        } catch (_) {
+          return [];
+        }
+      });
 
       const [saved, google] = await Promise.all([savedPromise, googlePromise]);
       setSearchResults({ saved, google });
@@ -444,29 +574,26 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     setSearchQuery(loc.name);
     setTempPlace(null);
     setSelectedLoc(loc);
-    const map = mapInstanceRef.current;
-    if (map) map.setView([Number(loc.lat), Number(loc.lng)], 14);
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.setView([Number(loc.lat), Number(loc.lng)], 14);
+    }
   };
 
-  const handleSelectGooglePlace = async (sug) => {
-    const pred = sug?.placePrediction;
-    if (!pred) return;
+  const handleSelectGooglePlace = async (suggestion) => {
     setSearchOpen(false);
     try {
-      const places = await loadGooglePlacesOptional();
-      const place = pred.toPlace();
-      await place.fetchFields({ fields: ["id", "displayName", "formattedAddress", "location", "addressComponents"] });
-      sessionTokenRef.current = places?.AutocompleteSessionToken
-        ? new places.AutocompleteSessionToken()
-        : null;
-
-      const lat = typeof place.location?.lat === "function" ? place.location.lat() : Number(place.location?.lat || 0);
-      const lng = typeof place.location?.lng === "function" ? place.location.lng() : Number(place.location?.lng || 0);
+      const pred = suggestion?.placePrediction;
+      const place = pred?.toPlace ? pred.toPlace() : null;
+      if (!place) return;
+      await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "id", "addressComponents"] });
+      sessionTokenRef.current = null;
+      const lat = typeof place.location?.lat === "function" ? place.location.lat() : Number(place.location?.lat);
+      const lng = typeof place.location?.lng === "function" ? place.location.lng() : Number(place.location?.lng);
       const parts = extractAddressParts(place.addressComponents || []);
       const gp = {
         google_place_id: place.id || pred.placeId || "",
-        name: place.displayName || pred.mainText?.text || "",
-        address: place.formattedAddress || pred.text?.text || "",
+        name: place.displayName || pred?.mainText?.text || "Selected Place",
+        address: place.formattedAddress || "",
         city: parts.city,
         state: parts.state,
         pincode: parts.pincode,
@@ -565,33 +692,37 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   };
 
   const openStatus = selectedLoc ? computeOpenStatus(selectedLoc.operating_hours) : null;
+  const heatSummary = heatmapData?.summary;
 
   return h(
     "div",
     {
       className: embedded
-        ? "relative w-full h-[76vh] min-h-[600px] rounded-2xl overflow-hidden border border-slate-800 bg-[#070b14]"
-        : "relative w-full flex-1 h-[calc(100dvh-64px)] overflow-hidden bg-[#070b14]",
+        ? "relative w-full h-[76vh] min-h-[600px] rounded-2xl overflow-hidden border border-slate-300 bg-[#e5e7eb]"
+        : "relative w-full flex-1 h-[calc(100dvh-64px)] overflow-hidden bg-[#e5e7eb]",
       style: embedded ? undefined : { height: "calc(100dvh - 64px)", minHeight: 0 }
     },
 
+    // Full-bleed Bright Google-style Map Canvas
     h("div", {
       ref: mapContainerRef,
-      className: "w-full h-full z-0",
+      className: `w-full h-full z-0 ${dropPinMode ? "cursor-crosshair" : ""}`,
       style: embedded ? { width: "100%", height: "76vh", minHeight: "600px" } : { width: "100%", height: "100%", minHeight: 0 }
     }),
 
-    // Floating Top Search & Category Bar
+    // LEFT GOOGLE-MAPS FLOATING SEARCH + SAVED PLACES + HEATMAP SUMMARY STACK
     h(
       "div",
-      { className: "absolute top-3 left-3 right-3 z-[400] flex flex-col lg:flex-row lg:items-center gap-2.5 pointer-events-none" },
+      { className: "absolute top-3 left-3 z-[400] w-[360px] max-w-[calc(100vw-24px)] flex flex-col gap-2.5 pointer-events-none" },
+
+      // Card 1: Floating White Search Card + Saved Warehouses List
       h(
         "div",
-        { className: "relative w-full lg:w-[400px] pointer-events-auto" },
+        { className: "pointer-events-auto rounded-2xl bg-white text-slate-900 shadow-[0_2px_14px_rgba(0,0,0,0.2)] border border-slate-200/80 overflow-hidden" },
         h(
           "div",
-          { className: "flex items-center bg-[#0d1424]/95 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-2xl px-3 py-1.5 gap-2" },
-          h("span", { className: "text-blue-400 text-sm" }, "🔍"),
+          { className: "flex items-center px-3.5 py-2 gap-2 border-b border-slate-100" },
+          h("span", { className: "text-slate-500 text-sm shrink-0" }, "🔍"),
           h("input", {
             type: "text",
             value: searchQuery,
@@ -599,135 +730,323 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               const v = ev.target.value;
               setSearchQuery(v);
               if (debounceRef.current) clearTimeout(debounceRef.current);
-              debounceRef.current = setTimeout(() => runUnifiedSearch(v), 300);
+              debounceRef.current = setTimeout(() => runUnifiedSearch(v), 280);
             },
-            placeholder: "Search saved warehouses or Google Maps places...",
-            className: "flex-1 bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none py-1.5"
+            placeholder: "Search saved warehouses or Google Maps...",
+            className: "flex-1 bg-transparent text-[13px] text-slate-900 placeholder-slate-500 focus:outline-none py-1"
           }),
-          searchQuery && h("button", { type: "button", onClick: () => { setSearchQuery(""); setSearchOpen(false); }, className: "text-slate-400 hover:text-white text-xs px-1 cursor-pointer" }, "✕")
+          searchQuery && h("button", {
+            type: "button",
+            onClick: () => { setSearchQuery(""); setSearchOpen(false); },
+            className: "text-slate-400 hover:text-slate-700 text-xs px-1 cursor-pointer"
+          }, "✕"),
+          h("button", {
+            type: "button",
+            title: sidebarOpen ? "Collapse list" : "Show saved locations",
+            onClick: () => setSidebarOpen((v) => !v),
+            className: "w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#1a73e8] font-bold text-xs cursor-pointer shrink-0"
+          }, sidebarOpen ? "▲" : "▼")
         ),
-        searchOpen &&
-          h(
-            "div",
-            { className: "mt-1.5 w-full rounded-2xl border border-slate-700 bg-[#0d1424]/95 backdrop-blur-md shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-800/70" },
-            searchResults.saved.map((loc) =>
-              h(
-                "button",
-                { key: "saved_" + loc.id, type: "button", onClick: () => handleSelectSaved(loc), className: "w-full text-left px-3.5 py-2.5 hover:bg-slate-800/70 flex items-center justify-between gap-2 cursor-pointer" },
-                h("div", { className: "min-w-0" },
-                  h("div", { className: "text-xs font-bold text-white truncate" }, loc.name),
-                  h("div", { className: "text-[11px] text-slate-400 truncate" }, [loc.city, loc.address].filter(Boolean).join(" · "))
-                ),
-                h("span", { className: "shrink-0 px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-[10px] font-bold" }, "Saved Directory")
-              )
-            ),
-            searchResults.google.map((sug, idx) => {
-              const pred = sug.placePrediction;
-              return h(
-                "button",
-                { key: "gp_" + (pred?.placeId || idx), type: "button", onClick: () => handleSelectGooglePlace(sug), className: "w-full text-left px-3.5 py-2.5 hover:bg-slate-800/70 cursor-pointer" },
-                h("div", { className: "text-xs font-bold text-slate-100 truncate" }, pred?.mainText?.text || pred?.text?.text || ""),
-                pred?.secondaryText?.text && h("div", { className: "text-[11px] text-slate-400 truncate" }, pred.secondaryText.text)
-              );
-            })
-          )
+
+        // Search autocomplete dropdown OR Saved Warehouses/Facilities list
+        searchOpen
+          ? h(
+              "div",
+              { className: "max-h-64 overflow-y-auto divide-y divide-slate-100" },
+              searchResults.saved.map((loc) =>
+                h(
+                  "button",
+                  { key: "saved_" + loc.id, type: "button", onClick: () => handleSelectSaved(loc), className: "w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer" },
+                  h("div", { className: "w-8 h-8 rounded-full flex items-center justify-center shrink-0", style: { backgroundColor: (CAT_META[loc.category]?.color || "#4f46e5") + "18" } },
+                    h(CategorySvg, { category: loc.category, size: 15, color: CAT_META[loc.category]?.color || "#4f46e5" })
+                  ),
+                  h("div", { className: "min-w-0 flex-1" },
+                    h("div", { className: "text-xs font-semibold text-slate-900 truncate" }, loc.name),
+                    h("div", { className: "text-[11px] text-slate-500 truncate" }, [loc.city, loc.state].filter(Boolean).join(", ") || loc.address)
+                  ),
+                  h("span", { className: "text-[10px] font-semibold text-[#1a73e8]" }, "Saved")
+                )
+              ),
+              searchResults.google.map((sug, idx) => {
+                const pred = sug.placePrediction;
+                return h(
+                  "button",
+                  { key: "gp_" + (pred?.placeId || idx), type: "button", onClick: () => handleSelectGooglePlace(sug), className: "w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer" },
+                  h("div", { className: "w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 text-xs shrink-0" }, "📍"),
+                  h("div", { className: "min-w-0 flex-1" },
+                    h("div", { className: "text-xs font-semibold text-slate-900 truncate" }, pred?.mainText?.text || pred?.text?.text || ""),
+                    pred?.secondaryText?.text && h("div", { className: "text-[11px] text-slate-500 truncate" }, pred.secondaryText.text)
+                  )
+                );
+              })
+            )
+          : sidebarOpen &&
+            h(
+              "div",
+              { className: "max-h-[235px] overflow-y-auto divide-y divide-slate-100" },
+              visibleLocations.length === 0
+                ? h(
+                    "div",
+                    { className: "px-4 py-3.5 text-xs text-slate-600 flex items-center justify-between gap-2" },
+                    h("span", null, "No saved places in this filter yet."),
+                    h("button", {
+                      type: "button",
+                      onClick: () => setDropPinMode(true),
+                      className: "px-2.5 py-1 rounded-full bg-[#e8f0fe] text-[#1967d2] font-semibold text-[11px] hover:bg-[#d2e3fc] cursor-pointer shrink-0"
+                    }, "+ Drop Pin")
+                  )
+                : visibleLocations.map((loc) =>
+                    h(
+                      "button",
+                      {
+                        key: loc.id,
+                        type: "button",
+                        onClick: () => handleSelectSaved(loc),
+                        className: `w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 transition cursor-pointer ${selectedLoc?.id === loc.id ? "bg-[#e8f0fe]/60" : ""}`
+                      },
+                      h(
+                        "div",
+                        {
+                          className: "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
+                          style: { backgroundColor: (CAT_META[loc.category]?.color || "#4f46e5") + "18" }
+                        },
+                        h(CategorySvg, { category: loc.category, size: 15, color: CAT_META[loc.category]?.color || "#4f46e5" })
+                      ),
+                      h(
+                        "div",
+                        { className: "min-w-0 flex-1" },
+                        h("div", { className: "text-[13px] font-medium text-slate-900 truncate" }, loc.name),
+                        h("div", { className: "text-[11px] text-slate-500 truncate" }, [loc.city, loc.state].filter(Boolean).join(", ") || CAT_META[loc.category]?.label || loc.category)
+                      ),
+                      h("span", { className: "text-[11px] text-slate-400 shrink-0" }, "›")
+                    )
+                  )
+            )
       ),
 
+      // Card 2: Compact Fleet & Route Heatmap Summary Card (matches Google Maps "This area" / Quick Actions cards)
       h(
         "div",
-        { className: "flex flex-wrap items-center gap-1.5 pointer-events-auto" },
-        CATEGORIES.map((c) =>
+        { className: "pointer-events-auto rounded-2xl bg-white text-slate-900 shadow-[0_2px_12px_rgba(0,0,0,0.16)] border border-slate-200/80 p-3 space-y-2" },
+        h(
+          "div",
+          { className: "flex items-center justify-between gap-2" },
+          h("div", null,
+            h("div", { className: "text-[11px] font-semibold uppercase tracking-wide text-slate-500" }, "Fleet Route Heatmap"),
+            h("div", { className: "text-xs font-bold text-slate-900 mt-0.5" },
+              heatSummary?.hottestCorridor
+                ? `🔥 ${heatSummary.hottestCorridor.name} (${heatSummary.hottestCorridor.tripCount} trips)`
+                : `${locations.length} saved facilities · ${heatSummary?.totalTrips || 0} trips mapped`
+            )
+          ),
           h("button", {
-            key: c.id,
             type: "button",
-            onClick: () => setCategoryFilter(c.id),
-            className: `px-3 py-1.5 rounded-full text-xs font-semibold border backdrop-blur-md transition cursor-pointer ${categoryFilter === c.id ? "bg-blue-600 text-white border-blue-500 shadow-lg" : "bg-[#0d1424]/90 text-slate-300 border-slate-700/80 hover:text-white"}`
-          }, c.label)
+            onClick: () => setHeatmapEnabled((v) => !v),
+            className: `px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer shrink-0 ${heatmapEnabled ? "bg-[#ea580c] text-white shadow" : "bg-[#e8f0fe] text-[#1967d2] hover:bg-[#d2e3fc]"}`
+          }, heatmapEnabled ? "Heatmap ON" : "Show Heatmap")
         ),
+        heatmapEnabled &&
+          h(
+            "div",
+            { className: "flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px]" },
+            h("span", { className: "text-slate-600" }, `${heatSummary?.totalCorridors || 0} active routes · ${(heatSummary?.totalKm || 0).toLocaleString()} km`),
+            h(
+              "div",
+              { className: "flex items-center gap-1" },
+              [
+                { d: 30, l: "30d" },
+                { d: 90, l: "90d" },
+                { d: 0, l: "All" }
+              ].map((opt) =>
+                h("button", {
+                  key: opt.d,
+                  type: "button",
+                  onClick: () => setHeatmapDays(opt.d),
+                  className: `px-2 py-0.5 rounded-full font-semibold cursor-pointer ${heatmapDays === opt.d ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`
+                }, opt.l)
+              )
+            )
+          )
+      )
+    ),
+
+    // TOP HORIZONTAL CATEGORY PILL BAR (Google Maps Style)
+    h(
+      "div",
+      { className: "absolute top-3 left-3 right-3 lg:left-[386px] z-[400] hidden sm:flex items-center gap-2 overflow-x-auto pb-1 pointer-events-none" },
+      h(
+        "div",
+        { className: "flex items-center gap-1.5 pointer-events-auto" },
+        CATEGORIES.map((c) => {
+          const active = categoryFilter === c.id;
+          return h(
+            "button",
+            {
+              key: c.id,
+              type: "button",
+              onClick: () => setCategoryFilter(c.id),
+              className: `flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_1px_6px_rgba(0,0,0,0.16)] border transition whitespace-nowrap cursor-pointer ${active ? "bg-[#e8f0fe] text-[#1967d2] border-[#1a73e8]/40" : "bg-white text-slate-700 border-slate-200/80 hover:bg-slate-50"}`
+            },
+            h(CategorySvg, { category: c.id, size: 13, color: active ? "#1967d2" : c.color }),
+            h("span", null, c.label)
+          );
+        }),
+        h("button", {
+          type: "button",
+          onClick: () => setHeatmapEnabled((v) => !v),
+          className: `flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-[0_1px_6px_rgba(0,0,0,0.16)] border transition whitespace-nowrap cursor-pointer ${heatmapEnabled ? "bg-[#ea580c] text-white border-[#ea580c]" : "bg-white text-slate-700 border-slate-200/80 hover:bg-slate-50"}`
+        }, "🔥 Route Heatmap"),
         h("button", {
           type: "button",
           onClick: () => setDropPinMode((v) => !v),
-          className: `px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${dropPinMode ? "bg-amber-500 text-slate-950 border-amber-400 animate-pulse" : "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-lg"}`
-        }, dropPinMode ? "Click Anywhere on Map..." : "📍 Drop Pin on Map")
+          className: `flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-[0_1px_6px_rgba(0,0,0,0.18)] border transition whitespace-nowrap cursor-pointer ${dropPinMode ? "bg-amber-400 text-slate-950 border-amber-500 animate-pulse" : "bg-[#1a73e8] hover:bg-[#1557b0] text-white border-[#1a73e8]"}`
+        }, dropPinMode ? "Click Map to Drop Pin..." : "📍 Drop Pin")
       )
     ),
 
-    // Map Style Switcher (Dark / Street / Satellite)
+    // BOTTOM-LEFT GOOGLE MAPS "LAYERS" THUMBNAIL + POPOVER
     h(
       "div",
-      { className: "absolute bottom-4 left-4 z-[400] flex items-center gap-1 p-1 rounded-xl bg-[#0d1424]/90 border border-slate-700/80 shadow-xl" },
-      [
-        { id: "dark", label: "Dark" },
-        { id: "street", label: "Street" },
-        { id: "satellite", label: "Satellite" }
-      ].map((m) =>
-        h("button", {
-          key: m.id,
+      { className: "absolute bottom-4 left-4 z-[400] flex items-end gap-2" },
+      h(
+        "button",
+        {
           type: "button",
-          onClick: () => setMapStyle(m.id),
-          className: `px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${mapStyle === m.id ? "bg-blue-600 text-white" : "text-slate-300 hover:text-white"}`
-        }, m.label)
+          onClick: () => setLayersMenuOpen((v) => !v),
+          className: "relative w-[68px] h-[68px] rounded-xl overflow-hidden border-2 border-white shadow-[0_2px_10px_rgba(0,0,0,0.3)] bg-slate-200 cursor-pointer group"
+        },
+        h("div", {
+          className: "w-full h-full",
+          style: {
+            background: mapStyle === "satellite"
+              ? "linear-gradient(135deg,#1e3a2f,#2d4f3c,#172822)"
+              : "linear-gradient(135deg,#dbeafe 0%,#dcfce7 50%,#fef9c3 100%)"
+          }
+        }),
+        h("div", { className: "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-1.5 py-1 text-[11px] font-bold text-white text-center" }, "Layers")
+      ),
+      layersMenuOpen &&
+        h(
+          "div",
+          { className: "rounded-2xl bg-white text-slate-900 shadow-[0_4px_18px_rgba(0,0,0,0.22)] border border-slate-200 p-2.5 space-y-2 w-52" },
+          h("div", { className: "text-[11px] font-bold uppercase text-slate-500 px-1" }, "Map Type"),
+          h(
+            "div",
+            { className: "grid grid-cols-3 gap-1.5" },
+            [
+              { id: "google", label: "Google" },
+              { id: "street", label: "OSM" },
+              { id: "satellite", label: "Satellite" }
+            ].map((m) =>
+              h("button", {
+                key: m.id,
+                type: "button",
+                onClick: () => { setMapStyle(m.id); setLayersMenuOpen(false); },
+                className: `py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${mapStyle === m.id ? "bg-[#e8f0fe] text-[#1967d2] border-[#1a73e8]" : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"}`
+              }, m.label)
+            )
+          ),
+          h("button", {
+            type: "button",
+            onClick: () => { setHeatmapEnabled((v) => !v); setLayersMenuOpen(false); },
+            className: `w-full py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${heatmapEnabled ? "bg-[#fff7ed] text-[#c2410c] border-[#fb923c]" : "bg-slate-50 text-slate-700 border-slate-200"}`
+          }, heatmapEnabled ? "✓ Route Heatmap Active" : "Show Route Heatmap")
+        )
+    ),
+
+    // BOTTOM-RIGHT GOOGLE MAPS ZOOM + FIT PINS + HEATMAP LEGEND
+    h(
+      "div",
+      { className: "absolute bottom-4 right-4 z-[400] flex flex-col items-end gap-2" },
+      heatmapEnabled &&
+        h(
+          "div",
+          { className: "rounded-xl bg-white/95 text-slate-800 shadow-[0_2px_10px_rgba(0,0,0,0.18)] border border-slate-200 px-3 py-2 text-[11px] flex items-center gap-2" },
+          h("span", { className: "font-semibold text-slate-600" }, "Low"),
+          h("div", { className: "w-24 h-2.5 rounded-full", style: { background: "linear-gradient(90deg, #22c55e, #eab308, #f97316, #dc2626)" } }),
+          h("span", { className: "font-semibold text-slate-800" }, "High Traffic")
+        ),
+      h("button", {
+        type: "button",
+        title: "Fit all saved pins",
+        onClick: fitAllPins,
+        className: "w-9 h-9 rounded-xl bg-white hover:bg-slate-50 text-slate-700 shadow-[0_2px_8px_rgba(0,0,0,0.2)] border border-slate-200 flex items-center justify-center text-sm cursor-pointer"
+      }, "⌖"),
+      h(
+        "div",
+        { className: "flex flex-col rounded-xl bg-white shadow-[0_2px_8px_rgba(0,0,0,0.2)] border border-slate-200 overflow-hidden" },
+        h("button", {
+          type: "button",
+          onClick: () => mapInstanceRef.current?.zoomIn(),
+          className: "w-9 h-8 hover:bg-slate-100 text-slate-700 font-bold text-base border-b border-slate-200 cursor-pointer"
+        }, "+"),
+        h("button", {
+          type: "button",
+          onClick: () => mapInstanceRef.current?.zoomOut(),
+          className: "w-9 h-8 hover:bg-slate-100 text-slate-700 font-bold text-base cursor-pointer"
+        }, "−")
       )
     ),
 
-    toastMsg && h("div", { className: "absolute bottom-5 left-1/2 -translate-x-1/2 z-[500] px-4 py-2 rounded-xl bg-slate-900/95 border border-slate-700 text-xs font-semibold text-white shadow-2xl" }, toastMsg),
+    toastMsg && h("div", { className: "absolute bottom-5 left-1/2 -translate-x-1/2 z-[500] px-4 py-2 rounded-xl bg-slate-900 text-xs font-semibold text-white shadow-2xl" }, toastMsg),
 
     tempPlace &&
       h(
         "div",
-        { className: "absolute bottom-14 left-4 z-[400] w-80 rounded-2xl bg-[#0d1424]/95 backdrop-blur-md border border-slate-700 p-4 shadow-2xl space-y-2.5" },
+        { className: "absolute bottom-24 left-4 z-[400] w-80 rounded-2xl bg-white text-slate-900 border border-slate-200 p-4 shadow-2xl space-y-2.5" },
         h("div", { className: "flex items-start justify-between gap-2" },
           h("div", null,
-            h("div", { className: "text-[10px] font-bold uppercase text-blue-400" }, "Google Place Selected"),
-            h("h4", { className: "text-sm font-bold text-white mt-0.5" }, tempPlace.name)
+            h("div", { className: "text-[10px] font-bold uppercase text-[#1a73e8]" }, "Google Place Selected"),
+            h("h4", { className: "text-sm font-bold text-slate-900 mt-0.5" }, tempPlace.name)
           ),
-          h("button", { type: "button", onClick: () => setTempPlace(null), className: "text-slate-400 hover:text-white text-xs cursor-pointer" }, "✕")
+          h("button", { type: "button", onClick: () => setTempPlace(null), className: "text-slate-400 hover:text-slate-700 text-xs cursor-pointer" }, "✕")
         ),
-        h("p", { className: "text-xs text-slate-400" }, tempPlace.address),
+        h("p", { className: "text-xs text-slate-600" }, tempPlace.address),
         h("div", { className: "flex gap-2 pt-1" },
-          h("button", { type: "button", onClick: () => reverseGeocodeAndOpenForm(tempPlace.lat, tempPlace.lng, tempPlace), className: "flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer" }, "+ Save to Directory"),
-          h("a", { href: `https://www.google.com/maps/dir/?api=1&destination=${tempPlace.lat},${tempPlace.lng}&travelmode=driving`, target: "_blank", rel: "noreferrer", className: "px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold" }, "Directions")
+          h("button", { type: "button", onClick: () => reverseGeocodeAndOpenForm(tempPlace.lat, tempPlace.lng, tempPlace), className: "flex-1 py-2 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-bold cursor-pointer" }, "+ Save to Directory"),
+          h("a", { href: `https://www.google.com/maps/dir/?api=1&destination=${tempPlace.lat},${tempPlace.lng}&travelmode=driving`, target: "_blank", rel: "noreferrer", className: "px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold" }, "Directions")
         )
       ),
 
+    // Right Floating Details Card when a saved location is clicked
     selectedLoc &&
       h(
         "div",
-        { className: "absolute top-16 right-3 bottom-3 z-[400] w-full max-w-sm rounded-2xl bg-[#0d1424]/95 backdrop-blur-md border border-slate-700/80 shadow-2xl flex flex-col overflow-hidden" },
-        h("div", { className: "p-4 border-b border-slate-800 flex items-start justify-between gap-2" },
+        { className: "absolute top-16 right-3 bottom-24 z-[400] w-full max-w-sm rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-2xl flex flex-col overflow-hidden" },
+        h("div", { className: "p-4 border-b border-slate-100 flex items-start justify-between gap-2" },
           h("div", null,
             h("div", { className: "flex items-center gap-2 flex-wrap" },
-              h("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border", style: { borderColor: (CAT_META[selectedLoc.category]?.color || "#6366f1") + "66", color: CAT_META[selectedLoc.category]?.color || "#a5b4fc", backgroundColor: (CAT_META[selectedLoc.category]?.color || "#6366f1") + "20" } }, selectedLoc.category),
-              h("span", { className: "text-xs font-bold text-amber-400" }, `★ ${selectedLoc.internal_rating || 4.5}`),
-              h("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-bold ${openStatus?.isOpen ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}` }, `${openStatus?.label} · ${openStatus?.detail}`)
+              h("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border", style: { borderColor: (CAT_META[selectedLoc.category]?.color || "#4f46e5") + "55", color: CAT_META[selectedLoc.category]?.color || "#4f46e5", backgroundColor: (CAT_META[selectedLoc.category]?.color || "#4f46e5") + "14" } }, CAT_META[selectedLoc.category]?.label || selectedLoc.category),
+              h("span", { className: "text-xs font-bold text-amber-500" }, `★ ${selectedLoc.internal_rating || 4.5}`),
+              h("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-bold ${openStatus?.isOpen ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}` }, `${openStatus?.label} · ${openStatus?.detail}`)
             ),
-            h("h3", { className: "text-base font-bold text-white mt-2" }, selectedLoc.name)
+            h("h3", { className: "text-base font-bold text-slate-900 mt-2" }, selectedLoc.name)
           ),
-          h("button", { type: "button", onClick: () => setSelectedLoc(null), className: "text-slate-400 hover:text-white text-sm px-1 cursor-pointer" }, "✕")
+          h("button", { type: "button", onClick: () => setSelectedLoc(null), className: "text-slate-400 hover:text-slate-700 text-sm px-1 cursor-pointer" }, "✕")
         ),
         h("div", { className: "flex-1 overflow-y-auto p-4 space-y-3 text-xs" },
-          selectedLoc.address && h("div", { className: "text-slate-300" }, "📍 ", selectedLoc.address),
+          selectedLoc.address && h("div", { className: "text-slate-600" }, "📍 ", selectedLoc.address),
           h("div", { className: "grid grid-cols-2 gap-2" },
-            h("div", { className: "rounded-xl bg-slate-900/90 border border-slate-800 p-2.5" },
-              h("div", { className: "text-[10px] text-slate-400 uppercase" }, "Avg Halting Time"),
-              h("div", { className: "text-sm font-bold text-amber-300 mt-0.5" }, formatHaltingMins(selectedLoc.avg_halting_mins))
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5" },
+              h("div", { className: "text-[10px] text-slate-500 uppercase" }, "Avg Halting Time"),
+              h("div", { className: "text-sm font-bold text-amber-600 mt-0.5" }, formatHaltingMins(selectedLoc.avg_halting_mins))
             ),
-            h("div", { className: "rounded-xl bg-slate-900/90 border border-slate-800 p-2.5" },
-              h("div", { className: "text-[10px] text-slate-400 uppercase" }, "Gate Contact"),
-              h("div", { className: "text-xs font-bold text-white mt-0.5 truncate" }, selectedLoc.contact_name || "—"),
-              h("div", { className: "text-[11px] text-cyan-400 font-mono" }, selectedLoc.contact_phone || "No phone")
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5" },
+              h("div", { className: "text-[10px] text-slate-500 uppercase" }, "Gate Contact"),
+              h("div", { className: "text-xs font-bold text-slate-900 mt-0.5 truncate" }, selectedLoc.contact_name || "—"),
+              h("div", { className: "text-[11px] text-[#1a73e8] font-mono" }, selectedLoc.contact_phone || "No phone")
             )
           ),
           selectedLoc.gate_notes &&
-            h("div", { className: "rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1" },
-              h("div", { className: "text-[10px] font-bold uppercase text-slate-400" }, "Gate & Entry Notes"),
-              h("div", { className: "text-slate-200 whitespace-pre-line" }, selectedLoc.gate_notes)
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1" },
+              h("div", { className: "text-[10px] font-bold uppercase text-slate-500" }, "Gate & Entry Notes"),
+              h("div", { className: "text-slate-700 whitespace-pre-line" }, selectedLoc.gate_notes)
             ),
           h("div", { className: "grid grid-cols-2 gap-2 pt-1" },
             selectedLoc.contact_phone
               ? h("a", { href: `tel:${selectedLoc.contact_phone}`, className: "py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-center" }, "📞 Call Gate")
-              : h("button", { disabled: true, className: "py-2 rounded-xl bg-slate-800 text-slate-500 font-semibold" }, "No Phone"),
-            h("a", { href: `https://www.google.com/maps/dir/?api=1&destination=${selectedLoc.lat},${selectedLoc.lng}&travelmode=driving`, target: "_blank", rel: "noreferrer", className: "py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-center" }, "🧭 Directions"),
+              : h("button", { disabled: true, className: "py-2 rounded-xl bg-slate-100 text-slate-400 font-semibold" }, "No Phone"),
+            h("a", { href: `https://www.google.com/maps/dir/?api=1&destination=${selectedLoc.lat},${selectedLoc.lng}&travelmode=driving`, target: "_blank", rel: "noreferrer", className: "py-2 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white font-bold text-center" }, "🧭 Directions"),
             h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), className: "py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer" }, "🛣️ Use in Route"),
             h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(selectedLoc))}`, target: "_blank", rel: "noreferrer", className: "py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-center" }, "💬 WhatsApp Pin")
           ),
@@ -739,61 +1058,62 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                 if (navigator.share) { try { await navigator.share({ title: selectedLoc.name, text: txt }); return; } catch (_) {} }
                 try { await navigator.clipboard.writeText(txt); showNotice("Copied Google Maps pin & details!"); } catch (_) {}
               },
-              className: "flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 cursor-pointer"
+              className: "flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold border border-slate-200 cursor-pointer"
             }, "📋 Share / Copy Pin"),
-            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, className: "px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold border border-slate-700 cursor-pointer" }, "Edit"),
-            h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), className: "px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold border border-rose-500/30 cursor-pointer" }, "Delete")
+            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, className: "px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-amber-700 font-semibold border border-slate-200 cursor-pointer" }, "Edit"),
+            h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), className: "px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer" }, "Delete")
           )
         )
       ),
 
+    // Save / Edit Facility Modal
     formOpen &&
       h(
         "div",
-        { className: "fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" },
+        { className: "fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" },
         h(
           "form",
-          { onSubmit: handleSaveForm, className: "bg-[#0d1424] border border-slate-700 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-3 text-xs text-slate-200 shadow-2xl" },
-          h("div", { className: "flex items-center justify-between border-b border-slate-800 pb-2.5" },
-            h("h3", { className: "text-base font-bold text-white" }, editingLocId ? "Edit Custom Location" : "Save to Locations Directory"),
-            h("button", { type: "button", onClick: () => setFormOpen(false), className: "text-slate-400 hover:text-white text-sm cursor-pointer" }, "✕")
+          { onSubmit: handleSaveForm, className: "bg-white border border-slate-200 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-3 text-xs text-slate-700 shadow-2xl" },
+          h("div", { className: "flex items-center justify-between border-b border-slate-100 pb-2.5" },
+            h("h3", { className: "text-base font-bold text-slate-900" }, editingLocId ? "Edit Custom Location" : "Save to Locations Directory"),
+            h("button", { type: "button", onClick: () => setFormOpen(false), className: "text-slate-400 hover:text-slate-700 text-sm cursor-pointer" }, "✕")
           ),
           h("div", { className: "grid grid-cols-2 gap-3" },
             h("div", null,
-              h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Facility Name*"),
-              h("input", { required: true, value: formState.name, onChange: (ev) => setFormState({ ...formState, name: ev.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+              h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Facility Name*"),
+              h("input", { required: true, value: formState.name, onChange: (ev) => setFormState({ ...formState, name: ev.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })
             ),
             h("div", null,
-              h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Category*"),
-              h("select", { value: formState.category, onChange: (ev) => setFormState({ ...formState, category: ev.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" },
+              h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Category*"),
+              h("select", { value: formState.category, onChange: (ev) => setFormState({ ...formState, category: ev.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" },
                 CATEGORIES.filter((c) => c.id !== "ALL").map((c) => h("option", { key: c.id, value: c.id }, c.label))
               )
             )
           ),
           h("div", { className: "grid grid-cols-3 gap-2" },
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "City"), h("input", { value: formState.city, onChange: (ev) => setFormState({ ...formState, city: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" })),
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "State"), h("input", { value: formState.state, onChange: (ev) => setFormState({ ...formState, state: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" })),
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Pincode"), h("input", { value: formState.pincode, onChange: (ev) => setFormState({ ...formState, pincode: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" }))
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "City"), h("input", { value: formState.city, onChange: (ev) => setFormState({ ...formState, city: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "State"), h("input", { value: formState.state, onChange: (ev) => setFormState({ ...formState, state: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Pincode"), h("input", { value: formState.pincode, onChange: (ev) => setFormState({ ...formState, pincode: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" }))
           ),
           h("div", null,
-            h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Full Address"),
-            h("input", { value: formState.address, onChange: (ev) => setFormState({ ...formState, address: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+            h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Full Address"),
+            h("input", { value: formState.address, onChange: (ev) => setFormState({ ...formState, address: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })
           ),
           h("div", { className: "grid grid-cols-2 gap-3" },
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Gate Contact Name"), h("input", { value: formState.contact_name, onChange: (ev) => setFormState({ ...formState, contact_name: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" })),
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Contact Phone"), h("input", { value: formState.contact_phone, onChange: (ev) => setFormState({ ...formState, contact_phone: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" }))
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Gate Contact Name"), h("input", { value: formState.contact_name, onChange: (ev) => setFormState({ ...formState, contact_name: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Contact Phone"), h("input", { value: formState.contact_phone, onChange: (ev) => setFormState({ ...formState, contact_phone: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" }))
           ),
           h("div", { className: "grid grid-cols-2 gap-3" },
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Avg Halting (mins)"), h("input", { type: "number", min: 0, value: formState.avg_halting_mins, onChange: (ev) => setFormState({ ...formState, avg_halting_mins: Number(ev.target.value) }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" })),
-            h("div", null, h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Rating (1.0 - 5.0)"), h("input", { type: "number", step: "0.1", min: 1, max: 5, value: formState.internal_rating, onChange: (ev) => setFormState({ ...formState, internal_rating: Number(ev.target.value) }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" }))
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Avg Halting (mins)"), h("input", { type: "number", min: 0, value: formState.avg_halting_mins, onChange: (ev) => setFormState({ ...formState, avg_halting_mins: Number(ev.target.value) }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Rating (1.0 - 5.0)"), h("input", { type: "number", step: "0.1", min: 1, max: 5, value: formState.internal_rating, onChange: (ev) => setFormState({ ...formState, internal_rating: Number(ev.target.value) }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" }))
           ),
           h("div", null,
-            h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Gate Notes / Entry & Night Restrictions"),
-            h("textarea", { rows: 2, value: formState.gate_notes, onChange: (ev) => setFormState({ ...formState, gate_notes: ev.target.value }), className: "w-full p-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+            h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Gate Notes / Entry & Night Restrictions"),
+            h("textarea", { rows: 2, value: formState.gate_notes, onChange: (ev) => setFormState({ ...formState, gate_notes: ev.target.value }), className: "w-full p-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })
           ),
-          h("div", { className: "flex justify-end gap-2 pt-2 border-t border-slate-800" },
-            h("button", { type: "button", onClick: () => setFormOpen(false), className: "px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer" }, "Cancel"),
-            h("button", { type: "submit", disabled: saving, className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer disabled:opacity-50" }, saving ? "Saving..." : "Save Location")
+          h("div", { className: "flex justify-end gap-2 pt-2 border-t border-slate-100" },
+            h("button", { type: "button", onClick: () => setFormOpen(false), className: "px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer" }, "Cancel"),
+            h("button", { type: "submit", disabled: saving, className: "px-4 py-2 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white font-bold cursor-pointer disabled:opacity-50" }, saving ? "Saving..." : "Save Location")
           )
         )
       )
