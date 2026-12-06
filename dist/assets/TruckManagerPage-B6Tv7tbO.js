@@ -5,6 +5,19 @@ import{r as c,j as e,a6 as U,c9 as xe,ah as ne,cH as te,cI as me,ak as ue,u as h
   const[N,K]=c.useState([]);
   const[drvList,setDrvList]=c.useState([]);
   const[activeTab,setActiveTab]=c.useState('specs');
+  const[keyCfg,setKeyCfg]=c.useState({
+    primaryEnabled:!0,
+    primaryTag:'KEY-01P',
+    primaryCustody:'IN_KEY_BOX',
+    spareEnabled:!0,
+    spareTag:'KEY-01S',
+    spareCustody:'IN_COMPANY_VAULT',
+    dieselEnabled:!0,
+    dieselTag:'KEY-01D',
+    containerEnabled:!1,
+    containerTag:'KEY-01C',
+    extraCopies:0
+  });
   const[a,n]=c.useState({
     truck_name:'',truck_number:'',truck_size:'24 FT',truck_axle:'SXL',tyre_count:6,
     status:'active',base_odometer:0,expected_mileage:'5.8',ownership_type:'Owned',
@@ -247,6 +260,20 @@ import{r as c,j as e,a6 as U,c9 as xe,ah as ne,cH as te,cI as me,ak as ue,u as h
         }
       }
 
+      if(targetTruckId){
+        try{
+          const suf=(l.truck_number||'01').replace(/[^A-Z0-9]/gi,'').slice(-4);
+          const kItems=[];
+          if(keyCfg.primaryEnabled) kItems.push({key_category:'PRIMARY_IGNITION',label:'Primary Ignition Key',key_tag_code:keyCfg.primaryTag||`KEY-${suf}-P`,custody_status:keyCfg.primaryCustody,current_holder_name:keyCfg.primaryCustody==='WITH_STAFF'?(a.assigned_driver_name||'Assigned Driver'):undefined,current_holder_id:keyCfg.primaryCustody==='WITH_STAFF'?(a.assigned_driver_id||null):null,is_available:!0});
+          kItems.push({key_category:'SPARE_IGNITION',label:'Spare Ignition Key',key_tag_code:keyCfg.spareTag||`KEY-${suf}-S`,custody_status:keyCfg.spareEnabled?keyCfg.spareCustody:'MISSING',is_available:keyCfg.spareEnabled});
+          if(keyCfg.dieselEnabled) kItems.push({key_category:'DIESEL_TANK',label:'Diesel Tank / DEF Cap Key',key_tag_code:keyCfg.dieselTag||`KEY-${suf}-D`,custody_status:'IN_KEY_BOX',is_available:!0});
+          if(keyCfg.containerEnabled) kItems.push({key_category:'CONTAINER_LOCK',label:'Container / Rear Door Padlock Key',key_tag_code:keyCfg.containerTag||`KEY-${suf}-C`,custody_status:'IN_KEY_BOX',is_available:!0});
+          const ex=Math.min(5,Math.max(0,Number(keyCfg.extraCopies)||0));
+          for(let i=1;i<=ex;i++) kItems.push({key_category:'SPARE_IGNITION',label:`Extra Duplicate Copy #${i}`,key_tag_code:`${keyCfg.primaryTag||`KEY-${suf}-P`}-DUP${i}`,custody_status:'IN_COMPANY_VAULT',is_available:!0});
+          fetch('/api/keys/configure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({truck_id:targetTruckId,truck_number:l.truck_number,items:kItems})}).catch(()=>{});
+        }catch(_){}
+      }
+
       w.success(`Saved ${l.truck_number} (${a.ownership_type} Fleet) successfully!`);
       H?.();
       T();
@@ -284,7 +311,8 @@ import{r as c,j as e,a6 as U,c9 as xe,ah as ne,cH as te,cI as me,ak as ue,u as h
       e.jsxs('button',{type:'button',onClick:()=>setActiveTab('photos'),className:`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${activeTab==='photos'?'bg-amber-500 text-slate-950 shadow-md':'text-slate-400 hover:text-white'}`,children:[
         e.jsx(ee,{className:'w-3.5 h-3.5'}),
         `Photos (${P.length}/10)`
-      ]})
+      ]}),
+      e.jsx('button',{type:'button',onClick:()=>setActiveTab('keys'),className:`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${activeTab==='keys'?'bg-amber-500 text-slate-950 shadow-md':'text-slate-400 hover:text-white'}`,children:'🔑 Keys'})
     ]}),
     e.jsxs('form',{onSubmit:V,className:'flex-1 flex flex-col justify-between overflow-hidden',children:[
       e.jsx('div',{className:'flex-1 overflow-y-auto pr-1 py-1',children:[
@@ -541,6 +569,44 @@ import{r as c,j as e,a6 as U,c9 as xe,ah as ne,cH as te,cI as me,ak as ue,u as h
               ]})
             ]});
           })})
+        ]}),
+        activeTab==='keys'&&e.jsxs('div',{className:'space-y-3 text-xs',children:[
+          e.jsx('div',{className:'p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2',children:[
+            e.jsxs('div',{className:'flex items-center justify-between',children:[
+              e.jsxs('label',{className:'flex items-center gap-2 font-bold text-white',children:[e.jsx('input',{type:'checkbox',checked:keyCfg.primaryEnabled,onChange:ev=>setKeyCfg(s=>({...s,primaryEnabled:ev.target.checked}))}),'1. Primary Ignition Key']}),
+              e.jsx('input',{value:keyCfg.primaryTag,onChange:ev=>setKeyCfg(s=>({...s,primaryTag:ev.target.value.toUpperCase()})),className:'w-28 h-7 px-2 rounded bg-slate-950 border border-slate-700 font-mono text-cyan-300'})
+            ]}),
+            e.jsxs('select',{value:keyCfg.primaryCustody,onChange:ev=>setKeyCfg(s=>({...s,primaryCustody:ev.target.value})),className:'w-full h-8 px-2 rounded bg-slate-950 border border-slate-700 text-white',children:[
+              e.jsx('option',{value:'IN_KEY_BOX',children:'In Office Key Box'}),
+              e.jsx('option',{value:'WITH_STAFF',children:'With Assigned Driver'})
+            ]})
+          ]}),
+          e.jsxs('div',{className:'p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2',children:[
+            e.jsxs('div',{className:'flex items-center justify-between',children:[
+              e.jsxs('label',{className:'flex items-center gap-2 font-bold text-white',children:[e.jsx('input',{type:'checkbox',checked:keyCfg.spareEnabled,onChange:ev=>setKeyCfg(s=>({...s,spareEnabled:ev.target.checked}))}),'2. Spare Ignition Key Available']}),
+              e.jsx('input',{value:keyCfg.spareTag,onChange:ev=>setKeyCfg(s=>({...s,spareTag:ev.target.value.toUpperCase()})),className:'w-28 h-7 px-2 rounded bg-slate-950 border border-slate-700 font-mono text-cyan-300'})
+            ]}),
+            keyCfg.spareEnabled
+              ? e.jsxs('select',{value:keyCfg.spareCustody,onChange:ev=>setKeyCfg(s=>({...s,spareCustody:ev.target.value})),className:'w-full h-8 px-2 rounded bg-slate-950 border border-slate-700 text-white',children:[
+                  e.jsx('option',{value:'IN_COMPANY_VAULT',children:'In Company Vault'}),
+                  e.jsx('option',{value:'IN_KEY_BOX',children:'In Office Key Box'})
+                ]})
+              : e.jsx('div',{className:'text-[11px] text-rose-400 font-bold',children:'⚠ No Spare Key — Vehicle will be flagged in Key Tracker'})
+          ]}),
+          e.jsxs('div',{className:'grid grid-cols-2 gap-2',children:[
+            e.jsxs('div',{className:'p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5',children:[
+              e.jsxs('label',{className:'flex items-center gap-2 font-semibold text-white',children:[e.jsx('input',{type:'checkbox',checked:keyCfg.dieselEnabled,onChange:ev=>setKeyCfg(s=>({...s,dieselEnabled:ev.target.checked}))}),'3. Diesel Tank / DEF Key']}),
+              e.jsx('input',{value:keyCfg.dieselTag,onChange:ev=>setKeyCfg(s=>({...s,dieselTag:ev.target.value.toUpperCase()})),className:'w-full h-7 px-2 rounded bg-slate-950 border border-slate-700 font-mono text-cyan-300'})
+            ]}),
+            e.jsxs('div',{className:'p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5',children:[
+              e.jsxs('label',{className:'flex items-center gap-2 font-semibold text-white',children:[e.jsx('input',{type:'checkbox',checked:keyCfg.containerEnabled,onChange:ev=>setKeyCfg(s=>({...s,containerEnabled:ev.target.checked}))}),'4. Container Padlock Key']}),
+              e.jsx('input',{value:keyCfg.containerTag,onChange:ev=>setKeyCfg(s=>({...s,containerTag:ev.target.value.toUpperCase()})),className:'w-full h-7 px-2 rounded bg-slate-950 border border-slate-700 font-mono text-cyan-300'})
+            ]})
+          ]}),
+          e.jsxs('div',{className:'p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between',children:[
+            e.jsx('span',{className:'font-semibold text-slate-300',children:'5. Extra Duplicate Copies (0–5)'}),
+            e.jsx('input',{type:'number',min:0,max:5,value:keyCfg.extraCopies,onChange:ev=>setKeyCfg(s=>({...s,extraCopies:Number(ev.target.value)})),className:'w-20 h-8 px-2 rounded bg-slate-950 border border-slate-700 text-white'})
+          ]})
         ]})
       ]}),
       e.jsxs(Fe,{className:'pt-3 border-t border-slate-800 flex justify-end gap-2 shrink-0 mt-3',children:[
@@ -4114,7 +4180,7 @@ function TruckQrStickerModal({ isOpen, onClose, truck }) {
   });
 }
 
-function Ge(){const[p,T]=c.useState([]),[qrModalTruck,setQrModalTruck]=c.useState(null),[analyticsMenuOpen,setAnalyticsMenuOpen]=c.useState(!1),[accidents,setAccidents]=c.useState([]),[accidentFilterTruck,setAccidentFilterTruck]=c.useState("all"),[r,H]=c.useState([]),[q,X]=c.useState([]),[geTrips,setGeTrips]=c.useState([]),[geExpenses,setGeExpenses]=c.useState([]),[geFuelLogs,setGeFuelLogs]=c.useState([]),[geMaint,setGeMaint]=c.useState([]),[geDocs,setGeDocs]=c.useState([]),[le,J]=c.useState(!0),[$,k]=c.useState({isOpen:!1,truck:null}),[N,K]=c.useState({isOpen:!1,truck:null,activeIndex:0}),[a,n]=c.useState({isOpen:!1,truck:null}),P=he(),[C,Y]=c.useState({isOpen:!1,truckId:null,employeeId:null,entityName:""}),[F,B]=c.useState({isOpen:!1,truck:null}),[E,Q]=c.useState("all"),[L,Z]=c.useState(""),[V,s]=c.useState("compact"),l=async()=>{try{J(!0);let t=[],d=[],g=[];try{const u=await ie.fetch("/trucks/list");if(u.ok){const f=await u.json();Array.isArray(f.trucks)&&f.trucks.length>0?t=f.trucks:Array.isArray(f.items)&&f.items.length>0&&(t=f.items)}}catch(u){console.warn("API truck list notice in TruckManagerPage:",u)}if(t.length===0)try{t=await v.collection("trucks").getFullList({sort:"-created",expand:"manager_id",$autoCancel:!1})}catch(u){console.warn("PocketBase SDK truck fetch notice in TruckManagerPage:",u)}try{d=(await v.collection("employees").getFullList({filter:'employee_type="driver"',$autoCancel:!1}).catch(()=>[])).filter(x=>!x.deleted_at&&!["terminated","abscond","left","archived"].includes(String(x.active_status||"").toLowerCase()))}catch{}try{g=await v.collection("loan_profiles").getFullList({$autoCancel:!1}).catch(()=>[])}catch{}let _acc=[];try{_acc=await v.collection("driver_accident_reports").getFullList({expand:"employee_id,truck_id",sort:"-accident_date",$autoCancel:!1}).catch(()=>[])}catch{}setAccidents(_acc||[]);let _trps=[],_exps=[],_fuel=[],_mnt=[],_dcs=[];try{_trps=await v.collection("trip_logs").getFullList({sort:"-created",$autoCancel:!1}).catch(()=>[])}catch{}try{_exps=await v.collection("expenses").getFullList({sort:"-bill_date",$autoCancel:!1}).catch(()=>[])}catch{}try{_fuel=await v.collection("fuel_tracker").getFullList({sort:"-date",$autoCancel:!1}).catch(()=>[])}catch{}try{_mnt=await v.collection("maintenance_problems").getFullList({sort:"-date_reported",$autoCancel:!1}).catch(()=>[])}catch{}try{_dcs=await v.collection("truck_documents").getFullList({$autoCancel:!1}).catch(()=>[])}catch{}setGeTrips(_trps||[]);setGeExpenses(_exps||[]);setGeFuelLogs(_fuel||[]);setGeMaint(_mnt||[]);setGeDocs(_dcs||[]);T($e(t||[])),H(d||[]),X(g||[])}catch(t){console.error(t),w.error("Failed to load fleet data")}finally{J(!1)}};c.useEffect(()=>{l();try{v.collection("trip_logs").subscribe("*",()=>l()).catch(()=>{});v.collection("expenses").subscribe("*",()=>l()).catch(()=>{});v.collection("fuel_tracker").subscribe("*",()=>l()).catch(()=>{});v.collection("maintenance_problems").subscribe("*",()=>l()).catch(()=>{});v.collection("trucks").subscribe("*",()=>l()).catch(()=>{});return()=>{try{v.collection("trip_logs").unsubscribe("*").catch(()=>{});v.collection("expenses").unsubscribe("*").catch(()=>{});v.collection("fuel_tracker").unsubscribe("*").catch(()=>{});v.collection("maintenance_problems").unsubscribe("*").catch(()=>{});v.collection("trucks").unsubscribe("*").catch(()=>{});}catch(e){}};}catch(e){}},[]);const geAnalytics = c.useMemo(() => computeLogDrivenFleetAnalytics({ trucks: p, trips: geTrips, expenses: geExpenses, fuelLogs: geFuelLogs, maintenanceProblems: geMaint, documents: geDocs, loanProfiles: q, period: "all" }), [p, geTrips, geExpenses, geFuelLogs, geMaint, geDocs, q]);
+function Ge(){const[p,T]=c.useState([]),[keySummaries,setKeySummaries]=c.useState({}),[qrModalTruck,setQrModalTruck]=c.useState(null),[analyticsMenuOpen,setAnalyticsMenuOpen]=c.useState(!1),[accidents,setAccidents]=c.useState([]),[accidentFilterTruck,setAccidentFilterTruck]=c.useState("all"),[r,H]=c.useState([]),[q,X]=c.useState([]),[geTrips,setGeTrips]=c.useState([]),[geExpenses,setGeExpenses]=c.useState([]),[geFuelLogs,setGeFuelLogs]=c.useState([]),[geMaint,setGeMaint]=c.useState([]),[geDocs,setGeDocs]=c.useState([]),[le,J]=c.useState(!0),[$,k]=c.useState({isOpen:!1,truck:null}),[N,K]=c.useState({isOpen:!1,truck:null,activeIndex:0}),[a,n]=c.useState({isOpen:!1,truck:null}),P=he(),[C,Y]=c.useState({isOpen:!1,truckId:null,employeeId:null,entityName:""}),[F,B]=c.useState({isOpen:!1,truck:null}),[E,Q]=c.useState("all"),[L,Z]=c.useState(""),[V,s]=c.useState("compact"),l=async()=>{try{J(!0);let t=[],d=[],g=[];try{const u=await ie.fetch("/trucks/list");if(u.ok){const f=await u.json();Array.isArray(f.trucks)&&f.trucks.length>0?t=f.trucks:Array.isArray(f.items)&&f.items.length>0&&(t=f.items)}}catch(u){console.warn("API truck list notice in TruckManagerPage:",u)}if(t.length===0)try{t=await v.collection("trucks").getFullList({sort:"-created",expand:"manager_id",$autoCancel:!1})}catch(u){console.warn("PocketBase SDK truck fetch notice in TruckManagerPage:",u)}try{d=(await v.collection("employees").getFullList({filter:'employee_type="driver"',$autoCancel:!1}).catch(()=>[])).filter(x=>!x.deleted_at&&!["terminated","abscond","left","archived"].includes(String(x.active_status||"").toLowerCase()))}catch{}try{g=await v.collection("loan_profiles").getFullList({$autoCancel:!1}).catch(()=>[])}catch{}let _acc=[];try{_acc=await v.collection("driver_accident_reports").getFullList({expand:"employee_id,truck_id",sort:"-accident_date",$autoCancel:!1}).catch(()=>[])}catch{}setAccidents(_acc||[]);let _trps=[],_exps=[],_fuel=[],_mnt=[],_dcs=[];try{_trps=await v.collection("trip_logs").getFullList({sort:"-created",$autoCancel:!1}).catch(()=>[])}catch{}try{_exps=await v.collection("expenses").getFullList({sort:"-bill_date",$autoCancel:!1}).catch(()=>[])}catch{}try{_fuel=await v.collection("fuel_tracker").getFullList({sort:"-date",$autoCancel:!1}).catch(()=>[])}catch{}try{_mnt=await v.collection("maintenance_problems").getFullList({sort:"-date_reported",$autoCancel:!1}).catch(()=>[])}catch{}try{_dcs=await v.collection("truck_documents").getFullList({$autoCancel:!1}).catch(()=>[])}catch{}try{const kr=await fetch("/api/keys").then(x=>x.json()).catch(()=>null);if(kr?.success&&kr.truckSummaries)setKeySummaries(kr.truckSummaries);}catch{}setGeTrips(_trps||[]);setGeExpenses(_exps||[]);setGeFuelLogs(_fuel||[]);setGeMaint(_mnt||[]);setGeDocs(_dcs||[]);T($e(t||[])),H(d||[]),X(g||[])}catch(t){console.error(t),w.error("Failed to load fleet data")}finally{J(!1)}};c.useEffect(()=>{l();try{v.collection("trip_logs").subscribe("*",()=>l()).catch(()=>{});v.collection("expenses").subscribe("*",()=>l()).catch(()=>{});v.collection("fuel_tracker").subscribe("*",()=>l()).catch(()=>{});v.collection("maintenance_problems").subscribe("*",()=>l()).catch(()=>{});v.collection("trucks").subscribe("*",()=>l()).catch(()=>{});return()=>{try{v.collection("trip_logs").unsubscribe("*").catch(()=>{});v.collection("expenses").unsubscribe("*").catch(()=>{});v.collection("fuel_tracker").unsubscribe("*").catch(()=>{});v.collection("maintenance_problems").unsubscribe("*").catch(()=>{});v.collection("trucks").unsubscribe("*").catch(()=>{});}catch(e){}};}catch(e){}},[]);const geAnalytics = c.useMemo(() => computeLogDrivenFleetAnalytics({ trucks: p, trips: geTrips, expenses: geExpenses, fuelLogs: geFuelLogs, maintenanceProblems: geMaint, documents: geDocs, loanProfiles: q, period: "all" }), [p, geTrips, geExpenses, geFuelLogs, geMaint, geDocs, q]);
   const geAnalyticsMap = c.useMemo(() => {
     const map = new Map();
     (geAnalytics.trucks || []).forEach(t => { map.set(t.id, t); if (t.truck_number) map.set(t.truck_number.replace(/\s/g, '').toUpperCase(), t); });
@@ -4159,6 +4225,7 @@ function Ge(){const[p,T]=c.useState([]),[qrModalTruck,setQrModalTruck]=c.useStat
     ]}),
     e.jsxs("div",{className:"flex flex-wrap items-center gap-1.5 text-[11px]",children:[
       e.jsxs(h,{variant:"outline",onClick:()=>B({isOpen:!0,truck:t}),className:"border-blue-500/30 bg-blue-500/10 px-2 py-0.5 rounded-lg text-[10px] font-bold text-blue-400 cursor-pointer hover:bg-blue-500/20",children:["💳 FASTag: ₹",(t.current_fastag_balance||0).toLocaleString("en-IN")]}),
+      (()=>{const ks=keySummaries[t.id];return e.jsx(h,{variant:"outline",onClick:()=>P(`/key-tracker?truck=${encodeURIComponent(t.truck_number||"")}`),className:`px-2 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer ${ks?.missingSpare?"border-rose-500/40 bg-rose-500/15 text-rose-300":ks?.totalConfigured>0?"border-amber-500/40 bg-amber-500/10 text-amber-300":"border-slate-700 bg-slate-900 text-slate-400"}`,children:ks?.missingSpare?"⚠ No Spare Key":ks?.totalConfigured>0?`🔑 ${ks.badgeText}`:"🔑 Configure Keys"})})(),
       (()=>{const trkA=geAnalyticsMap.get(t.id)||geAnalyticsMap.get((t.truck_number||'').replace(/\s/g,'').toUpperCase());if(!trkA)return null;return e.jsxs(e.Fragment,{children:[e.jsxs(h,{variant:"outline",className:"border-primary/40 bg-primary/5 text-primary px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono",children:["🚚 ",trkA.km_travelled?.toLocaleString()||0," KM"]}),e.jsxs(h,{variant:"outline",className:"border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono",children:[(()=>{const curYm=new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0");const cleanP=(t.truck_number||"").replace(/[\s\-_]/g,"").toUpperCase();return (geTrips||[]).filter(tr=>{const raw=tr.date||tr.start_date||tr.created;if(!raw||!String(raw).startsWith(curYm))return false;if(tr.truck_id&&tr.truck_id===t.id)return true;const tp=(tr.truck_number||tr.vehicle_number||"").replace(/[\s\-_]/g,"").toUpperCase();return tp&&cleanP&&(tp===cleanP||tp.includes(cleanP)||cleanP.includes(tp));}).length;})()," Trips/mo"]}),e.jsxs(h,{variant:"outline",className:"border-indigo-500/30 bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded-lg text-[10px] font-bold font-mono",children:["🛡️ Rel: ",trkA.reliability_score||100,"/100"]})]})})()
     ]}),
     (()=>{const trkAccs=accidents.filter(a=>a.truck_id===t.id||a.truck_id===t.truck_number);if(trkAccs.length===0)return null;const dmg=trkAccs.reduce((sum,a)=>sum+(Number(a.damage_cost)||0),0);return e.jsx("div",{className:"pt-0.5",children:e.jsxs(h,{variant:"outline",onClick:()=>{setAccidentFilterTruck(t.id);s("accidents");},className:"border-rose-500/40 bg-rose-500/10 px-2 py-0.5 rounded-lg text-[10px] font-bold text-rose-400 cursor-pointer hover:bg-rose-500/20 inline-flex items-center gap-1",children:["⚠️ ",trkAccs.length,trkAccs.length===1?" Accident":" Accidents",dmg>0?` (₹${dmg.toLocaleString("en-IN")})`:null]})})})()
