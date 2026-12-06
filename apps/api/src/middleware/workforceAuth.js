@@ -13,6 +13,7 @@
  */
 
 import { Buffer } from 'node:buffer';
+import crypto from 'node:crypto';
 import Pocketbase from 'pocketbase';
 import pb from '../utils/pocketbaseClient.js';
 import * as driverAuthService from '../services/driverAuthService.js';
@@ -20,7 +21,52 @@ import getWorkforceDb from '../services/supabaseWorkforceClient.js';
 
 const OWNER_EMAILS = new Set([
   'operations@jaibhavanicargo.com',
+  'munnarathod222@gmail.com',
 ]);
+
+const STAFF_JWT_SECRET = process.env.STAFF_JWT_SECRET || process.env.JWT_SECRET || 'jbc-workforce-staff-hmac-secret-2026';
+
+function b64UrlEncode(strOrBuf) {
+  return Buffer.from(strOrBuf).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function b64UrlDecode(str) {
+  const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+  return Buffer.from(str.replace(/-/g, '+').replace(/_/g, '/') + pad, 'base64').toString('utf8');
+}
+
+export function issueStaffSessionJwt(user = {}, ttlSeconds = 12 * 3600) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = b64UrlEncode(JSON.stringify({
+    type: 'staff_session',
+    sub: String(user.id || user.pb_user_id || 'usr_staff'),
+    email: String(user.email || '').trim().toLowerCase(),
+    name: String(user.name || user.full_name || user.email || 'Staff'),
+    role: normalizeRole(user.role || user.role_slug, user.email, 'users'),
+    iat: now,
+    exp: now + ttlSeconds,
+  }));
+  const sig = b64UrlEncode(crypto.createHmac('sha256', STAFF_JWT_SECRET).update(`${header}.${payload}`).digest());
+  return `${header}.${payload}.${sig}`;
+}
+
+export function verifyStaffSessionJwt(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  const [header, payload, sig] = parts;
+  if (!sig || sig === 'signature') return null;
+  const expected = b64UrlEncode(crypto.createHmac('sha256', STAFF_JWT_SECRET).update(`${header}.${payload}`).digest());
+  try {
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    const decoded = JSON.parse(b64UrlDecode(payload));
+    if (decoded?.type !== 'staff_session') return null;
+    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
 
 export const SUPERUSER_ROLES = new Set([
   'superuser',
@@ -91,8 +137,19 @@ export async function verifyBearerCredential(authHeader) {
     throw err;
   }
 
-  // Path A: Driver / Mobile HMAC-signed JWT
+  // Path A: Driver / Mobile HMAC-signed JWT or Staff Session HMAC-signed JWT
   if (tokenRaw.split('.').length === 3) {
+    const staffPayload = verifyStaffSessionJwt(tokenRaw);
+    if (staffPayload) {
+      return {
+        authType: 'staff_jwt',
+        userId: staffPayload.sub,
+        email: staffPayload.email || '',
+        fullName: staffPayload.name || staffPayload.email || 'User',
+        role: normalizeRole(staffPayload.role, staffPayload.email, 'users'),
+        collectionName: 'users',
+      };
+    }
     try {
       const verified = driverAuthService.verifyJwt(tokenRaw);
       if (verified?.valid && verified.payload?.type === 'access') {
