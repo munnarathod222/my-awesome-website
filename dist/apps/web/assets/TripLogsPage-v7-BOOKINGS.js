@@ -350,7 +350,7 @@ function _DriverStandbyRegistryModal({ isOpen, onClose, employees = [], activeTr
       return {
         id: emp.id || ('drv_' + idx),
         name: emp.name || 'Staff Driver',
-        phone: emp.phone || emp.mobile || '+91 7799072244',
+        phone: emp.phone || emp.mobile || '+91 7794072244',
         hub: emp.hub || emp.location || hubs[idx % hubs.length],
         dlNumber: emp.dl_number || emp.license_number || ('DL-0420' + (1000 + idx) + 'HMV'),
         status: status,
@@ -362,7 +362,7 @@ function _DriverStandbyRegistryModal({ isOpen, onClose, employees = [], activeTr
   if (driverPool.length < 5) {
     const fallbacks = [
       { id: 'sb_1', name: 'Ramesh Rathod', phone: '+91 9538874625', hub: 'Hyderabad Main Hub', dlNumber: 'TS0920190034182 (HMV)', status: 'standby' },
-      { id: 'sb_2', name: 'Suresh Kumar', phone: '+91 7799072244', hub: 'Medchal Corridor', dlNumber: 'TS0820210088214 (HMV)', status: 'standby' },
+      { id: 'sb_2', name: 'Suresh Kumar', phone: '+91 7794072244', hub: 'Medchal Corridor', dlNumber: 'TS0820210088214 (HMV)', status: 'standby' },
       { id: 'sb_3', name: 'Md. Ismail Khan', phone: '+91 9849012345', hub: 'Warangal Depot', dlNumber: 'AP2820180019231 (HMV)', status: 'standby' },
       { id: 'sb_4', name: 'Gopal Krishna', phone: '+91 9440182736', hub: 'Hubli Logistics Yard', dlNumber: 'KA2520200055198 (HMV)', status: 'standby' },
       { id: 'sb_5', name: 'Babu Rao Nayak', phone: '+91 9701239874', hub: 'Vijayawada Hub', dlNumber: 'AP1620220077361 (HMV)', status: 'standby' }
@@ -585,7 +585,7 @@ function _TripReassignmentModal({ isOpen, onClose, trip, employees = [], trucks 
     const d = (employees || []).find(e => e.id === driverId || e.name === driverId);
     if (d) {
       setNewDriverName(d.name);
-      setNewDriverPhone(d.phone || d.mobile || '+91 7799072244');
+      setNewDriverPhone(d.phone || d.mobile || '+91 7794072244');
     }
   };
 
@@ -611,14 +611,14 @@ function _TripReassignmentModal({ isOpen, onClose, trip, employees = [], trucks 
       trackingUrl,
       '',
       'Cargo integrity has been verified. Deliveries remain monitored.',
-      'Jai Bhavani Cargo & Logistics · 24/7 Control Desk: +91 7799072244'
+      'Jai Bhavani Cargo & Logistics · 24/7 Control Desk: +91 7794072244'
     ].filter(Boolean).join('\n');
 
     window.open('https://api.whatsapp.com/send?phone=' + (clientPhone.length === 10 ? ('91' + clientPhone) : clientPhone) + '&text=' + encodeURIComponent(msg), '_blank');
   };
 
   const shareDriverWhatsApp = () => {
-    const phone = (newDriverPhone || '+91 7799072244').replace(/[^0-9]/g, '');
+    const phone = (newDriverPhone || '+91 7794072244').replace(/[^0-9]/g, '');
     const navUrl = 'https://maps.google.com/?q=' + encodeURIComponent(swapLocation || 'Hyderabad Main Hub');
     const msg = [
       '🚨 *EMERGENCY DISPATCH INSTRUCTION - JAI BHAVANI CARGO*',
@@ -638,7 +638,7 @@ function _TripReassignmentModal({ isOpen, onClose, trip, employees = [], trucks 
       '• Cash Handed Over: Rs. ' + cashAdvanceHandover,
       '',
       'Drive safely and report back once handover is confirmed.',
-      'Emergency Control Room: +91 7799072244'
+      'Emergency Control Room: +91 7794072244'
     ].join('\n');
 
     window.open('https://api.whatsapp.com/send?phone=' + (phone.length === 10 ? ('91' + phone) : phone) + '&text=' + encodeURIComponent(msg), '_blank');
