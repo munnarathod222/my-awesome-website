@@ -52,8 +52,9 @@ export async function pocketbaseAuth(req, res, next) {
 					if (parts.length === 3) {
 						const payloadJson = Buffer.from(parts[1], 'base64').toString('utf-8');
 						const payload = JSON.parse(payloadJson);
-						if (payload?.id) {
-							userId = payload.id;
+						if (payload?.id || payload?.sub) {
+							userId = payload.id || payload.sub;
+							userEmail = payload.email || userEmail;
 							colName = payload.collectionId === '_superusers' ? '_superusers' : 'users';
 						}
 					}
