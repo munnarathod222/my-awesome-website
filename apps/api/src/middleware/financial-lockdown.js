@@ -7,13 +7,23 @@ import logger from '../utils/logger.js';
  */
 export const enforceFinancialLockdown = (resourceName) => {
   return async (req, res, next) => {
-    const userId = req.pocketbaseUserId;
+    const userId = req.pocketbaseUserId || req.workforceUser?.userId;
+    const collectionName = req.pocketbaseCollectionName || req.workforceUser?.collectionName;
+    const userEmail = req.pocketbaseUserEmail || req.workforceUser?.email;
+    const wfRole = String(req.workforceUser?.role || '').toLowerCase();
     if (!userId) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    // Bypass for fallback superadmin or PocketBase _superusers session
-    if (userId === 'usr_munna_superadmin' || req.pocketbaseCollectionName === '_superusers') {
+    // Bypass for fallback superadmin, PocketBase _superusers session, or verified admin/super_admin workforceUser
+    if (
+      userId === 'usr_munna_superadmin' ||
+      collectionName === '_superusers' ||
+      wfRole === 'super_admin' ||
+      wfRole === 'admin' ||
+      wfRole === 'superuser' ||
+      wfRole === 'owner'
+    ) {
       return next();
     }
 
@@ -23,9 +33,9 @@ export const enforceFinancialLockdown = (resourceName) => {
       try {
         user = await pb.collection('users').getOne(userId, { $autoCancel: false });
       } catch (lookupErr) {
-        if (req.pocketbaseUserEmail) {
+        if (userEmail) {
           user = await pb.collection('users').getFirstListItem(
-            `email = "${String(req.pocketbaseUserEmail).replace(/"/g, '\\"')}"`,
+            `email = "${String(userEmail).replace(/"/g, '\\"')}"`,
             { $autoCancel: false }
           ).catch(() => null);
         }
