@@ -1,0 +1,63 @@
+import express from 'express';
+import {
+  listLocations,
+  searchLocations,
+  createLocation,
+  updateLocation,
+  deleteLocation,
+} from '../services/locationsService.js';
+import { requireVerifiedWorkforceAuth } from '../middleware/workforceAuth.js';
+
+const router = express.Router();
+
+router.get('/', async (req, res) => {
+  try {
+    const data = await listLocations({
+      category: req.query.category || '',
+      q: req.query.q || '',
+    });
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/search', async (req, res) => {
+  try {
+    const q = String(req.query.q || '');
+    const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 6));
+    const data = await searchLocations(q, limit);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/', async (req, res) => {
+  try {
+    const created = await createLocation(req.body || {});
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/:id', async (req, res) => {
+  try {
+    const updated = await updateLocation(req.params.id, req.body || {});
+    return res.json({ success: true, data: updated });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/:id', requireVerifiedWorkforceAuth, async (req, res) => {
+  try {
+    const out = await deleteLocation(req.params.id);
+    return res.json({ success: true, ...out });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
+export default router;
