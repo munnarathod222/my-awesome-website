@@ -13,20 +13,32 @@ if (!fs.existsSync(DATA_DIR)) {
 const CORRIDORS_FILE = path.join(DATA_DIR, 'route_corridors_ledger.json');
 
 const DEFAULT_CORRIDORS = [];
+const DUMMY_IDS = new Set([
+  'corr_hyd_blr',
+  'corr_hyd_maa',
+  'corr_hyd_bom',
+  'corr_blr_maa',
+  'corr_hyd_vga',
+  'corr_blr_hyd',
+  'corr_hyd_pun',
+  'corr_maa_hyd',
+]);
 
 export function getAllCorridors() {
   try {
     if (fs.existsSync(CORRIDORS_FILE)) {
       const raw = fs.readFileSync(CORRIDORS_FILE, 'utf8');
       const list = JSON.parse(raw);
-      if (Array.isArray(list) && list.length > 0) {
-        return list;
+      if (Array.isArray(list)) {
+        const cleaned = list.filter(c => c && !DUMMY_IDS.has(String(c.id)));
+        if (cleaned.length !== list.length) saveAllCorridors(cleaned);
+        return cleaned;
       }
     }
   } catch (err) {
     console.error('[RouteCorridorService] Read error:', err.message);
   }
-  // Initialize with defaults if missing
+  // Initialize with empty defaults if missing
   saveAllCorridors(DEFAULT_CORRIDORS);
   return DEFAULT_CORRIDORS;
 }
