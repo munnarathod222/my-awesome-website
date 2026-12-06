@@ -234,6 +234,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     pincode: "",
     contact_name: "",
     contact_phone: "",
+    supervisor_name: "",
+    supervisor_phone: "",
     avg_halting_mins: 60,
     internal_rating: 4.5,
     gate_notes: "",
@@ -383,6 +385,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       pincode,
       contact_name: "",
       contact_phone: "",
+      supervisor_name: "",
+      supervisor_phone: "",
       avg_halting_mins: 60,
       internal_rating: 4.5,
       gate_notes: "",
@@ -668,7 +672,9 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       `Category: ${loc.category}`,
       loc.address ? `Address: ${loc.address}` : null,
       loc.contact_name || loc.contact_phone ? `Gate Contact: ${[loc.contact_name, loc.contact_phone].filter(Boolean).join(" · ")}` : null,
-      `Status: ${openSt.label} (${openSt.detail})`,
+      loc.supervisor_name || loc.supervisor_phone ? `Supervisor: ${[loc.supervisor_name, loc.supervisor_phone].filter(Boolean).join(" · ")}` : null,
+      `Rating: ★ ${loc.internal_rating || 4.5}/5.0`,
+      `Timings: ${openSt.label} (${openSt.detail})`,
       `Avg Halting: ${formatHaltingMins(loc.avg_halting_mins)}`,
       loc.gate_notes ? `Gate Notes: ${loc.gate_notes}` : null,
       `Google Maps Pin: ${pinUrl}`
@@ -710,10 +716,15 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       style: embedded ? { width: "100%", height: "76vh", minHeight: "600px" } : { width: "100%", height: "100%", minHeight: 0 }
     }),
 
-    // LEFT GOOGLE-MAPS FLOATING SEARCH + SAVED PLACES + HEATMAP SUMMARY STACK
+    // TOP NON-OVERLAPPING FLEX CONTAINER: LEFT SEARCH/SAVED STACK + RIGHT CATEGORY PILLS
     h(
       "div",
-      { className: "absolute top-3 left-3 z-[400] w-[360px] max-w-[calc(100vw-24px)] flex flex-col gap-2.5 pointer-events-none" },
+      { className: "absolute top-3 left-3 right-3 z-[400] flex flex-col md:flex-row items-start gap-2.5 pointer-events-none" },
+
+      // LEFT GOOGLE-MAPS FLOATING SEARCH + SAVED PLACES + HEATMAP SUMMARY STACK
+      h(
+        "div",
+        { className: "w-full md:w-[330px] shrink-0 flex flex-col gap-2.5 pointer-events-none" },
 
       // Card 1: Floating White Search Card + Saved Warehouses List
       h(
@@ -867,16 +878,12 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               )
             )
           )
-      )
-    ),
+      ),
 
-    // TOP HORIZONTAL CATEGORY PILL BAR (Google Maps Style)
-    h(
-      "div",
-      { className: "absolute top-3 left-3 right-3 lg:left-[386px] z-[400] hidden sm:flex items-center gap-2 overflow-x-auto pb-1 pointer-events-none" },
+      // RIGHT TOP HORIZONTAL CATEGORY PILL BAR (NEVER OVERLAPS SEARCH)
       h(
         "div",
-        { className: "flex items-center gap-1.5 pointer-events-auto" },
+        { className: "flex-1 min-w-0 w-full flex items-center gap-1.5 overflow-x-auto pb-1 pointer-events-auto" },
         CATEGORIES.map((c) => {
           const active = categoryFilter === c.id;
           return h(
@@ -900,7 +907,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           type: "button",
           onClick: () => setDropPinMode((v) => !v),
           className: `flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold shadow-[0_1px_6px_rgba(0,0,0,0.18)] border transition whitespace-nowrap cursor-pointer ${dropPinMode ? "bg-amber-400 text-slate-950 border-amber-500 animate-pulse" : "bg-[#1a73e8] hover:bg-[#1557b0] text-white border-[#1a73e8]"}`
-        }, dropPinMode ? "Click Map to Drop Pin..." : "📍 Drop Pin")
+        }, dropPinMode ? "Click Map..." : "📍 Drop Pin")
       )
     ),
 
@@ -1017,40 +1024,33 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           h("div", null,
             h("div", { className: "flex items-center gap-2 flex-wrap" },
               h("span", { className: "px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border", style: { borderColor: (CAT_META[selectedLoc.category]?.color || "#4f46e5") + "55", color: CAT_META[selectedLoc.category]?.color || "#4f46e5", backgroundColor: (CAT_META[selectedLoc.category]?.color || "#4f46e5") + "14" } }, CAT_META[selectedLoc.category]?.label || selectedLoc.category),
-              h("span", { className: "text-xs font-bold text-amber-500" }, `★ ${selectedLoc.internal_rating || 4.5}`),
+              h("span", { className: "text-xs font-bold text-amber-500" }, `★ ${selectedLoc.internal_rating || 4.5} / 5`),
               h("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-bold ${openStatus?.isOpen ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}` }, `${openStatus?.label} · ${openStatus?.detail}`)
             ),
-            h("h3", { className: "text-base font-bold text-slate-900 mt-2" }, selectedLoc.name)
+            h("h3", { className: "text-base font-bold text-slate-900 mt-2" }, selectedLoc.name),
+            selectedLoc.address && h("p", { className: "text-[11px] text-slate-500 mt-0.5" }, selectedLoc.address)
           ),
           h("button", { type: "button", onClick: () => setSelectedLoc(null), className: "text-slate-400 hover:text-slate-700 text-sm px-1 cursor-pointer" }, "✕")
         ),
         h("div", { className: "flex-1 overflow-y-auto p-4 space-y-3 text-xs" },
-          selectedLoc.address && h("div", { className: "text-slate-600" }, "📍 ", selectedLoc.address),
-          h("div", { className: "grid grid-cols-2 gap-2" },
-            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5" },
-              h("div", { className: "text-[10px] text-slate-500 uppercase" }, "Avg Halting Time"),
-              h("div", { className: "text-sm font-bold text-amber-600 mt-0.5" }, formatHaltingMins(selectedLoc.avg_halting_mins))
-            ),
-            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5" },
-              h("div", { className: "text-[10px] text-slate-500 uppercase" }, "Gate Contact"),
-              h("div", { className: "text-xs font-bold text-slate-900 mt-0.5 truncate" }, selectedLoc.contact_name || "—"),
-              h("div", { className: "text-[11px] text-[#1a73e8] font-mono" }, selectedLoc.contact_phone || "No phone")
-            )
-          ),
-          selectedLoc.gate_notes &&
-            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1" },
-              h("div", { className: "text-[10px] font-bold uppercase text-slate-500" }, "Gate & Entry Notes"),
-              h("div", { className: "text-slate-700 whitespace-pre-line" }, selectedLoc.gate_notes)
-            ),
-          h("div", { className: "grid grid-cols-2 gap-2 pt-1" },
-            selectedLoc.contact_phone
-              ? h("a", { href: `tel:${selectedLoc.contact_phone}`, className: "py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-center" }, "📞 Call Gate")
-              : h("button", { disabled: true, className: "py-2 rounded-xl bg-slate-100 text-slate-400 font-semibold" }, "No Phone"),
-            h("a", { href: `https://www.google.com/maps/dir/?api=1&destination=${selectedLoc.lat},${selectedLoc.lng}&travelmode=driving`, target: "_blank", rel: "noreferrer", className: "py-2 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white font-bold text-center" }, "🧭 Directions"),
-            h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), className: "py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer" }, "🛣️ Use in Route"),
-            h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(selectedLoc))}`, target: "_blank", rel: "noreferrer", className: "py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-center" }, "💬 WhatsApp Pin")
-          ),
-          h("div", { className: "flex gap-2" },
+          // Google Maps-style Primary Action Strip: Directions, Call, Share, WhatsApp
+          h("div", { className: "grid grid-cols-4 gap-1.5" },
+            h("a", {
+              href: `https://www.google.com/maps/dir/?api=1&destination=${selectedLoc.lat},${selectedLoc.lng}&travelmode=driving`,
+              target: "_blank",
+              rel: "noreferrer",
+              className: "flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white font-bold text-[11px]"
+            }, h("span", { className: "text-sm" }, "🧭"), h("span", null, "Directions")),
+            selectedLoc.contact_phone || selectedLoc.supervisor_phone
+              ? h("a", {
+                  href: `tel:${selectedLoc.contact_phone || selectedLoc.supervisor_phone}`,
+                  className: "flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px]"
+                }, h("span", { className: "text-sm" }, "📞"), h("span", null, "Call"))
+              : h("button", {
+                  type: "button",
+                  onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); },
+                  className: "flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-slate-100 text-slate-500 font-semibold text-[11px] cursor-pointer"
+                }, h("span", { className: "text-sm" }, "📞"), h("span", null, "Add Call")),
             h("button", {
               type: "button",
               onClick: async () => {
@@ -1058,9 +1058,72 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                 if (navigator.share) { try { await navigator.share({ title: selectedLoc.name, text: txt }); return; } catch (_) {} }
                 try { await navigator.clipboard.writeText(txt); showNotice("Copied Google Maps pin & details!"); } catch (_) {}
               },
-              className: "flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold border border-slate-200 cursor-pointer"
-            }, "📋 Share / Copy Pin"),
-            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, className: "px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-amber-700 font-semibold border border-slate-200 cursor-pointer" }, "Edit"),
+              className: "flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px] cursor-pointer"
+            }, h("span", { className: "text-sm" }, "📋"), h("span", null, "Share")),
+            h("a", {
+              href: `https://wa.me/?text=${encodeURIComponent(buildShareText(selectedLoc))}`,
+              target: "_blank",
+              rel: "noreferrer",
+              className: "flex flex-col items-center justify-center gap-1 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-[11px]"
+            }, h("span", { className: "text-sm" }, "💬"), h("span", null, "WhatsApp"))
+          ),
+
+          // Contacts Grid: Gate Contact + Supervisor Contact
+          h("div", { className: "grid grid-cols-2 gap-2" },
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1" },
+              h("div", { className: "text-[10px] font-bold text-slate-500 uppercase" }, "Gate Contact"),
+              h("div", { className: "text-xs font-bold text-slate-900 truncate" }, selectedLoc.contact_name || "Not added"),
+              selectedLoc.contact_phone
+                ? h("a", { href: `tel:${selectedLoc.contact_phone}`, className: "inline-block text-[11px] text-[#1a73e8] font-mono font-semibold hover:underline" }, `📞 ${selectedLoc.contact_phone}`)
+                : h("div", { className: "text-[11px] text-slate-400" }, "No phone")
+            ),
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1" },
+              h("div", { className: "text-[10px] font-bold text-slate-500 uppercase" }, "Supervisor Contact"),
+              h("div", { className: "text-xs font-bold text-slate-900 truncate" }, selectedLoc.supervisor_name || "Not added"),
+              selectedLoc.supervisor_phone
+                ? h("a", { href: `tel:${selectedLoc.supervisor_phone}`, className: "inline-block text-[11px] text-[#1a73e8] font-mono font-semibold hover:underline" }, `📞 ${selectedLoc.supervisor_phone}`)
+                : h("div", { className: "text-[11px] text-slate-400" }, "No phone")
+            )
+          ),
+
+          // Rating, Avg Halting & Timings
+          h("div", { className: "grid grid-cols-2 gap-2" },
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5" },
+              h("div", { className: "text-[10px] font-bold text-slate-500 uppercase" }, "Facility Rating"),
+              h("div", { className: "text-sm font-bold text-amber-500 mt-0.5" }, `${"★".repeat(Math.round(Number(selectedLoc.internal_rating || 4.5)))} (${selectedLoc.internal_rating || 4.5})`)
+            ),
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-2.5" },
+              h("div", { className: "text-[10px] font-bold text-slate-500 uppercase" }, "Avg Halting Time"),
+              h("div", { className: "text-sm font-bold text-slate-900 mt-0.5" }, formatHaltingMins(selectedLoc.avg_halting_mins))
+            )
+          ),
+
+          // Operating Timings
+          h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5" },
+            h("div", { className: "flex items-center justify-between" },
+              h("span", { className: "text-[10px] font-bold uppercase text-slate-500" }, "Timings & Hours"),
+              h("span", { className: `text-[10px] font-bold ${openStatus?.isOpen ? "text-emerald-600" : "text-rose-600"}` }, `${openStatus?.label} · ${openStatus?.detail}`)
+            ),
+            h("div", { className: "grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-slate-700" },
+              DAYS.map((dy) => {
+                const slot = (selectedLoc.operating_hours || DEFAULT_HOURS)[dy.key];
+                return h("div", { key: dy.key, className: "flex justify-between" },
+                  h("span", { className: "font-semibold text-slate-500" }, dy.label),
+                  h("span", { className: "font-mono" }, slot?.closed ? "Closed" : `${slot?.open || "09:00"}–${slot?.close || "19:00"}`)
+                );
+              })
+            )
+          ),
+
+          selectedLoc.gate_notes &&
+            h("div", { className: "rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1" },
+              h("div", { className: "text-[10px] font-bold uppercase text-slate-500" }, "Gate Notes & Entry Instructions"),
+              h("div", { className: "text-slate-700 whitespace-pre-line" }, selectedLoc.gate_notes)
+            ),
+
+          h("div", { className: "flex gap-2 pt-1" },
+            h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), className: "flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer" }, "🛣️ Use in Route"),
+            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, supervisor_name: selectedLoc.supervisor_name || "", supervisor_phone: selectedLoc.supervisor_phone || "", operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, className: "px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-amber-700 font-semibold border border-slate-200 cursor-pointer" }, "Edit"),
             h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), className: "px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer" }, "Delete")
           )
         )
@@ -1101,7 +1164,41 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           ),
           h("div", { className: "grid grid-cols-2 gap-3" },
             h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Gate Contact Name"), h("input", { value: formState.contact_name, onChange: (ev) => setFormState({ ...formState, contact_name: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),
-            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Contact Phone"), h("input", { value: formState.contact_phone, onChange: (ev) => setFormState({ ...formState, contact_phone: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" }))
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Gate Phone"), h("input", { value: formState.contact_phone, onChange: (ev) => setFormState({ ...formState, contact_phone: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" }))
+          ),
+          h("div", { className: "grid grid-cols-2 gap-3" },
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Supervisor Name"), h("input", { value: formState.supervisor_name || "", onChange: (ev) => setFormState({ ...formState, supervisor_name: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),
+            h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Supervisor Phone"), h("input", { value: formState.supervisor_phone || "", onChange: (ev) => setFormState({ ...formState, supervisor_phone: ev.target.value }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" }))
+          ),
+          h("div", { className: "grid grid-cols-2 gap-3" },
+            h("div", null,
+              h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Weekday Open Time"),
+              h("input", {
+                type: "time",
+                value: formState.operating_hours?.mon?.open || "09:00",
+                onChange: (ev) => {
+                  const val = ev.target.value;
+                  const next = { ...(formState.operating_hours || DEFAULT_HOURS) };
+                  ["mon", "tue", "wed", "thu", "fri", "sat"].forEach((k) => { next[k] = { ...(next[k] || { close: "19:00", closed: false }), open: val }; });
+                  setFormState({ ...formState, operating_hours: next });
+                },
+                className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900"
+              })
+            ),
+            h("div", null,
+              h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Weekday Close Time"),
+              h("input", {
+                type: "time",
+                value: formState.operating_hours?.mon?.close || "19:00",
+                onChange: (ev) => {
+                  const val = ev.target.value;
+                  const next = { ...(formState.operating_hours || DEFAULT_HOURS) };
+                  ["mon", "tue", "wed", "thu", "fri", "sat"].forEach((k) => { next[k] = { ...(next[k] || { open: "09:00", closed: false }), close: val }; });
+                  setFormState({ ...formState, operating_hours: next });
+                },
+                className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900"
+              })
+            )
           ),
           h("div", { className: "grid grid-cols-2 gap-3" },
             h("div", null, h("label", { className: "block text-[11px] text-slate-500 font-semibold mb-1" }, "Avg Halting (mins)"), h("input", { type: "number", min: 0, value: formState.avg_halting_mins, onChange: (ev) => setFormState({ ...formState, avg_halting_mins: Number(ev.target.value) }), className: "w-full h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900" })),

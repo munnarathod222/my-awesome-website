@@ -93,6 +93,8 @@ function normalizeRecord(payload, existing = null) {
     pincode: String(payload.pincode ?? existing?.pincode ?? '').trim(),
     contact_name: String(payload.contact_name ?? existing?.contact_name ?? '').trim(),
     contact_phone: String(payload.contact_phone ?? existing?.contact_phone ?? '').trim(),
+    supervisor_name: String(payload.supervisor_name ?? existing?.supervisor_name ?? '').trim(),
+    supervisor_phone: String(payload.supervisor_phone ?? existing?.supervisor_phone ?? '').trim(),
     operating_hours,
     avg_halting_mins,
     internal_rating,
