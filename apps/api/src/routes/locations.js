@@ -5,6 +5,7 @@ import {
   createLocation,
   updateLocation,
   deleteLocation,
+  getRouteHeatmap,
 } from '../services/locationsService.js';
 import { requireVerifiedWorkforceAuth } from '../middleware/workforceAuth.js';
 
@@ -27,6 +28,17 @@ router.get('/search', async (req, res) => {
     const q = String(req.query.q || '');
     const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 6));
     const data = await searchLocations(q, limit);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/heatmap', async (req, res) => {
+  try {
+    const days = Math.max(0, parseInt(req.query.days, 10) || 0);
+    const truckId = String(req.query.truckId || '').trim();
+    const data = await getRouteHeatmap({ days, truckId });
     return res.json({ success: true, data });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
