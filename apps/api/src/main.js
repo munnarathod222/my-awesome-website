@@ -66,7 +66,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
       imgSrc: ["'self'", "data:", "blob:", "https://*", "https://maps.googleapis.com", "https://maps.gstatic.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
-      connectSrc: ["'self'", "http://127.0.0.1:8090", "http://localhost:3001", "https://api.render.com", "https://*.supabase.co", "https://*.aisensy.com", "https://d3mkw6s8thqya7.cloudfront.net", "https://api.ocr.space", "https://*.ocr.space", "https://maps.googleapis.com", "https://unpkg.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org"],
+      connectSrc: ["'self'", "http://127.0.0.1:8090", "http://localhost:3001", "https://api.render.com", "https://*.supabase.co", "https://*.aisensy.com", "https://d3mkw6s8thqya7.cloudfront.net", "https://api.ocr.space", "https://*.ocr.space", "https://maps.googleapis.com", "https://unpkg.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://ifsc.razorpay.com"],
       frameSrc: ["'self'"],
       objectSrc: ["'none'"],
     },
@@ -411,25 +411,25 @@ app.use('/api/org', orgRouter);
 // ── Employee Bank Details Router ─────────────────────────────────────
 const bankRouter = express.Router();
 
-bankRouter.get('/', (req, res) => {
+bankRouter.get('/', async (req, res) => {
   try {
-    const details = employeeBankService.getAllBankDetails();
+    const details = await employeeBankService.getAllBankDetails();
     return res.json({ success: true, bankDetails: details });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
 
-bankRouter.get('/:id', (req, res) => {
+bankRouter.get('/:id', async (req, res) => {
   try {
-    const record = employeeBankService.getBankDetails(req.params.id);
+    const record = await employeeBankService.getBankDetails(req.params.id);
     return res.json({ success: true, bankDetails: record });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
 
-bankRouter.post('/', (req, res) => {
+bankRouter.post('/', async (req, res) => {
   try {
     const actor = {
       id: req.headers['x-actor-id'] || 'usr_admin',
@@ -441,7 +441,7 @@ bankRouter.post('/', (req, res) => {
     if (!empId) {
       return res.status(400).json({ success: false, error: 'employee_id is required' });
     }
-    const saved = employeeBankService.saveBankDetails(empId, req.body, actor);
+    const saved = await employeeBankService.saveBankDetails(empId, req.body, actor);
     return res.json({ success: true, record: saved });
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
@@ -3539,7 +3539,15 @@ const runPocketBase = async () => {
     const empCycleCols = [
       { name: 'payroll_cycle_start_day', type: 'INTEGER DEFAULT 1' },
       { name: 'payroll_cycle_end_day', type: 'INTEGER DEFAULT 30' },
-      { name: 'salary_disbursement_day', type: 'INTEGER DEFAULT 10' }
+      { name: 'salary_disbursement_day', type: 'INTEGER DEFAULT 10' },
+      { name: 'bank_name', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'account_holder_name', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'account_number', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'ifsc_code', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'branch_name', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'account_type', type: "TEXT DEFAULT 'Savings'", pbType: 'text' },
+      { name: 'upi_id', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'passbook_doc_url', type: "TEXT DEFAULT ''", pbType: 'text' }
     ];
         if (!empCols.includes('approval_limits')) {
       logger.info("Migrating: Adding column 'approval_limits' to 'employees' table...");
@@ -3558,7 +3566,7 @@ const runPocketBase = async () => {
       let updatedEmp = false;
       for (const item of empCycleCols) {
         if (!empFieldsBoot.some(f => f.name === item.name)) {
-          empFieldsBoot.push({ name: item.name, type: 'number', required: false, system: false, hidden: false, id: `emp_${item.name}_field` });
+          empFieldsBoot.push({ name: item.name, type: item.pbType || 'number', required: false, system: false, hidden: false, id: `emp_${item.name}_field` });
           updatedEmp = true;
         }
       }
