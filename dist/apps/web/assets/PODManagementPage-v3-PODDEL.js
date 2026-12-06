@@ -159,6 +159,12 @@ function LorryReceiptsPodHubPage() {
     isDelivered: false
   });
   const [savingCourier, setSavingCourier] = useState(false);
+  const [bundledTripIds, setBundledTripIds] = useState([]);
+  const [extraLrInput, setExtraLrInput] = useState("");
+  const [selectedTripIds, setSelectedTripIds] = useState([]);
+  const [groupBySameAddress, setGroupBySameAddress] = useState(true);
+  const [slipPreviewGroups, setSlipPreviewGroups] = useState(null);
+  const [slipLayout, setSlipLayout] = useState("a4_4up"); // 'a4_4up' | 'thermal_4x6'
   const [courierFilter, setCourierFilter] = useState("all");
   const [courierAddresses, setCourierAddresses] = useState([]);
   const [selectedCourierAddressId, setSelectedCourierAddressId] = useState("");
@@ -847,6 +853,8 @@ function LorryReceiptsPodHubPage() {
     }
   };
   const handleOpenCourierModal = async (trip) => {
+    setBundledTripIds([]);
+    setExtraLrInput("");
     setCourierModalTrip(trip);
     setShowAddCourierAddr(false);
     const cl = getClientForTrip(trip);
@@ -992,27 +1000,33 @@ function LorryReceiptsPodHubPage() {
       if (isDel && !courierModalTrip.pod_courier_delivered_date) {
         updateData.pod_courier_delivered_date = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
       }
-      await pb.collection("trip_logs").update(courierModalTrip.id, updateData);
-      setTrips((prev) => prev.map((t) => t.id === courierModalTrip.id ? { ...t, ...updateData } : t));
-      toast.success("Courier tracking updated for " + (courierModalTrip.trip_id || courierModalTrip.truck_number || "trip"));
+      const targetIds = Array.from(new Set([courierModalTrip.id, ...bundledTripIds]));
+      await Promise.all(targetIds.map((tid) => pb.collection("trip_logs").update(tid, updateData)));
+      const idSet = new Set(targetIds);
+      setTrips((prev) => prev.map((t) => idSet.has(t.id) ? { ...t, ...updateData } : t));
+      toast.success(targetIds.length > 1 ? `Courier AWB saved across ${targetIds.length} bundled trips!` : "Courier tracking updated for " + (courierModalTrip.trip_id || courierModalTrip.truck_number || "trip"));
       setCourierModalTrip(null);
+      setBundledTripIds([]);
+      setExtraLrInput("");
     } catch (err) {
       toast.error("Failed to save courier info: " + err.message);
     } finally {
       setSavingCourier(false);
     }
   };
-  const handlePrintCourierSlip = (trip, formOverride) => {
-    const f = formOverride || {
-      partner: trip.pod_courier_partner || trip.hpod_courier_name || "DTDC",
-      awb: trip.pod_courier_awb || trip.hpod_tracking_number || "",
-      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
-      recipient: trip.pod_courier_recipient || ""
+  const buildSlipHtmlCard = (group) => {
+    const grpTrips = group.trips || [];
+    const primary = grpTrips[0] || {};
+    const f = group.form || {
+      partner: primary.pod_courier_partner || primary.hpod_courier_name || "DTDC",
+      awb: primary.pod_courier_awb || primary.hpod_tracking_number || "",
+      date: primary.pod_courier_date || (primary.hpod_couriered_date ? primary.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
+      recipient: primary.pod_courier_recipient || ""
     };
-    const cl = getClientForTrip(trip);
-    const selAddr = courierAddresses.find((a) => a.id === selectedCourierAddressId) || null;
-    const cName = selAddr?.company_name || getClientName(trip);
-    const addrLine1 = selAddr?.address_line1 || selAddr?.address || cl?.address || trip.destination || "";
+    const cl = getClientForTrip(primary);
+    const selAddr = group.addrObj || courierAddresses.find((a) => a.id === selectedCourierAddressId) || null;
+    const cName = selAddr?.company_name || getClientName(primary);
+    const addrLine1 = selAddr?.address_line1 || selAddr?.address || cl?.address || primary.destination || "";
     const addrLine2 = selAddr?.address_line2 || "";
     const city = selAddr?.city || cl?.city || "";
     const state = selAddr?.state || cl?.state || "";
@@ -1020,127 +1034,185 @@ function LorryReceiptsPodHubPage() {
     const phone = selAddr?.phone || cl?.phone || "";
     const contactPerson = selAddr?.contact_person || cl?.contact_person || "";
     const attn = f.recipient || selAddr?.attention_to || contactPerson || cName + " Billing Desk";
-    const truck = trip.truck_number || "FLEET";
-    const tripId = trip.trip_id || trip.id?.slice(0, 8);
-    const lrNum = getLrNumber(trip);
+
+    const extraLrs = String(group.extraLrs || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const tripManifest = grpTrips.map((tr) => ({
+      lr: getLrNumber(tr) || "N/A",
+      clientRef: tr.client_trip_id || tr.client_ref || tr.reference_number || "",
+      tripId: tr.trip_id || tr.id?.slice(0, 8) || "",
+      truck: tr.truck_number || "FLEET"
+    }));
+    extraLrs.forEach((lrCode) => {
+      if (!tripManifest.some((m) => m.lr === lrCode)) {
+        tripManifest.push({ lr: lrCode, clientRef: "", tripId: "Bundled", truck: primary.truck_number || "FLEET" });
+      }
+    });
+
+    const totalPods = tripManifest.length;
+    const isMulti = totalPods > 1;
+    const isLargeManifest = totalPods >= 5;
+    const uniqueTrucks = Array.from(new Set(tripManifest.map((m) => m.truck).filter(Boolean))).join(", ");
+    const tripIdsStr = isLargeManifest ? `${grpTrips.length || totalPods} Trips` : Array.from(new Set(tripManifest.map((m) => m.tripId).filter(Boolean))).join(", ");
+    const lrStr = isLargeManifest ? `${totalPods} LRs Enclosed` : tripManifest.map((m) => m.clientRef ? `${m.lr} (${m.clientRef})` : m.lr).join(", ");
     const partner = f.partner || "DTDC";
     const awb = f.awb || "";
     const date = f.date || (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
-    const printWin = window.open("", "_blank", "width=850,height=950");
-    if (!printWin) {
-      alert("Please allow popups to print the shipping slip.");
-      return;
-    }
-    const qrData = encodeURIComponent("JAI BHAVANI CARGO | POD COURIER\nTO: " + cName + (city ? " (" + city + ")" : "") + "\nTRIP: #" + tripId + "\nTRUCK: " + truck + "\nLR: " + lrNum + "\nAWB: " + awb);
+
+    const qrData = encodeURIComponent(
+      "JAI BHAVANI CARGO | POD COURIER\nTO: " + cName + (city ? " (" + city + ")" : "") +
+      "\nAWB: " + (awb || "PENDING") +
+      "\nPODs (" + totalPods + "): " + tripManifest.map((m) => `${m.lr}/${m.tripId}`).join(", ")
+    );
     const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + qrData;
     const fullAddrHtml = [addrLine1, addrLine2].filter(Boolean).join(", ") + (city || state || pincode ? "<br/>" + [city, state].filter(Boolean).join(", ") + (pincode ? " - " + pincode : "") : "");
+
+    const manifestHtml = isLargeManifest ? `
+      <div class="manifest-box">
+        <div class="manifest-title">ENCLOSED LR / CLIENT CONSIGNMENT MANIFEST (${totalPods} PODs)</div>
+        <div class="manifest-grid">
+          ${tripManifest.map((m) => `<div class="manifest-item"><strong>${m.lr}</strong>${m.clientRef ? ` · ${m.clientRef}` : ""} <span>(${m.tripId})</span></div>`).join("")}
+        </div>
+      </div>` : "";
+
+    return `
+      <div class="label-card">
+        <div class="header-bar">
+          <div>
+            <h1 class="brand-title">JAI BHAVANI CARGO ${isMulti ? `<span class="pods-badge">${totalPods} PODs ENCLOSED</span>` : ""}</h1>
+            <p class="brand-sub">Express Logistics & Fleet Contractors</p>
+          </div>
+          <div class="courier-badge">
+            <div>${partner.toUpperCase()} COURIER</div>
+            ${awb ? '<div style="font-family: monospace; font-size: 9.5px;">AWB: ' + awb + "</div>" : ""}
+          </div>
+        </div>
+        <div class="ref-grid">
+          <div class="ref-item"><strong>Date:</strong><span>${date}</span></div>
+          <div class="ref-item"><strong>Trip ID:</strong><span>${tripIdsStr}</span></div>
+          <div class="ref-item"><strong>Truck #:</strong><span>${uniqueTrucks || "FLEET"}</span></div>
+          <div class="ref-item"><strong>LR Consignment:</strong><span>${lrStr || "N/A"}</span></div>
+        </div>
+        <div class="to-section">
+          <span class="to-tag">DELIVER TO:</span>
+          <div class="to-name">${cName}</div>
+          <div class="to-attention">Attn: ${attn}${contactPerson && !attn.includes(contactPerson) ? " \u2022 " + contactPerson : ""}</div>
+          ${fullAddrHtml ? '<div class="to-address">' + fullAddrHtml + "</div>" : ""}
+          ${phone ? '<div class="to-phone">\u{1F4DE} Mobile / Contact: ' + phone + "</div>" : ""}
+        </div>
+        ${manifestHtml}
+        <div class="from-section">
+          <div>
+            <div class="from-tag">FROM (SENDER):</div>
+            <div class="from-name">${companySettings?.company_name || "JAI BHAVANI CARGO"}</div>
+            <div class="from-address">${companySettings?.company_address || ""}</div>
+            ${companySettings?.signatory_name || companySettings?.company_phone ? '<div class="from-address">' + [companySettings?.signatory_name ? "Desk In-charge: " + companySettings.signatory_name + (companySettings?.signatory_title ? " (" + companySettings.signatory_title + ")" : "") : "", companySettings?.company_phone ? "Ph: " + companySettings.company_phone : ""].filter(Boolean).join(" \u2022 ") + "</div>" : ""}
+          </div>
+          <div class="qr-box">
+            <img src="${qrUrl}" alt="QR" />
+            <div style="font-size: 6.5px; color: #64748b; font-weight: 700; margin-top: 1px;">SCAN REF</div>
+          </div>
+        </div>
+        <div class="urgent-banner">
+          \u26A0\uFE0F CONTENTS: ORIGINAL PROOF OF DELIVERY (POD) & BILLING INVOICE \u2014 HANDLE WITH CARE \u26A0\uFE0F
+        </div>
+      </div>`;
+  };
+
+  const executeMultiSlipPrint = (groups, layout = slipLayout, autoPrint = true) => {
+    const printWin = window.open("", "_blank", "width=950,height=950");
+    if (!printWin) {
+      alert("Please allow popups to print or download PDF.");
+      return;
+    }
+    const isThermal = layout === "thermal_4x6";
+    const cardsHtml = groups.map((g) => `<div class="slip-cell">${buildSlipHtmlCard(g)}</div>`).join("");
+    let bodyContent = "";
+    if (isThermal) {
+      bodyContent = groups.map((g) => `<div class="thermal-page">${buildSlipHtmlCard(g)}</div>`).join("");
+    } else {
+      const pages = [];
+      for (let i = 0; i < groups.length; i += 4) {
+        const chunk = groups.slice(i, i + 4);
+        pages.push(`<div class="a4-grid-page">${chunk.map((g) => `<div class="slip-cell">${buildSlipHtmlCard(g)}</div>`).join("")}</div>`);
+      }
+      bodyContent = pages.join("");
+    }
     printWin.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Courier Slip - ${cName} - ${tripId}</title>
+          <title>JBC Courier Address Slips (${groups.length})</title>
           <style>
-            @page { size: A4 portrait; margin: 6mm; }
+            @page { size: ${isThermal ? "100mm 150mm" : "A4 portrait"}; margin: ${isThermal ? "3mm" : "5mm"}; }
             * { box-sizing: border-box; }
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-              margin: 0; padding: 0; color: #0f172a; background: #fff;
-            }
-            .half-page {
-              width: 100%;
-              max-height: 138mm;
-              overflow: hidden;
-            }
-            .label-card {
-              border: 2px solid #000; border-radius: 6px; padding: 10px 14px; display: flex; flex-direction: column;
-            }
-            .header-bar {
-              display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid #000; padding-bottom: 6px; margin-bottom: 7px;
-            }
-            .brand-title { font-size: 16px; font-weight: 900; letter-spacing: 0.4px; margin: 0; }
-            .brand-sub { font-size: 9px; color: #475569; margin: 1px 0 0 0; font-weight: 600; }
-            .courier-badge { border: 1.5px solid #000; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; text-align: right; background: #f1f5f9; }
-            .ref-grid {
-              display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 5px 8px; border-radius: 4px; margin-bottom: 7px; font-size: 10px;
-            }
-            .ref-item strong { display: block; color: #64748b; font-size: 8px; text-transform: uppercase; }
-            .ref-item span { font-weight: 800; color: #0f172a; font-family: monospace; }
-            .to-section {
-              background: #fff; border: 1.5px solid #000; border-radius: 5px; padding: 10px 12px; margin-bottom: 7px;
-            }
-            .to-tag { display: inline-block; background: #000; color: #fff; font-size: 9.5px; font-weight: 900; padding: 2px 6px; border-radius: 3px; margin-bottom: 4px; width: fit-content; }
-            .to-name { font-size: 16px; font-weight: 900; color: #000; margin: 2px 0; }
-            .to-attention { font-size: 11.5px; font-weight: 700; color: #1e293b; margin-bottom: 3px; }
-            .to-address { font-size: 11.5px; color: #334155; line-height: 1.35; margin: 2px 0; }
-            .to-phone { font-size: 12px; font-weight: 800; color: #000; margin-top: 4px; font-family: monospace; }
-            .from-section {
-              border-top: 1px dashed #64748b; padding-top: 6px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 9.5px;
-            }
-            .from-tag { font-weight: 900; color: #475569; font-size: 8px; text-transform: uppercase; }
-            .from-name { font-weight: 800; color: #0f172a; font-size: 11px; }
-            .from-address { color: #475569; margin-top: 1px; line-height: 1.25; }
-            .urgent-banner {
-              border: 1px solid #000; background: #f8fafc; text-align: center; font-weight: 900; font-size: 9px; padding: 3px 4px; border-radius: 4px; letter-spacing: 0.3px;
-            }
-            .qr-box { text-align: center; margin-left: 8px; shrink: 0; }
-            .qr-box img { width: 58px; height: 58px; border: 1px solid #000; display: block; }
-            @media print { body { margin: 0; padding: 0; } }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; padding: 0; color: #0f172a; background: #fff; }
+            .a4-grid-page { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4mm; width: 100%; height: 285mm; page-break-after: always; }
+            .a4-grid-page:last-child { page-break-after: auto; }
+            .slip-cell { border: 1px dashed #94a3b8; padding: 2.5mm; display: flex; align-items: stretch; break-inside: avoid; overflow: hidden; }
+            .thermal-page { width: 94mm; min-height: 140mm; page-break-after: always; break-inside: avoid; }
+            .thermal-page:last-child { page-break-after: auto; }
+            .label-card { width: 100%; border: 2px solid #000; border-radius: 5px; padding: ${isThermal ? "8px 10px" : "6px 8px"}; display: flex; flex-direction: column; justify-content: space-between; }
+            .header-bar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 5px; gap: 4px; }
+            .brand-title { font-size: ${isThermal ? "13px" : "11px"}; font-weight: 900; margin: 0; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+            .pods-badge { background: #000; color: #fff; font-size: 8px; padding: 1px 5px; border-radius: 3px; font-weight: 900; letter-spacing: 0.3px; }
+            .brand-sub { font-size: 7.5px; color: #475569; margin: 1px 0 0 0; font-weight: 600; }
+            .courier-badge { border: 1.5px solid #000; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 800; text-align: right; background: #f1f5f9; flex-shrink: 0; }
+            .ref-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 4px 6px; border-radius: 4px; margin-bottom: 5px; font-size: 8.5px; }
+            .ref-item strong { display: block; color: #64748b; font-size: 7px; text-transform: uppercase; }
+            .ref-item span { font-weight: 800; color: #0f172a; font-family: monospace; word-break: break-word; overflow-wrap: anywhere; display: block; line-height: 1.2; }
+            .to-section { background: #fff; border: 1.5px solid #000; border-radius: 4px; padding: 6px 8px; margin-bottom: 5px; }
+            .to-tag { display: inline-block; background: #000; color: #fff; font-size: 8px; font-weight: 900; padding: 1px 5px; border-radius: 2px; margin-bottom: 2px; }
+            .to-name { font-size: ${isThermal ? "13px" : "11.5px"}; font-weight: 900; color: #000; margin: 1px 0; }
+            .to-attention { font-size: 9.5px; font-weight: 700; color: #1e293b; margin-bottom: 2px; }
+            .to-address { font-size: 9px; color: #334155; line-height: 1.28; }
+            .to-phone { font-size: 9.5px; font-weight: 800; color: #000; margin-top: 2px; font-family: monospace; }
+            .manifest-box { border: 1px solid #94a3b8; background: #f8fafc; border-radius: 4px; padding: 4px 6px; margin-bottom: 5px; }
+            .manifest-title { font-size: 7.5px; font-weight: 900; color: #0f172a; margin-bottom: 3px; border-bottom: 1px solid #cbd5e1; padding-bottom: 2px; }
+            .manifest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; font-size: 7.5px; font-family: monospace; }
+            .manifest-item span { color: #475569; }
+            .from-section { border-top: 1px dashed #64748b; padding-top: 4px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; font-size: 8px; gap: 6px; }
+            .from-tag { font-weight: 900; color: #475569; font-size: 7px; text-transform: uppercase; }
+            .from-name { font-weight: 800; color: #0f172a; font-size: 9px; }
+            .from-address { color: #475569; line-height: 1.2; }
+            .qr-box { text-align: center; flex-shrink: 0; }
+            .qr-box img { width: ${isThermal ? "52px" : "44px"}; height: ${isThermal ? "52px" : "44px"}; border: 1px solid #000; display: block; }
+            .urgent-banner { border: 1px solid #000; background: #f8fafc; text-align: center; font-weight: 900; font-size: 7.5px; padding: 2px 4px; border-radius: 3px; }
           </style>
         </head>
         <body>
-          <div class="half-page">
-            <div class="label-card">
-              <div class="header-bar">
-                <div>
-                  <h1 class="brand-title">JAI BHAVANI CARGO</h1>
-                  <p class="brand-sub">Express Logistics & Fleet Contractors</p>
-                </div>
-                <div class="courier-badge">
-                  <div>${partner.toUpperCase()} COURIER</div>
-                  ${awb ? '<div style="font-family: monospace; font-size: 10px;">AWB: ' + awb + "</div>" : ""}
-                </div>
-              </div>
-
-              <div class="ref-grid">
-                <div class="ref-item"><strong>Date:</strong><span>${date}</span></div>
-                <div class="ref-item"><strong>Trip ID:</strong><span>${tripId}</span></div>
-                <div class="ref-item"><strong>Truck #:</strong><span>${truck}</span></div>
-                <div class="ref-item"><strong>LR Consignment:</strong><span>${lrNum || "N/A"}</span></div>
-              </div>
-
-              <div class="to-section">
-                <span class="to-tag">DELIVER TO:</span>
-                <div class="to-name">${cName}</div>
-                <div class="to-attention">Attn: ${attn}${contactPerson && !attn.includes(contactPerson) ? " \u2022 " + contactPerson : ""}</div>
-                ${fullAddrHtml ? '<div class="to-address">' + fullAddrHtml + "</div>" : ""}
-                ${phone ? '<div class="to-phone">\u{1F4DE} Mobile / Contact: ' + phone + "</div>" : ""}
-              </div>
-
-              <div class="from-section">
-                <div>
-                  <div class="from-tag">FROM (SENDER):</div>
-                  <div class="from-name">${companySettings?.company_name || "JAI BHAVANI CARGO"}</div>
-                  <div class="from-address">${companySettings?.company_address || ""}</div>
-                  ${companySettings?.signatory_name || companySettings?.company_phone ? '<div class="from-address">' + [companySettings?.signatory_name ? "Desk In-charge: " + companySettings.signatory_name + (companySettings?.signatory_title ? " (" + companySettings.signatory_title + ")" : "") : "", companySettings?.company_phone ? "Ph: " + companySettings.company_phone : ""].filter(Boolean).join(" \u2022 ") + "</div>" : ""}
-                </div>
-                <div class="qr-box">
-                  <img src="${qrUrl}" alt="QR" />
-                  <div style="font-size: 6.5px; color: #64748b; font-weight: 700; margin-top: 1px;">SCAN REF</div>
-                </div>
-              </div>
-
-              <div class="urgent-banner">
-                \u26A0\uFE0F CONTENTS: ORIGINAL PROOF OF DELIVERY (POD) & BILLING INVOICE \u2014 HANDLE WITH CARE \u26A0\uFE0F
-              </div>
-            </div>
-          </div>
-          <script>
-            window.onload = function() { window.print(); };
-          <\/script>
+          ${bodyContent}
+          ${autoPrint ? "<script>window.onload = function() { setTimeout(function(){ window.print(); }, 250); };<\/script>" : ""}
         </body>
       </html>
     `);
     printWin.document.close();
+  };
+
+  const handlePrintCourierSlip = (trip, formOverride) => {
+    const bundled = trips.filter((t) => bundledTripIds.includes(t.id) && t.id !== trip.id);
+    setSlipPreviewGroups([{
+      trips: [trip, ...bundled],
+      extraLrs: extraLrInput,
+      form: formOverride || null,
+      addrObj: courierAddresses.find((a) => a.id === selectedCourierAddressId) || null
+    }]);
+  };
+
+  const handleOpenBulkSlips = () => {
+    const selected = filteredTrips.filter((t) => selectedTripIds.includes(t.id));
+    if (selected.length === 0) return;
+    if (!groupBySameAddress) {
+      setSlipPreviewGroups(selected.map((tr) => ({ trips: [tr], extraLrs: "", form: null, addrObj: null })));
+      return;
+    }
+    const groupsMap = new Map();
+    selected.forEach((tr) => {
+      const cl = getClientForTrip(tr);
+      const addrKey = [getClientName(tr), cl?.address || tr.destination || "", cl?.city || "", cl?.pincode || cl?.postal_code || ""].join("|").toLowerCase().trim();
+      if (!groupsMap.has(addrKey)) groupsMap.set(addrKey, []);
+      groupsMap.get(addrKey).push(tr);
+    });
+    setSlipPreviewGroups(Array.from(groupsMap.values()).map((grp) => ({ trips: grp, extraLrs: "", form: null, addrObj: null })));
   };
   const handleSendCourierWhatsApp = (trip, formOverride) => {
     const f = formOverride || {
@@ -1607,7 +1679,13 @@ function LorryReceiptsPodHubPage() {
         const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
         const route = formatRoute(trip);
         const cInfo = getPodCourierInfo(trip, isReq);
-        return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-800/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement(
+        return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: `hover:bg-slate-800/40 transition ${selectedTripIds.includes(trip.id) ? "bg-amber-500/5" : ""}` }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-4" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: selectedTripIds.includes(trip.id), onClick: (e) => e.stopPropagation(), onChange: (e) => {
+  if (e.target.checked) {
+    setSelectedTripIds((prev) => Array.from(new Set([...prev, trip.id])));
+  } else {
+    setSelectedTripIds((prev) => prev.filter((id) => id !== trip.id));
+  }
+}, className: "rounded border-slate-700 bg-slate-900 text-amber-500 focus:ring-0 cursor-pointer" })), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg" }, lrNum), /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -1732,7 +1810,14 @@ function LorryReceiptsPodHubPage() {
       /* =========================================================================
          TAB 2: PROOF OF DELIVERY (POD) MANAGEMENT HUB
          ========================================================================= */
-      /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "hidden md:block overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/80 text-slate-400 uppercase font-bold text-[11px] border-b border-slate-800" }, /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-5 w-[220px]" }, "Consignment & Bilty"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[280px]" }, "Client & Route"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[230px]" }, "Digital POD (Soft Copy)"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[250px]" }, "Physical Courier Tracking"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pr-5 text-right w-[180px]" }, "Bilty Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, filteredTrips.map((trip) => {
+      /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "hidden md:block overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/80 text-slate-400 uppercase font-bold text-[11px] border-b border-slate-800" }, /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-4 w-10" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", title: "Select all visible trips", checked: filteredTrips.length > 0 && filteredTrips.every((t) => selectedTripIds.includes(t.id)), onChange: (e) => {
+  if (e.target.checked) {
+    setSelectedTripIds(Array.from(new Set([...selectedTripIds, ...filteredTrips.map((t) => t.id)])));
+  } else {
+    const visibleSet = new Set(filteredTrips.map((t) => t.id));
+    setSelectedTripIds(selectedTripIds.filter((id) => !visibleSet.has(id)));
+  }
+}, className: "rounded border-slate-700 bg-slate-900 text-amber-500 focus:ring-0 cursor-pointer" })), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pl-2 w-[220px]" }, "Consignment & Bilty"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[280px]" }, "Client & Route"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[230px]" }, "Digital POD (Soft Copy)"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 w-[250px]" }, "Physical Courier Tracking"), /* @__PURE__ */ React.createElement("th", { className: "p-3.5 pr-5 text-right w-[180px]" }, "Bilty Actions"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, filteredTrips.map((trip) => {
         const lrNum = getLrNumber(trip);
         const podSt = getPodStatus(trip);
         const clObj = getClientForTrip(trip);
@@ -1742,7 +1827,13 @@ function LorryReceiptsPodHubPage() {
         const hasLink = !!(trip.pod_link && typeof trip.pod_link === "string" && trip.pod_link.trim() !== "");
         const isReq = clientRequiresPod(clObj) || isTripPodRequired(trip);
         const cInfo = getPodCourierInfo(trip, isReq);
-        return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-800/40 transition" }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg text-xs" }, lrNum), /* @__PURE__ */ React.createElement(
+        return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: `hover:bg-slate-800/40 transition ${selectedTripIds.includes(trip.id) ? "bg-amber-500/5" : ""}` }, /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-4" }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: selectedTripIds.includes(trip.id), onClick: (e) => e.stopPropagation(), onChange: (e) => {
+  if (e.target.checked) {
+    setSelectedTripIds((prev) => Array.from(new Set([...prev, trip.id])));
+  } else {
+    setSelectedTripIds((prev) => prev.filter((id) => id !== trip.id));
+  }
+}, className: "rounded border-slate-700 bg-slate-900 text-amber-500 focus:ring-0 cursor-pointer" })), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pl-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg text-xs" }, lrNum), /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -3275,6 +3366,71 @@ function LorryReceiptsPodHubPage() {
         )
       ),
       /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "space-y-2.5 p-3 rounded-xl bg-slate-900/70 border border-slate-800" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-between" },
+          /* @__PURE__ */ React.createElement("label", { className: "text-[11px] font-bold uppercase text-amber-400" }, "Multi-POD Packet Bundling"),
+          /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-400 font-mono" }, `${1 + bundledTripIds.length} Trip(s) Linked`)
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          null,
+          /* @__PURE__ */ React.createElement("label", { className: "text-[10px] font-bold uppercase text-slate-400 block mb-1" }, "Additional LR / Client Ref #s (comma-separated)"),
+          /* @__PURE__ */ React.createElement("input", {
+            type: "text",
+            value: extraLrInput,
+            onChange: (e) => setExtraLrInput(e.target.value),
+            placeholder: "e.g. 360074815, 360074822",
+            className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder:text-slate-600"
+          })
+        ),
+        (() => {
+          const currentClient = (courierModalTrip?.client_name || courierModalTrip?.clientName || "").trim().toLowerCase();
+          const siblingTrips = (trips || []).filter((t) => {
+            if (!t || t.id === courierModalTrip?.id) return false;
+            const cName = (t.client_name || t.clientName || "").trim().toLowerCase();
+            return currentClient ? cName === currentClient : true;
+          }).slice(0, 12);
+          if (siblingTrips.length === 0) return null;
+          return /* @__PURE__ */ React.createElement(
+            "div",
+            null,
+            /* @__PURE__ */ React.createElement("label", { className: "text-[10px] font-bold uppercase text-slate-400 block mb-1" }, "Link Other Trips in Same Courier Packet"),
+            /* @__PURE__ */ React.createElement(
+              "div",
+              { className: "max-h-28 overflow-y-auto space-y-1 pr-1" },
+              siblingTrips.map((st) => {
+                const checked = bundledTripIds.includes(st.id);
+                const stLr = st.lr_number || st.lrNumber || st.client_ref_number || st.trip_number || `TRIP-${String(st.id).slice(-4)}`;
+                const stTrip = st.trip_number || `TRIP-${String(st.id).slice(-4)}`;
+                return /* @__PURE__ */ React.createElement(
+                  "label",
+                  { key: st.id, className: `flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[11px] cursor-pointer ${checked ? "bg-amber-500/10 border-amber-500/40 text-amber-200" : "bg-slate-950/60 border-slate-800/80 text-slate-300 hover:border-slate-700"}` },
+                  /* @__PURE__ */ React.createElement(
+                    "span",
+                    { className: "flex items-center gap-2 truncate" },
+                    /* @__PURE__ */ React.createElement("input", {
+                      type: "checkbox",
+                      checked,
+                      onChange: (e) => {
+                        if (e.target.checked) setBundledTripIds((prev) => Array.from(new Set([...prev, st.id])));
+                        else setBundledTripIds((prev) => prev.filter((id) => id !== st.id));
+                      },
+                      className: "rounded border-slate-700 text-amber-500 focus:ring-0"
+                    }),
+                    /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, stLr),
+                    /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, stTrip)
+                  ),
+                  /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-500 truncate max-w-[130px]" }, `${st.origin || ""} → ${st.destination || ""}`)
+                );
+              })
+            )
+          );
+        })()
+      ),
+      /* @__PURE__ */ React.createElement(
         "label",
         { className: "flex items-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer text-xs" },
         /* @__PURE__ */ React.createElement("input", {
@@ -3339,7 +3495,132 @@ function LorryReceiptsPodHubPage() {
         className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
       },
       "Save LR Number"
-    ))))
+    )))),
+    selectedTripIds.length > 0 && /* @__PURE__ */ React.createElement(
+      "div",
+      { className: "fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900/95 backdrop-blur border border-amber-500/40 shadow-2xl shadow-black/60 text-xs" },
+      /* @__PURE__ */ React.createElement("span", { className: "font-bold text-amber-400 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20" }, `${selectedTripIds.length} Selected`),
+      /* @__PURE__ */ React.createElement(
+        "label",
+        { className: "flex items-center gap-2 text-slate-200 cursor-pointer select-none" },
+        /* @__PURE__ */ React.createElement("input", {
+          type: "checkbox",
+          checked: groupBySameAddress,
+          onChange: (e) => setGroupBySameAddress(e.target.checked),
+          className: "rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
+        }),
+        /* @__PURE__ */ React.createElement("span", { className: "font-medium" }, "Group Trips by Same Client Delivery Address")
+      ),
+      /* @__PURE__ */ React.createElement(
+        Button,
+        {
+          onClick: handleOpenBulkSlips,
+          className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 cursor-pointer"
+        },
+        `Print Bulk Address Slips (${selectedTripIds.length})`
+      ),
+      /* @__PURE__ */ React.createElement(
+        Button,
+        {
+          variant: "outline",
+          onClick: () => setSelectedTripIds([]),
+          className: "rounded-xl border-slate-700 text-slate-300 hover:bg-slate-800 px-3 py-2 cursor-pointer"
+        },
+        "Clear"
+      )
+    ),
+    slipPreviewGroups.length > 0 && /* @__PURE__ */ React.createElement(
+      "div",
+      { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "w-full max-w-3xl rounded-2xl bg-slate-950 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/60" },
+          /* @__PURE__ */ React.createElement(
+            "div",
+            null,
+            /* @__PURE__ */ React.createElement("h3", { className: "text-base font-bold text-white" }, "Courier Address Slip Print Preview"),
+            /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400" }, `${slipPreviewGroups.length} Consolidated Courier Slip(s) • ${slipPreviewGroups.reduce((acc, g) => acc + (g.trips?.length || 1), 0)} Total POD(s)`)
+          ),
+          /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              onClick: () => setSlipPreviewGroups([]),
+              className: "text-slate-400 hover:text-white text-sm font-bold px-2.5 py-1 rounded-lg hover:bg-slate-800 cursor-pointer"
+            },
+            "✕"
+          )
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "p-5 space-y-4 overflow-y-auto" },
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "flex flex-wrap items-center gap-2" },
+            /* @__PURE__ */ React.createElement(
+              "button",
+              {
+                onClick: () => setSlipLayout("a4_4up"),
+                className: `px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${slipLayout === "a4_4up" ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700"}`
+              },
+              "A4 Sheet — 4 Slips per Page (2×2 Grid)"
+            ),
+            /* @__PURE__ */ React.createElement(
+              "button",
+              {
+                onClick: () => setSlipLayout("thermal_4x6"),
+                className: `px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${slipLayout === "thermal_4x6" ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700"}`
+              },
+              "4×6 Thermal Label (100mm × 150mm)"
+            )
+          ),
+          /* @__PURE__ */ React.createElement(
+            "div",
+            { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+            slipPreviewGroups.map((grp, idx) => {
+              const podCount = grp.trips?.length || 1;
+              const lrSummary = grp.trips.map((t) => t.lr_number || t.lrNumber || t.client_ref_number || t.trip_number || `TRIP-${String(t.id).slice(-4)}`).join(", ");
+              return /* @__PURE__ */ React.createElement(
+                "div",
+                { key: idx, className: "p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs" },
+                /* @__PURE__ */ React.createElement(
+                  "div",
+                  { className: "flex items-center justify-between gap-2" },
+                  /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white truncate" }, grp.clientName || "Client Billing Desk"),
+                  podCount > 1 && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold text-[10px] shrink-0" }, `${podCount} PODs ENCLOSED`)
+                ),
+                /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400 line-clamp-2" }, grp.address || "Address on file"),
+                /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-amber-400 break-words" }, `LRs: ${lrSummary}`),
+                podCount >= 5 && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-400 font-semibold" }, "Includes 2-column Enclosed LR / Client Consignment Manifest")
+              );
+            })
+          )
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-end gap-2.5 px-5 py-4 border-t border-slate-800 bg-slate-900/60" },
+          /* @__PURE__ */ React.createElement(
+            Button,
+            {
+              variant: "outline",
+              onClick: () => executeMultiSlipPrint(slipPreviewGroups, slipLayout),
+              className: "rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer"
+            },
+            "Download PDF"
+          ),
+          /* @__PURE__ */ React.createElement(
+            Button,
+            {
+              onClick: () => executeMultiSlipPrint(slipPreviewGroups, slipLayout),
+              className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
+            },
+            "Print Now"
+          )
+        )
+      )
+    )
   );
 }
 export { LorryReceiptsPodHubPage as default };
