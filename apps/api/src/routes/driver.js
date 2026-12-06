@@ -80,7 +80,7 @@ async function deleteEmployeeRecord(target) {
       } catch (e) {}
 
       // Delete the employee record natively via PocketBase SDK
-      await pb.collection('employees').delete(pid, { $autoCancel: false }).catch((err) => {
+      await pb.collection('employees').update(pid, { deleted_at: new Date().toISOString(), active_status: 'archived' }, { $autoCancel: false }).catch((err) => {
         logger.warn(`PocketBase SDK delete note for ${pid}: ${err.message}`);
       });
     }
@@ -114,7 +114,8 @@ async function deleteEmployeeRecord(target) {
           try { db.prepare('UPDATE expenses SET employee_id = "" WHERE employee_id = ?').run(targetStr); } catch (e) {}
           try { db.prepare('UPDATE trip_logs SET user_id = "" WHERE user_id = ?').run(targetStr); } catch (e) {}
 
-          const info = db.prepare('DELETE FROM employees WHERE id = ? OR contact = ? OR name = ?').run(targetStr, targetStr, targetStr);
+          try { db.exec("ALTER TABLE employees ADD COLUMN deleted_at TEXT DEFAULT '';"); } catch (_) {}
+          const info = db.prepare("UPDATE employees SET deleted_at = ?, active_status = 'archived' WHERE id = ? OR employee_code = ? OR contact = ? OR name = ?").run(new Date().toISOString(), targetStr, targetStr, targetStr, targetStr);
           if (info.changes > 0) deletedCount += info.changes;
 
           try { db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').run(); } catch (e) {}

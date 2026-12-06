@@ -338,6 +338,7 @@ function _DriverStandbyRegistryModal({ isOpen, onClose, employees = [], activeTr
 
   const driverPool = (employees || [])
     .filter(e => {
+      if (e.deleted_at || ['terminated', 'abscond', 'left', 'archived'].includes(String(e.active_status || '').toLowerCase())) return false;
       const role = (e.role || e.designation || '').toLowerCase();
       const dept = (e.department || '').toLowerCase();
       return role.includes('driver') || dept.includes('fleet') || dept.includes('driver') || (e.name && !role.includes('admin') && !role.includes('accountant'));

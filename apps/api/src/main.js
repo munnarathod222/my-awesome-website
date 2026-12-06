@@ -3594,7 +3594,8 @@ const runPocketBase = async () => {
       { name: 'branch_name', type: "TEXT DEFAULT ''", pbType: 'text' },
       { name: 'account_type', type: "TEXT DEFAULT 'Savings'", pbType: 'text' },
       { name: 'upi_id', type: "TEXT DEFAULT ''", pbType: 'text' },
-      { name: 'passbook_doc_url', type: "TEXT DEFAULT ''", pbType: 'text' }
+      { name: 'passbook_doc_url', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'deleted_at', type: "TEXT DEFAULT ''", pbType: 'text' }
     ];
         if (!empCols.includes('approval_limits')) {
       logger.info("Migrating: Adding column 'approval_limits' to 'employees' table...");
@@ -3626,6 +3627,10 @@ const runPocketBase = async () => {
         db.prepare("UPDATE _collections SET fields = ? WHERE id = ?").run(JSON.stringify(empFieldsBoot), empRecordBoot.id);
         logger.info("Migrating: Employee payroll cycle & multi-route assignment fields updated in PocketBase schema!");
       }
+      // Archive duplicate Vinod Kumar Rathod (E001) employee entry if present
+      try {
+        db.prepare("UPDATE employees SET deleted_at = datetime('now'), active_status = 'archived' WHERE (UPPER(COALESCE(employee_code, '')) = 'E001' OR LOWER(TRIM(COALESCE(name, ''))) = 'vinod kumar rathod') AND (deleted_at IS NULL OR TRIM(deleted_at) = '')").run();
+      } catch (_) {}
     }
 
     // Migration for employee_documents collection: make expiry_date optional and update document_type values
