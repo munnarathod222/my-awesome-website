@@ -318,4 +318,63 @@ function EtaCountdownBadge({eta,status="",deliveredAt="",tripCode="",route="",tr
   return React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold font-mono"},`ETA: ${etaStr} (in ${formatEtaDuration(diffMs)})`);
 }
 
-export{n as f,p as o,getDirectGoogleMapsUrl,buildPinMapsUrl,openDirectGoogleMaps,GoogleMapsPinPickerModal,EtaCountdownBadge};
+function extractRouteEndpoints(rawRoute,routeObj=null){
+  let o="",d="";
+  if(routeObj){
+    o=String(routeObj.start_location||routeObj.origin||routeObj.from_city||"").trim();
+    d=String(routeObj.end_location||routeObj.destination||routeObj.to_city||"").trim();
+  }
+  const raw=String(rawRoute||"").trim();
+  if((!o||!d)&&raw){
+    const parts=raw.split(/\s*(?:->|➔|→|—|–|\s+-\s+|\s+to\s+)\s*/i).map(s=>s.trim()).filter(Boolean);
+    if(parts.length>=2){o=o||parts[0];d=d||parts[parts.length-1];}
+    else if(raw.includes("-")){
+      const dp=raw.split("-").map(s=>s.trim()).filter(Boolean);
+      if(dp.length>=2){o=o||dp[0];d=d||dp[dp.length-1];}
+    }
+  }
+  return{origin:o,destination:d,raw};
+}
+
+function matchDriverCorridorBadge(corridorStatsById,emp,rawRoute="",routeObj=null){
+  const ep=extractRouteEndpoints(rawRoute,routeObj);
+  if(!ep.origin&&!ep.destination&&!ep.raw)return null;
+  const summary=emp&&emp.id&&corridorStatsById?corridorStatsById[emp.id]:null;
+  const corridors=summary&&Array.isArray(summary.corridors)?summary.corridors:[];
+  const oLow=ep.origin.toLowerCase(),dLow=ep.destination.toLowerCase(),rawLow=ep.raw.toLowerCase();
+  let matched=null;
+  if(oLow&&dLow){
+    const targetKey=`${oLow}->${dLow}`;
+    matched=corridors.find(c=>c.corridor_key===targetKey);
+    if(!matched){
+      const oSub=oLow.slice(0,4),dSub=dLow.slice(0,4);
+      matched=corridors.find(c=>c.origin&&c.destination&&c.origin.toLowerCase().includes(oSub)&&c.destination.toLowerCase().includes(dSub));
+    }
+  }
+  if(!matched&&rawLow){
+    matched=corridors.find(c=>c.corridor_key===rawLow||(c.route&&c.route.toLowerCase().includes(rawLow)));
+  }
+  if(!matched){
+    return{tier:"New Corridor",trip_count:0,on_time_percentage:null,priority:5,isNew:!0,badge:"New Corridor"};
+  }
+  const prio={"Corridor Master":1,"Experienced":2,"Familiar":3,"Tagged Known":4};
+  const label=matched.tier==="Corridor Master"?"★ Master":matched.tier;
+  const badge=matched.trip_count>0?`${label} • ${matched.trip_count} ${matched.trip_count===1?"Trip":"Trips"}${matched.on_time_percentage!==null?` • ${matched.on_time_percentage}% On-Time`:""}`:"Tagged Known";
+  return{tier:matched.tier,trip_count:matched.trip_count,on_time_percentage:matched.on_time_percentage,priority:prio[matched.tier]||4,isNew:!1,badge};
+}
+
+function sortDriversByCorridor(driversList,corridorStatsById,rawRoute="",routeObj=null){
+  if(!Array.isArray(driversList))return[];
+  const ep=extractRouteEndpoints(rawRoute,routeObj);
+  if(!ep.origin&&!ep.destination&&!ep.raw)return driversList;
+  return [...driversList].sort((a,b)=>{
+    const ma=matchDriverCorridorBadge(corridorStatsById,a,rawRoute,routeObj);
+    const mb=matchDriverCorridorBadge(corridorStatsById,b,rawRoute,routeObj);
+    const pa=ma?ma.priority:5,pb=mb?mb.priority:5;
+    if(pa!==pb)return pa-pb;
+    const ta=ma?ma.trip_count:0,tb=mb?mb.trip_count:0;
+    return tb-ta;
+  });
+}
+
+export{n as f,p as o,getDirectGoogleMapsUrl,buildPinMapsUrl,openDirectGoogleMaps,GoogleMapsPinPickerModal,EtaCountdownBadge,matchDriverCorridorBadge,sortDriversByCorridor};

@@ -8394,7 +8394,13 @@ function SeatAllocationMatrixPage() {
         recs.slice(0, 3).map((r, idx) => el("div", { key: r.truck_id || idx, className: "p-3 rounded-xl bg-slate-950 border border-indigo-500/40 text-xs flex justify-between items-center" },
           el("div", null,
             el("div", { className: "font-extrabold text-white" }, "#" + (idx + 1) + " " + r.truck_number + " (" + (r.vehicle_type || "") + ")"),
-            el("div", { className: "text-[11px] text-slate-400" }, r.availability_label + " • " + r.last_location + " (" + r.deadhead_km + "km)")
+            el("div", { className: "text-[11px] text-slate-400" }, r.availability_label + " • " + r.last_location + " (" + r.deadhead_km + "km)"),
+            el("div", { className: "mt-1 flex flex-wrap items-center gap-1.5" },
+              el("span", { className: "text-[10px] text-slate-300 font-semibold" }, "👤 " + (r.driver_name || "Assigned Pilot")),
+              r.driver_corridor_badge
+                ? el("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-bold" }, r.driver_corridor_badge)
+                : el("span", { className: "px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[9px]" }, "New Corridor")
+            )
           ),
           el("div", { className: "text-right" },
             el("div", { className: "text-emerald-400 font-mono font-black text-sm" }, r.score + "/100"),
