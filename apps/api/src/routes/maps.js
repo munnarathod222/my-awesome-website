@@ -61,6 +61,58 @@ router.get('/config', (req, res) => {
   });
 });
 
+router.get('/reverse-geocode', async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return res.status(400).json({ success: false, error: 'Valid lat and lng are required.' });
+  }
+  const key = getServerKey();
+  if (key) {
+    try {
+      const gRes = await fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${encodeURIComponent(key)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      const gJson = await gRes.json();
+      const top = gJson?.results?.[0];
+      if (top) {
+        const comps = Array.isArray(top.address_components) ? top.address_components : [];
+        const pick = (t) => comps.find((c) => Array.isArray(c.types) && c.types.includes(t))?.long_name || '';
+        return res.json({
+          success: true,
+          source: 'google',
+          address: top.formatted_address || '',
+          city: pick('locality') || pick('administrative_area_level_3') || pick('administrative_area_level_2'),
+          state: pick('administrative_area_level_1'),
+          pincode: pick('postal_code'),
+          placeId: top.place_id || '',
+        });
+      }
+    } catch (_) {}
+  }
+  // Fallback to Nominatim if Google Geocoding API is unavailable
+  try {
+    const nRes = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+      { headers: { 'User-Agent': 'JaiBhavaniCargo/1.0' }, signal: AbortSignal.timeout(8000) }
+    );
+    const nJson = await nRes.json();
+    const a = nJson?.address || {};
+    return res.json({
+      success: true,
+      source: 'osm',
+      address: nJson?.display_name || '',
+      city: a.city || a.town || a.village || a.county || a.state_district || '',
+      state: a.state || '',
+      pincode: a.postcode || '',
+      placeId: '',
+    });
+  } catch (err) {
+    return res.json({ success: true, source: 'none', address: '', city: '', state: '', pincode: '', placeId: '' });
+  }
+});
+
 router.post('/route', async (req, res) => {
   const rawOrigin = req.body?.origin;
   const rawDest = req.body?.destination;
