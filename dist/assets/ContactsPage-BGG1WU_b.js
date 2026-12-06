@@ -1619,20 +1619,7 @@ Shared via Jai Bhavani Cargo Fleet CRM`
           " Edit Record"
         ] })
       ] })
-    ] }),
-    /* @__PURE__ */ jsx(GoogleMapsPinPickerModal, {
-      isOpen: pinPickerOpen,
-      onClose: () => setPinPickerOpen(false),
-      initialLat: pinCoords.lat,
-      initialLng: pinCoords.lng,
-      initialAddress: physicalAddress,
-      title: "Pin Contact Location on Google Maps",
-      onConfirm: (res) => {
-        setGoogleMapsUrl(res.google_maps_url);
-        setPinCoords({ lat: res.lat, lng: res.lng, place_id: res.place_id || "" });
-        if (!physicalAddress.trim() && res.address) setPhysicalAddress(res.address);
-      }
-    })
+    ] })
   ] }) });
 }
 
