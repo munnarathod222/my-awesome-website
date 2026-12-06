@@ -144,6 +144,67 @@ async function ensurePbLocationsCollection() {
   }
 }
 
+const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://bwyashgnriarmuhosqov.supabase.co').trim().replace(/\/+$/, '');
+const getSupabaseStorageKey = () => (
+  process.env.SUPABASE_KEY ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET ||
+  ''
+).trim();
+
+async function readFromSupabaseStorage() {
+  const key = getSupabaseStorageKey();
+  if (!key) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store.json`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data) ? data : null;
+  } catch (err) {
+    logger.warn('[LocationsService] Supabase Storage read failed:', err.message);
+    return null;
+  }
+}
+
+async function writeToSupabaseStorage(list) {
+  const key = getSupabaseStorageKey();
+  if (!key) return false;
+  try {
+    const body = JSON.stringify(list || [], null, 2);
+    let res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store.json`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        'x-upsert': 'true',
+      },
+      body,
+    });
+    if (!res.ok) {
+      res = await fetch(`${SUPABASE_URL}/storage/v1/object/backups/custom_locations_store.json`, {
+        method: 'PUT',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+        },
+        body,
+      });
+    }
+    if (!res.ok) {
+      logger.warn(`[LocationsService] Supabase Storage write HTTP ${res.status}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.warn('[LocationsService] Supabase Storage write failed:', err.message);
+    return false;
+  }
+}
+
 const SETTINGS_LEDGER_KEY = 'jbc_custom_locations_v1';
 
 async function readLocationsFromSettingsLedger() {
@@ -230,25 +291,27 @@ async function deleteFromPb(id) {
 }
 
 export async function listLocations({ category = '', q = '' } = {}) {
-  let rows = null;
-  try {
-    const db = getWorkforceDb();
-    if (db) {
-      const res = await db.select('custom_locations', { select: '*', order: 'updated_at.desc', limit: '500' });
-      if (Array.isArray(res) && res.length > 0) rows = res;
+  let rows = await readFromSupabaseStorage();
+  if (!rows || rows.length === 0) {
+    try {
+      const db = getWorkforceDb();
+      if (db) {
+        const res = await db.select('custom_locations', { select: '*', order: 'updated_at.desc', limit: '500' });
+        if (Array.isArray(res) && res.length > 0) rows = res;
+      }
+    } catch (_) {
+      /* fallback to PocketBase / local JSON ledger */
     }
-  } catch (_) {
-    /* fallback to PocketBase / local JSON ledger */
   }
-  if (!rows) {
+  if (!rows || rows.length === 0) {
     const pbRows = await listFromPb();
     if (Array.isArray(pbRows) && pbRows.length > 0) rows = pbRows;
   }
-  if (!rows) {
+  if (!rows || rows.length === 0) {
     const ledgerRows = await readLocationsFromSettingsLedger();
     if (Array.isArray(ledgerRows) && ledgerRows.length > 0) rows = ledgerRows;
   }
-  if (!rows) rows = readLocal();
+  if (!rows || rows.length === 0) rows = readLocal();
 
   const catFilter = String(category || '').trim().toUpperCase();
   const qNorm = String(q || '').trim().toLowerCase();
@@ -283,8 +346,9 @@ export async function createLocation(payload) {
     logger.warn('[LocationsService] Supabase insert fallback to PocketBase/local:', err.message);
   }
   await upsertToPb(saved || row);
-  const ledger = (await readLocationsFromSettingsLedger()) || readLocal();
-  const nextList = [saved || row, ...ledger.filter((r) => r.id !== (saved || row).id)];
+  const existingList = (await readFromSupabaseStorage()) || (await readLocationsFromSettingsLedger()) || readLocal();
+  const nextList = [saved || row, ...existingList.filter((r) => r.id !== (saved || row).id)];
+  await writeToSupabaseStorage(nextList);
   await writeLocationsToSettingsLedger(nextList);
   writeLocal(nextList);
   return saved || row;
@@ -300,6 +364,10 @@ export async function updateLocation(id, payload) {
     }
   } catch (_) {}
 
+  if (!existing) {
+    const supaRows = await readFromSupabaseStorage();
+    existing = (supaRows || []).find((r) => r.id === id) || null;
+  }
   if (!existing) {
     const pbRows = await listFromPb();
     existing = (pbRows || []).find((r) => r.id === id) || null;
@@ -331,10 +399,11 @@ export async function updateLocation(id, payload) {
   }
 
   await upsertToPb(saved || updated);
-  const list = (await readLocationsFromSettingsLedger()) || readLocal();
+  const list = (await readFromSupabaseStorage()) || (await readLocationsFromSettingsLedger()) || readLocal();
   const idx = list.findIndex((r) => r.id === id);
   if (idx >= 0) list[idx] = saved || updated;
   else list.unshift(saved || updated);
+  await writeToSupabaseStorage(list);
   await writeLocationsToSettingsLedger(list);
   writeLocal(list);
   return saved || updated;
@@ -350,8 +419,9 @@ export async function deleteLocation(id) {
     logger.warn('[LocationsService] Supabase delete fallback:', err.message);
   }
   await deleteFromPb(id);
-  const list = (await readLocationsFromSettingsLedger()) || readLocal();
+  const list = (await readFromSupabaseStorage()) || (await readLocationsFromSettingsLedger()) || readLocal();
   const next = list.filter((r) => r.id !== id);
+  await writeToSupabaseStorage(next);
   await writeLocationsToSettingsLedger(next);
   writeLocal(next);
   return { deletedId: id };

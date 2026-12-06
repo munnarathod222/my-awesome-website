@@ -21,6 +21,12 @@ function getAuthHeaders() {
       const t = JSON.parse(raw)?.token;
       if (t) return { Authorization: "Bearer " + t };
     }
+    const appRaw = localStorage.getItem("app_auth_user");
+    if (appRaw) {
+      const appObj = JSON.parse(appRaw);
+      const t2 = appObj?.token || appObj?.staff_token;
+      if (t2) return { Authorization: "Bearer " + t2 };
+    }
   } catch (_) {}
   return {};
 }
