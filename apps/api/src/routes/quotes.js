@@ -584,4 +584,85 @@ router.post('/client/accept', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/quotes/trip/:tripCode/pdf
+ * Generates a branded Freight Rate Quotation PDF for a trip or quote code.
+ */
+router.get('/trip/:tripCode/pdf', async (req, res) => {
+  try {
+    const rawCode = decodeURIComponent(String(req.params.tripCode || '').trim());
+    const cleanCode = rawCode.replace(/^QT-/i, '');
+    let trip = null;
+    try {
+      const list = await pb.collection('trip_logs').getList(1, 1, {
+        filter: `trip_id = "${cleanCode}" || lr_number = "${cleanCode}" || id = "${cleanCode}"`,
+        expand: 'client_id',
+        $autoCancel: false,
+      });
+      trip = list?.items?.[0] || null;
+    } catch {}
+
+    let quote = null;
+    if (!trip) {
+      try {
+        const qList = await pb.collection('quotes').getList(1, 1, {
+          filter: `quote_number = "${rawCode}" || id = "${rawCode}"`,
+          $autoCancel: false,
+        });
+        quote = qList?.items?.[0] || null;
+      } catch {}
+    }
+
+    const refNo = quote?.quote_number || (trip?.trip_id ? `QT-${trip.trip_id}` : rawCode || 'QT-JBC');
+    const clientName = String(quote?.customer_name || trip?.expand?.client_id?.client_name || trip?.client_name || 'Valued Customer')
+      .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\u200D\s]+$/gu, '').trim();
+    const routeText = quote?.origin && quote?.destination
+      ? `${quote.origin} -> ${quote.destination}`
+      : (trip?.route || (trip?.origin && trip?.destination ? `${trip.origin} -> ${trip.destination}` : 'Corridor Route'));
+    const vehicleText = quote?.truck_size || quote?.container_type || trip?.truck_size || trip?.truck_type || '32 FT Container';
+    const freightAmt = Number(quote?.total_price || trip?.revenue || 0);
+
+    const doc = new jsPDF();
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, 210, 34, 'F');
+    doc.setTextColor(245, 158, 11);
+    doc.setFontSize(18);
+    doc.text('JAI BHAVANI CARGO & LOGISTICS', 14, 15);
+    doc.setTextColor(226, 232, 240);
+    doc.setFontSize(9.5);
+    doc.text('Official Freight Rate Quotation | 24x7 Control Desk: +91 7794072244 | operations@jaibhavanicargo.com', 14, 24);
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(12);
+    doc.text(`Quotation Ref: ${refNo}`, 14, 46);
+    doc.setFontSize(10);
+    doc.text(`Client: ${clientName}`, 14, 54);
+    doc.text(`Date: ${new Date().toLocaleDateString('en-IN')}`, 150, 46);
+    doc.text('Validity: 7 Days', 150, 54);
+
+    autoTable(doc, {
+      startY: 64,
+      head: [['Particulars', 'Specification / Terms']],
+      body: [
+        ['Corridor / Route', routeText],
+        ['Vehicle Size & Body', vehicleText],
+        ['Quoted Freight Rate', `Rs. ${freightAmt.toLocaleString('en-IN')} (+ GST / RCM as applicable)`],
+        ['Tracking & Monitoring', '24x7 Live GPS Tracking & Central Control Room'],
+        ['Detention Terms', 'Free 12 hrs at loading/unloading; detention applicable thereafter'],
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42], textColor: [245, 158, 11] },
+      styles: { fontSize: 10, cellPadding: 4 },
+    });
+
+    const pdfBuf = Buffer.from(doc.output('arraybuffer'));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename=Quote_${refNo.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`);
+    return res.send(pdfBuf);
+  } catch (err) {
+    logger.error('[TripQuotePDF Error] ' + err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 export default router;
