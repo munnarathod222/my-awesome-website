@@ -484,25 +484,24 @@ export async function getRouteHeatmap({ days = 0, truckId = '' } = {}) {
     .sort((a, b) => b.tripCount - a.tripCount);
 
   const maxTrips = corridors[0]?.tripCount || 1;
+  // Snap 2-point straight corridors to real OSRM highway geometry (cached in memory)
+  await Promise.all(
+    corridors.slice(0, 12).map(async (c) => {
+      if (Array.isArray(c.path) && c.path.length === 2) {
+        const snapped = await getSnappedRoadPath(c.path[0], c.path[1]);
+        if (snapped && snapped.length >= 3) c.path = snapped;
+      }
+    })
+  );
+
   const heatPoints = [];
   for (const c of corridors) {
     const weight = Math.max(0.25, c.tripCount / maxTrips);
     const pts = c.path;
-    const steps = Math.min(16, Math.max(6, pts.length));
+    const steps = Math.min(28, Math.max(8, pts.length));
     for (let i = 0; i < steps; i++) {
       const idx = Math.min(pts.length - 1, Math.floor((i / (steps - 1)) * (pts.length - 1)));
       heatPoints.push([pts[idx][0], pts[idx][1], weight]);
-    }
-    // Interpolate midpoints if path only has 2 endpoints
-    if (pts.length === 2) {
-      for (let s = 1; s < 6; s++) {
-        const f = s / 6;
-        heatPoints.push([
-          pts[0][0] + (pts[1][0] - pts[0][0]) * f,
-          pts[0][1] + (pts[1][1] - pts[0][1]) * f,
-          weight,
-        ]);
-      }
     }
   }
 
@@ -519,5 +518,157 @@ export async function getRouteHeatmap({ days = 0, truckId = '' } = {}) {
         totalKm: Math.round(corridors[0].totalKm),
       } : null,
     },
+  };
+}
+
+const roadPathCache = new Map();
+async function getSnappedRoadPath(originCoord, destCoord) {
+  const key = `${originCoord[0].toFixed(3)},${originCoord[1].toFixed(3)}|${destCoord[0].toFixed(3)},${destCoord[1].toFixed(3)}`;
+  if (roadPathCache.has(key)) return roadPathCache.get(key);
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${originCoord[1]},${originCoord[0]};${destCoord[1]},${destCoord[0]}?overview=simplified&geometries=geojson`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (res.ok) {
+      const data = await res.json();
+      const coords = data?.routes?.[0]?.geometry?.coordinates;
+      if (Array.isArray(coords) && coords.length >= 2) {
+        const pts = coords.map(([lng, lat]) => [lat, lng]);
+        roadPathCache.set(key, pts);
+        return pts;
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+export async function autocompletePlaces(q = '', limit = 6) {
+  const trimmed = String(q || '').trim();
+  if (trimmed.length < 2) return { saved: [], places: [] };
+
+  const saved = await searchLocations(trimmed, 4).catch(() => []);
+  let places = [];
+
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&lat=17.385&lon=78.4867&limit=${Math.min(10, limit + 2)}&lang=en`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (res.ok) {
+      const data = await res.json();
+      const features = Array.isArray(data?.features) ? data.features : [];
+      places = features
+        .filter((f) => f?.geometry?.coordinates?.length === 2)
+        .filter((f) => {
+          const cc = String(f.properties?.countrycode || '').toUpperCase();
+          return !cc || cc === 'IN';
+        })
+        .slice(0, limit)
+        .map((f, idx) => {
+          const p = f.properties || {};
+          const [lng, lat] = f.geometry.coordinates;
+          const name = p.name || p.city || p.state || trimmed;
+          const subtitle = [p.street, p.locality || p.district || p.city, p.state, p.postcode].filter(Boolean).join(', ');
+          return {
+            id: `photon_${p.osm_id || idx}_${lat.toFixed(4)}`,
+            source: 'map',
+            name,
+            subtitle: subtitle || p.country || 'India',
+            city: p.city || p.county || p.district || '',
+            state: p.state || '',
+            pincode: p.postcode || '',
+            address: [name, subtitle].filter(Boolean).join(', '),
+            lat: Number(lat),
+            lng: Number(lng),
+          };
+        });
+    }
+  } catch (_) {}
+
+  if (places.length === 0) {
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&addressdetails=1&limit=${limit}&q=${encodeURIComponent(trimmed)}`;
+      const res = await fetch(nomUrl, {
+        headers: { 'User-Agent': 'JaiBhavaniCargoERP/1.0' },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const list = await res.json();
+        places = (Array.isArray(list) ? list : []).map((item, idx) => {
+          const addr = item.address || {};
+          const name = item.name || String(item.display_name || '').split(',')[0] || trimmed;
+          const city = addr.city || addr.town || addr.village || addr.county || '';
+          const state = addr.state || '';
+          return {
+            id: `nom_${item.place_id || idx}`,
+            source: 'map',
+            name,
+            subtitle: [city, state, addr.postcode].filter(Boolean).join(', ') || item.display_name,
+            city,
+            state,
+            pincode: addr.postcode || '',
+            address: item.display_name || name,
+            lat: Number(item.lat),
+            lng: Number(item.lon),
+          };
+        });
+      }
+    } catch (_) {}
+  }
+
+  return { saved, places };
+}
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const s1 = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(s1), Math.sqrt(1 - s1));
+}
+
+export async function getDrivingDirections(waypoints = []) {
+  const valid = (Array.isArray(waypoints) ? waypoints : [])
+    .map((w) => ({ name: String(w.name || '').trim(), lat: Number(w.lat), lng: Number(w.lng) }))
+    .filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
+  if (valid.length < 2) {
+    const err = new Error('At least origin and destination coordinates are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  try {
+    const coordsStr = valid.map((w) => `${w.lng},${w.lat}`).join(';');
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=false`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (res.ok) {
+      const data = await res.json();
+      const route = data?.routes?.[0];
+      if (route?.geometry?.coordinates?.length >= 2) {
+        return {
+          provider: 'osrm',
+          distanceKm: Math.round((route.distance / 1000) * 10) / 10,
+          durationMins: Math.round(route.duration / 60),
+          geometry: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+          legs: (route.legs || []).map((leg) => ({
+            distanceKm: Math.round((leg.distance / 1000) * 10) / 10,
+            durationMins: Math.round(leg.duration / 60),
+          })),
+        };
+      }
+    }
+  } catch (_) {}
+
+  // Haversine fallback
+  let totalKm = 0;
+  const legs = [];
+  for (let i = 0; i < valid.length - 1; i++) {
+    const km = Math.round(haversineKm(valid[i], valid[i + 1]) * 1.18 * 10) / 10;
+    totalKm += km;
+    legs.push({ distanceKm: km, durationMins: Math.round((km / 48) * 60) });
+  }
+  return {
+    provider: 'estimate',
+    distanceKm: Math.round(totalKm * 10) / 10,
+    durationMins: Math.round((totalKm / 48) * 60),
+    geometry: valid.map((w) => [w.lat, w.lng]),
+    legs,
   };
 }
