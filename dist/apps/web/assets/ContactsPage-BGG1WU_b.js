@@ -1,4 +1,4 @@
-import{r as h,j as e,ak as me,ad as ee,a0 as qe,ao as ae,a_ as Ne,ae as se,as as _e,aq as we,bU as fe,cc as He,aE as ze,cD as Ye,a2 as Ke,a1 as Be,ax as De,av as Je,dg as Ze,aU as Qe,b2 as Xe,cx as ea,ap as Ee,al as ye,a7 as de,dM as je,dN as aa,by as sa,dO as Te,cH as ve,cV as ta,bD as ra,dP as na,au as Le,a6 as Ce,cU as la,de as Me,dy as $e,bs as oa,aY as ia,ag as ca,cf as da,at as ma,aM as Ae,dQ as Oe}from"./vendor-react-Bs5V2qFE.js";import{u as We,D as le,a as oe,b as he,c as pe,L as g,S as Y,e as K,g as J,h as Z,i as n,I as k,T as ke,j as ue,B as P,p as W,t as S,w as ne,a3 as ha,a4 as pa,a5 as ua,a8 as G,a7 as Fe,aj as xa,af as ga,d as ba,C as fa,o as ya,O as ja,y as va,z as Ca,A as ce,E as X,F as Na,G as q}from"./index-DLxf9dwO.js";import{f as ge,o as Ie}from"./locationUtils-CJF9iFYv.js";import{B as _a}from"./BusinessCardExtractor-DcUocfvj.js";import{T as wa}from"./TransportCrmWhatsAppShareModal-BPe-K7FN.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
+import{r as h,j as e,ak as me,ad as ee,a0 as qe,ao as ae,a_ as Ne,ae as se,as as _e,aq as we,bU as fe,cc as He,aE as ze,cD as Ye,a2 as Ke,a1 as Be,ax as De,av as Je,dg as Ze,aU as Qe,b2 as Xe,cx as ea,ap as Ee,al as ye,a7 as de,dM as je,dN as aa,by as sa,dO as Te,cH as ve,cV as ta,bD as ra,dP as na,au as Le,a6 as Ce,cU as la,de as Me,dy as $e,bs as oa,aY as ia,ag as ca,cf as da,at as ma,aM as Ae,dQ as Oe}from"./vendor-react-Bs5V2qFE.js";import{u as We,D as le,a as oe,b as he,c as pe,L as g,S as Y,e as K,g as J,h as Z,i as n,I as k,T as ke,j as ue,B as P,p as W,t as S,w as ne,a3 as ha,a4 as pa,a5 as ua,a8 as G,a7 as Fe,aj as xa,af as ga,d as ba,C as fa,o as ya,O as ja,y as va,z as Ca,A as ce,E as X,F as Na,G as q}from"./index-DLxf9dwO.js";import{f as ge,o as Ie,getDirectGoogleMapsUrl,GoogleMapsPinPickerModal}from"./locationUtils-CJF9iFYv.js";import{B as _a}from"./BusinessCardExtractor-DcUocfvj.js";import{T as wa}from"./TransportCrmWhatsAppShareModal-BPe-K7FN.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
 
 // Master Architecture for Jai Bhavani Cargo Transport CRM & Fleet Service Directory
 
@@ -514,6 +514,9 @@ function extractGoogleMapsUrl(contact) {
       return u.startsWith('http') ? u : 'https://' + u;
     }
   }
+  if (contact.lat && contact.lng) {
+    return getDirectGoogleMapsUrl({ lat: contact.lat, lng: contact.lng, place_id: contact.place_id });
+  }
   if (contact.physical_address && typeof contact.physical_address === 'string' && (contact.physical_address.includes('goo.gl') || contact.physical_address.includes('maps'))) {
     const m = contact.physical_address.match(/https?:\/\/[^\s"'<>\]]+/i);
     if (m) return m[0].replace(/[\]\)\}>.,;'"\\]+$/, '').trim();
@@ -611,6 +614,8 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
   const [city, setCity] = useState("Hyderabad");
   const [area, setArea] = useState("");
   const [googleMapsUrl, setGoogleMapsUrl] = useState("");
+  const [pinCoords, setPinCoords] = useState({ lat: null, lng: null, place_id: "" });
+  const [pinPickerOpen, setPinPickerOpen] = useState(false);
   const [mainGroup, setMainGroup] = useState("Fleet Repairs & Services");
   const [primaryCategory, setPrimaryCategory] = useState("Mechanic");
   const [secondaryCategories, setSecondaryCategories] = useState([]);
@@ -644,6 +649,7 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
       setArea(contact.area || "");
       const initialMapUrl = extractGoogleMapsUrl(contact);
       setGoogleMapsUrl(initialMapUrl);
+      setPinCoords({ lat: contact.lat || null, lng: contact.lng || null, place_id: contact.place_id || "" });
       setMainGroup(contact.main_group || "Fleet Repairs & Services");
       setPrimaryCategory(contact.primary_category || contact.contact_type || "Mechanic");
       setSecondaryCategories(safeParseArray(contact.secondary_categories));
@@ -672,6 +678,7 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
       setCity("Hyderabad");
       setArea("");
       setGoogleMapsUrl("");
+      setPinCoords({ lat: null, lng: null, place_id: "" });
       setMainGroup("Fleet Repairs & Services");
       setPrimaryCategory("Mechanic");
       setSecondaryCategories([]);
@@ -766,6 +773,7 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
         maps_url: mapUrl,
         map_url: mapUrl,
         google_maps_url: mapUrl,
+        ...(pinCoords.lat && pinCoords.lng ? { lat: pinCoords.lat, lng: pinCoords.lng, ...(pinCoords.place_id ? { place_id: pinCoords.place_id } : {}) } : {}),
         // Category Architecture
         main_group: mainGroup,
         primary_category: primaryCategory,
@@ -1002,15 +1010,30 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
               }
             )
           ] }),
-          /* @__PURE__ */ jsx(
-            Input,
-            {
-              value: googleMapsUrl,
-              onChange: (e2) => setGoogleMapsUrl(e2.target.value),
-              placeholder: "https://maps.app.goo.gl/... (Enables 1-click driver GPS routing)",
-              className: "bg-slate-950 border-slate-800 text-slate-200 text-xs font-mono"
-            }
-          )
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+            /* @__PURE__ */ jsx(
+              Input,
+              {
+                value: googleMapsUrl,
+                onChange: (e2) => setGoogleMapsUrl(e2.target.value),
+                placeholder: "https://maps.app.goo.gl/... or click Pin on Map",
+                className: "flex-1 bg-slate-950 border-slate-800 text-slate-200 text-xs font-mono"
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                onClick: () => setPinPickerOpen(true),
+                className: "h-9 px-3 rounded-lg border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-bold shrink-0 gap-1.5 cursor-pointer",
+                children: [
+                  /* @__PURE__ */ jsx(MapPin, { className: "w-3.5 h-3.5 text-amber-400" }),
+                  " Pin on Map"
+                ]
+              }
+            )
+          ] })
         ] })
       ] }),
       activeTab === "category" && /* @__PURE__ */ jsxs("div", { className: "space-y-4 animate-in fade-in duration-150", children: [
@@ -1374,12 +1397,25 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
           ] })
         ] })
       ] })
-    ] })
+    ] }),
+    /* @__PURE__ */ jsx(GoogleMapsPinPickerModal, {
+      isOpen: pinPickerOpen,
+      onClose: () => setPinPickerOpen(false),
+      initialLat: pinCoords.lat,
+      initialLng: pinCoords.lng,
+      initialAddress: physicalAddress,
+      title: "Pin Contact Location on Google Maps",
+      onConfirm: (res) => {
+        setGoogleMapsUrl(res.google_maps_url);
+        setPinCoords({ lat: res.lat, lng: res.lng, place_id: res.place_id || "" });
+        if (!physicalAddress.trim() && res.address) setPhysicalAddress(res.address);
+      }
+    })
   ] }) });
 }
 
 
-function te(r){if(!r)return"";const p=[r.company_name,r.physical_address,r.warehouse_name,r.designation].filter(Boolean).join(", "),t=[r.google_maps_url,r.google_map_link,r.maps_url,r.location_url,r.map_url,r.google_map,r.maps_link,r.location,r.link,r.url];for(const b of t)if(b&&typeof b=="string"&&b.trim()){const u=ge(b,p);if(u)return u}for(const b of Object.keys(r)){const u=r[b];if(typeof u=="string"&&u.trim()&&(u.includes("maps")||u.includes("goo.gl"))){const C=u.match(/(https?:\/\/[^\s\]\)>"']+|maps\.app\.goo\.gl[^\s\]\)>"']+|goo\.gl\/maps[^\s\]\)>"']+|google\.com\/maps[^\s\]\)>"']+|[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\/[^\s\]\)>"']+)/i);if(C){const j=C[1].replace(/[\]\)\}>\s.,;'"]+$/,"").trim();return ge(j,p)}}}return p?ge("",p):""}function Re(r){if(!r)return"";let p=te(r);if(!p&&(r.physical_address||r.company_name)){const u=[r.company_name,r.physical_address].filter(Boolean).join(", ");p=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(u)}`}const t=r.notes?r.notes.replace(/\[?Location:\s*https?:\/\/[^\]\s\n]+\]?/gi,"").replace(/Location:\s*https?:\/\/[^\s\n]+/gi,"").trim():"";return[`📍 *${r.company_name||"Contact Info"}* (${r.contact_type||"Contact"})`,"",r.phone_number?`📞 *Phone:* ${r.phone_number}`:null,r.email?`✉️ *Email:* ${r.email}`:null,r.gstin?`📄 *GSTIN:* ${r.gstin}`:null,r.truck_brand?`🔧 *Brands Serviced:* ${r.truck_brand}`:null,"",r.physical_address&&!r.physical_address.startsWith("http")?`🏢 *Address:* ${r.physical_address}`:null,p?`🗺️ *Location:* ${p}`:null,"",t&&!t.startsWith("http")?`📝 *Notes:* ${t}`:null,"","Shared via Jai Bhavani Cargo"].filter(u=>u!==null).join(`
+function te(r){if(!r)return"";const p=[r.company_name,r.physical_address,r.warehouse_name,r.designation].filter(Boolean).join(", ");const direct=getDirectGoogleMapsUrl(r,p);if(direct&&(r.google_maps_url||r.google_map_link||r.maps_url||r.location_url||r.map_url||r.google_map||r.maps_link||r.map_link||(r.lat&&r.lng)))return direct;for(const b of Object.keys(r)){const u=r[b];if(typeof u=="string"&&u.trim()&&(u.includes("maps")||u.includes("goo.gl"))){const C=u.match(/(https?:\/\/[^\s\]\)>"']+|maps\.app\.goo\.gl[^\s\]\)>"']+|goo\.gl\/maps[^\s\]\)>"']+|google\.com\/maps[^\s\]\)>"']+|[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\/[^\s\]\)>"']+)/i);if(C){const j=C[1].replace(/[\]\)\}>\s.,;'"]+$/,"").trim();return ge(j,p)}}}return direct||""}function Re(r){if(!r)return"";let p=te(r);if(!p&&(r.physical_address||r.company_name)){const u=[r.company_name,r.physical_address].filter(Boolean).join(", ");p=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(u)}`}const t=r.notes?r.notes.replace(/\[?Location:\s*https?:\/\/[^\]\s\n]+\]?/gi,"").replace(/Location:\s*https?:\/\/[^\s\n]+/gi,"").trim():"";return[`📍 *${r.company_name||"Contact Info"}* (${r.contact_type||"Contact"})`,"",r.phone_number?`📞 *Phone:* ${r.phone_number}`:null,r.email?`✉️ *Email:* ${r.email}`:null,r.gstin?`📄 *GSTIN:* ${r.gstin}`:null,r.truck_brand?`🔧 *Brands Serviced:* ${r.truck_brand}`:null,"",r.physical_address&&!r.physical_address.startsWith("http")?`🏢 *Address:* ${r.physical_address}`:null,p?`🗺️ *Location:* ${p}`:null,"",t&&!t.startsWith("http")?`📝 *Notes:* ${t}`:null,"","Shared via Jai Bhavani Cargo"].filter(u=>u!==null).join(`
 `)}async function Ue(r){if(!r)return;const p=Re(r);if(navigator.share)try{await navigator.share({title:r.company_name||"Contact Info",text:p});return}catch(b){if(b.name!=="AbortError")console.warn("Web Share API failed, falling back to WhatsApp:",b);else return}const t=encodeURIComponent(p);window.open(`https://wa.me/?text=${t}`,"_blank")}async function Ve(r){if(!r)return;const p=Re(r);try{await navigator.clipboard.writeText(p),S.success("Contact details copied to clipboard!")}catch(t){console.error("Failed to copy contact details:",t),S.error("Failed to copy contact details.")}}
 
 
@@ -1583,7 +1619,20 @@ Shared via Jai Bhavani Cargo Fleet CRM`
           " Edit Record"
         ] })
       ] })
-    ] })
+    ] }),
+    /* @__PURE__ */ jsx(GoogleMapsPinPickerModal, {
+      isOpen: pinPickerOpen,
+      onClose: () => setPinPickerOpen(false),
+      initialLat: pinCoords.lat,
+      initialLng: pinCoords.lng,
+      initialAddress: physicalAddress,
+      title: "Pin Contact Location on Google Maps",
+      onConfirm: (res) => {
+        setGoogleMapsUrl(res.google_maps_url);
+        setPinCoords({ lat: res.lat, lng: res.lng, place_id: res.place_id || "" });
+        if (!physicalAddress.trim() && res.address) setPhysicalAddress(res.address);
+      }
+    })
   ] }) });
 }
 
