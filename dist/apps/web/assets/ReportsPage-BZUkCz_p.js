@@ -2237,7 +2237,8 @@ function ReportsCentreMain({ imports }) {
             }
           ) })
         ] }, item.id)) })
-      ] }) }),
+      ] }) })
+    ] }),
     caModalOpen && (() => {
       const resolveCaDates = () => {
         const now = new Date();
