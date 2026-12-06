@@ -6,6 +6,8 @@ import {
   updateLocation,
   deleteLocation,
   getRouteHeatmap,
+  autocompletePlaces,
+  getDrivingDirections,
 } from '../services/locationsService.js';
 import { requireVerifiedWorkforceAuth } from '../middleware/workforceAuth.js';
 
@@ -42,6 +44,26 @@ router.get('/heatmap', async (req, res) => {
     return res.json({ success: true, data });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/autocomplete', async (req, res) => {
+  try {
+    const q = String(req.query.q || '');
+    const limit = Math.min(10, Math.max(1, parseInt(req.query.limit, 10) || 6));
+    const data = await autocompletePlaces(q, limit);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/directions', async (req, res) => {
+  try {
+    const data = await getDrivingDirections(req.body?.waypoints || []);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
   }
 });
 
