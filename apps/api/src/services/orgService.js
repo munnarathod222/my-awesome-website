@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as auditService from './auditService.js';
 import getWorkforceDb from './supabaseWorkforceClient.js';
+import { issueStaffSessionJwt } from '../middleware/workforceAuth.js';
 
 function hashOrgPassword(plainPassword) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -1099,20 +1100,23 @@ export async function authenticateOrgUser(email, password) {
       }
     } catch (_) {}
 
-    // Fallback synthetic record if PocketBase is temporarily unavailable
+    // Issue a cryptographically signed Staff Session JWT when PocketBase is temporarily unavailable
+    const pbRole = mapRoleSlugToPbRole(user.role_slug);
+    const staffRecord = {
+      id: user.pb_user_id || user.id,
+      email: user.email,
+      name: user.name,
+      full_name: user.name,
+      role: pbRole,
+      status: 'active',
+      verified: true,
+      collectionName: 'users',
+    };
+    const staffToken = issueStaffSessionJwt(staffRecord);
     return {
       success: true,
-      token: '',
-      record: {
-        id: user.pb_user_id || user.id,
-        email: user.email,
-        name: user.name,
-        full_name: user.name,
-        role: mapRoleSlugToPbRole(user.role_slug),
-        status: 'active',
-        verified: true,
-        collectionName: 'users',
-      },
+      token: staffToken,
+      record: staffRecord,
       user: sanitizeUser(user),
     };
   }
