@@ -45,7 +45,7 @@ router.get('/', async (req, res) => {
 // ── POST /api/cashbook/entries ────────────────────────────────────────────────
 router.post('/entries', async (req, res) => {
   try {
-    const entry = await createCashbookEntry(req.body || {}, req.workforceUser || {});
+    const entry = await createCashbookEntry(req.body || {}, req.workforceAuth || req.workforceUser || {});
     return res.status(201).json({ success: true, data: entry });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ success: false, error: err.message });
@@ -55,7 +55,7 @@ router.post('/entries', async (req, res) => {
 // ── POST /api/cashbook/contra ─────────────────────────────────────────────────
 router.post('/contra', async (req, res) => {
   try {
-    const out = await createContraTransfer(req.body || {}, req.workforceUser || {});
+    const out = await createContraTransfer(req.body || {}, req.workforceAuth || req.workforceUser || {});
     return res.status(201).json({ success: true, data: out });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ success: false, error: err.message });
@@ -65,7 +65,7 @@ router.post('/contra', async (req, res) => {
 // ── POST /api/cashbook/entries/:id/void ───────────────────────────────────────
 router.post('/entries/:id/void', async (req, res) => {
   try {
-    const out = await voidCashbookEntry(req.params.id, req.body?.void_reason, req.workforceUser || {});
+    const out = await voidCashbookEntry(req.params.id, req.body?.void_reason, req.workforceAuth || req.workforceUser || {});
     return res.json({ success: true, ...out });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ success: false, error: err.message });
@@ -75,7 +75,7 @@ router.post('/entries/:id/void', async (req, res) => {
 // ── POST /api/cashbook/reconcile ──────────────────────────────────────────────
 router.post('/reconcile', async (req, res) => {
   try {
-    const rec = await saveDailyReconciliation(req.body || {}, req.workforceUser || {});
+    const rec = await saveDailyReconciliation(req.body || {}, req.workforceAuth || req.workforceUser || {});
     return res.status(201).json({ success: true, data: rec });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ success: false, error: err.message });
