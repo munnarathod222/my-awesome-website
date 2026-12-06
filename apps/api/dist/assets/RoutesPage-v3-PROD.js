@@ -277,7 +277,10 @@ function RouteMapPreview({ originPoint, destinationPoint, viaPoints = [], overvi
       if (cancelled || !L || !mapRef.current) return;
       if (instRef.current) { try { instRef.current.remove(); } catch (_) {} instRef.current = null; }
       const map = L.map(mapRef.current, { center: [17.385, 78.4867], zoom: 6, zoomControl: true });
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+      if (map.getPane("tilePane")) {
+        map.getPane("tilePane").style.filter = "invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)";
+      }
       const pts = [];
       if (overviewPolyline) {
         const path = jbcDecodePolyline(overviewPolyline);
