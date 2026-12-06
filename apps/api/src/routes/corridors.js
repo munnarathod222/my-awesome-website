@@ -29,7 +29,11 @@ function mapRouteToCorridor(r) {
     returnLoadAvailability: meta.returnLoadAvailability || 'Good',
     returnLoadProbability: Number(meta.returnLoadProbability || 75),
     delayHistory: meta.delayHistory || 'Standard highway transit.',
-    notes: meta.notes || (typeof r.description === 'string' && !r.description.trim().startsWith('{') ? r.description : '')
+    notes: meta.notes || (typeof r.description === 'string' && !r.description.trim().startsWith('{') ? r.description : ''),
+    originPoint: meta.originPoint || null,
+    destinationPoint: meta.destinationPoint || null,
+    viaPoints: Array.isArray(meta.viaPoints) ? meta.viaPoints : [],
+    overviewPolyline: meta.overviewPolyline || ''
   };
 }
 
@@ -91,7 +95,11 @@ router.post('/', async (req, res) => {
       returnLoadAvailability: b.returnLoadAvailability || 'Good',
       returnLoadProbability: Number(b.returnLoadProbability) || 75,
       delayHistory: b.delayHistory || 'Standard highway transit.',
-      notes: b.notes || ''
+      notes: b.notes || '',
+      originPoint: b.originPoint || null,
+      destinationPoint: b.destinationPoint || null,
+      viaPoints: Array.isArray(b.viaPoints) ? b.viaPoints : [],
+      overviewPolyline: b.overviewPolyline || ''
     };
     const pbPayload = {
       route_code: meta.corridorCode,
