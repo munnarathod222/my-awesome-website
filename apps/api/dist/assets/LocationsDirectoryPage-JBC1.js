@@ -326,8 +326,24 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     internal_rating: 4.5,
     gate_notes: "",
     linked_client_id: "",
+    linked_contact_id: "",
     operating_hours: DEFAULT_HOURS
   });
+  const [dirContacts, setDirContacts] = d.useState([]);
+  d.useEffect(() => {
+    let tok = "";
+    try {
+      tok = JSON.parse(localStorage.getItem("pocketbase_auth") || "{}")?.token || "";
+    } catch (_) {}
+    fetch("/hcgi/platform/api/collections/contacts/records?perPage=200", {
+      headers: tok ? { Authorization: "Bearer " + tok } : {}
+    })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j && Array.isArray(j.items)) setDirContacts(j.items);
+      })
+      .catch(() => {});
+  }, []);
 
   const showNotice = (msg) => {
     setToastMsg(msg);
@@ -473,6 +489,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       internal_rating: 4.5,
       gate_notes: "",
       linked_client_id: "",
+      linked_contact_id: "",
       operating_hours: DEFAULT_HOURS
     });
     setFormOpen(true);
@@ -1562,6 +1579,11 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             }, h("span", null, "💬"), h("span", null, "WhatsApp"))
           ),
 
+          selectedLoc.linked_contact_id && h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderRadius: "10px", backgroundColor: "#ecfeff", border: "1px solid #a5f3fc", color: "#0e7490", fontSize: "11px", fontWeight: 700 } },
+            h("span", null, "👤 Linked to Contacts Directory"),
+            h("a", { href: "/contacts", style: { color: "#0284c7", textDecoration: "underline", fontWeight: 800 } }, "Open Contacts →")
+          ),
+
           // Contacts Grid: Gate Contact + Supervisor Contact
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
             h("div", { style: { borderRadius: "12px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px" } },
@@ -1634,6 +1656,42 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #f1f5f9", paddingBottom: "10px" } },
             h("h3", { style: { fontSize: "16px", fontWeight: 800, color: "#0f172a", margin: 0 } }, editingLocId ? "Edit Custom Location" : "Save to Locations Directory"),
             h("button", { type: "button", onClick: () => setFormOpen(false), style: { background: "transparent", border: "none", color: "#64748b", fontSize: "16px", cursor: "pointer" } }, "✕")
+          ),
+          h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#f0f9ff", border: "1px solid #bae6fd" } },
+            h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#0369a1", marginBottom: "4px" } }, "👤 Link Contact from Contacts Directory (Optional)"),
+            h("select", {
+              value: formState.linked_contact_id || "",
+              onChange: (ev) => {
+                const cid = ev.target.value;
+                const ct = dirContacts.find((x) => x.id === cid);
+                if (!ct) {
+                  setFormState({ ...formState, linked_contact_id: "" });
+                  return;
+                }
+                const txt = `${ct.main_group || ""} ${ct.primary_category || ct.contact_type || ""}`.toLowerCase();
+                let autoCat = formState.category || "WAREHOUSE";
+                if (txt.includes("fuel") || txt.includes("diesel") || txt.includes("petrol")) autoCat = "FUEL_PUMP";
+                else if (txt.includes("repair") || txt.includes("mechanic") || txt.includes("electrician") || txt.includes("puncture") || txt.includes("showroom") || txt.includes("spare") || txt.includes("service")) autoCat = "SERVICE_CENTER";
+                else if (txt.includes("warehouse") || txt.includes("godown")) autoCat = "WAREHOUSE";
+                else if (txt.includes("industry") || txt.includes("factory")) autoCat = "INDUSTRY";
+                else if (txt.includes("hub")) autoCat = "HUB";
+                else if (txt.includes("client") || txt.includes("corporate")) autoCat = "CLIENT_SITE";
+                setFormState({
+                  ...formState,
+                  linked_contact_id: cid,
+                  name: formState.name || ct.company_name || ct.organisation_name || "",
+                  category: autoCat,
+                  contact_name: formState.contact_name || ct.contact_person || ct.company_name || "",
+                  contact_phone: formState.contact_phone || (ct.phone_number || "").split(/[,;\/\n]+/)[0]?.trim() || "",
+                  address: formState.address || ct.physical_address || "",
+                  city: formState.city || ct.city || ""
+                });
+              },
+              style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", fontSize: "12px" }
+            },
+            h("option", { value: "" }, dirContacts.length > 0 ? `-- Select Contact to Link (${dirContacts.length}) --` : "-- No Contacts Loaded --"),
+            dirContacts.map((ct) => h("option", { key: ct.id, value: ct.id }, `${ct.company_name || ct.contact_person || "Contact"}${ct.primary_category ? " (" + ct.primary_category + ")" : ""}`))
+            )
           ),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" } },
             h("div", null,
