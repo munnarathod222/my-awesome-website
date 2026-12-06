@@ -221,6 +221,25 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     fetchLocations();
   }, []);
 
+  // Lock outer page scroll on standalone Locations Directory tab so there is no blank scroll below map
+  d.useEffect(() => {
+    if (embedded) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const mainEl = mapContainerRef.current?.closest("main");
+    const prevMainOverflow = mainEl ? mainEl.style.overflowY : "";
+    document.body.style.overflow = "hidden";
+    if (mainEl) mainEl.style.overflowY = "hidden";
+    const onResize = () => {
+      try { mapInstanceRef.current?.invalidateSize(); } catch (_) {}
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      if (mainEl) mainEl.style.overflowY = prevMainOverflow;
+      window.removeEventListener("resize", onResize);
+    };
+  }, [embedded]);
+
   // Initialize Leaflet Map (super compatible, zero Google Maps JS auth popup)
   d.useEffect(() => {
     let cancelled = false;
@@ -543,9 +562,18 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
 
   return h(
     "div",
-    { className: embedded ? "relative w-full h-[76vh] min-h-[600px] rounded-2xl overflow-hidden border border-slate-800 bg-[#070b14]" : "relative w-full h-[calc(100vh-64px)] min-h-[620px] overflow-hidden bg-[#070b14]" },
+    {
+      className: embedded
+        ? "relative w-full h-[76vh] min-h-[600px] rounded-2xl overflow-hidden border border-slate-800 bg-[#070b14]"
+        : "relative w-full flex-1 h-[calc(100dvh-64px)] overflow-hidden bg-[#070b14]",
+      style: embedded ? undefined : { height: "calc(100dvh - 64px)", minHeight: 0 }
+    },
 
-    h("div", { ref: mapContainerRef, className: "w-full h-full z-0", style: { width: "100%", height: embedded ? "76vh" : "calc(100vh - 64px)", minHeight: "600px" } }),
+    h("div", {
+      ref: mapContainerRef,
+      className: "w-full h-full z-0",
+      style: embedded ? { width: "100%", height: "76vh", minHeight: "600px" } : { width: "100%", height: "100%", minHeight: 0 }
+    }),
 
     // Floating Top Search & Category Bar
     h(
