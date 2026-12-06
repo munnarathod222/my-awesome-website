@@ -2312,6 +2312,22 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
             e.jsxs("div",{className:"space-y-1.5",children:[
               e.jsx(z,{htmlFor:"edit-cycle",className:"text-xs font-semibold",children:"Cycle"}),
               e.jsx(se,{id:"edit-cycle",type:"text",value:r.cycle,onChange:m=>x({...r,cycle:m.target.value}),placeholder:"e.g. 14-day cycle",className:"bg-background h-9 text-xs"})
+            ]}),
+
+            // 10. Pickup Time
+            e.jsxs("div",{className:"space-y-1.5",children:[
+              e.jsx(z,{htmlFor:"edit-pickup-time",className:"text-xs font-semibold",children:"Pickup Time"}),
+              e.jsx(se,{id:"edit-pickup-time",type:"datetime-local",value:r.pickup_time||"",onChange:m=>x({...r,pickup_time:m.target.value}),className:"bg-background h-9 text-xs"})
+            ]}),
+
+            // 11. Delivery ETA + Quick Adjust Chips
+            e.jsxs("div",{className:"space-y-1.5 md:col-span-2",children:[
+              e.jsx(z,{htmlFor:"edit-delivery-eta",className:"text-xs font-semibold",children:"Delivery ETA"}),
+              e.jsx(se,{id:"edit-delivery-eta",type:"datetime-local",value:r.delivery_eta||"",onChange:m=>x({...r,delivery_eta:m.target.value}),className:"bg-background h-9 text-xs"}),
+              e.jsxs("div",{className:"flex items-center gap-1.5 pt-0.5",children:[
+                e.jsx("span",{className:"text-[10px] text-muted-foreground mr-1",children:"Quick adjust:"}),
+                [6,12,24].map(hrs=>e.jsxs("button",{type:"button",onClick:()=>{const base=r.delivery_eta?new Date(r.delivery_eta):(r.pickup_time?new Date(r.pickup_time):new Date());if(isNaN(base.getTime()))return;const next=new Date(base.getTime()+hrs*3600000),pad=n=>String(n).padStart(2,"0"),fmt=`${next.getFullYear()}-${pad(next.getMonth()+1)}-${pad(next.getDate())}T${pad(next.getHours())}:${pad(next.getMinutes())}`;x({...r,delivery_eta:fmt})},className:"px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/25 hover:bg-cyan-500/20 transition-colors",children:["+",hrs,"h"]},hrs))
+              ]})
             ]})
           ]})
         ]}),
@@ -2493,11 +2509,18 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
       ]}),
 
       // ==========================================
-      // FOOTER: Pinned Save Changes & Cancel
+      // FOOTER: Pinned Save Changes & Cancel + Live Net Margin
       // ==========================================
-      e.jsxs(Pe,{className:"p-4 px-6 border-t border-border/50 bg-card/95 backdrop-blur-sm shrink-0 flex items-center justify-end gap-3 z-10",children:[
-        e.jsx(S,{type:"button",variant:"outline",onClick:d,disabled:p,className:"rounded-xl px-5 h-10 text-xs font-bold",children:"Cancel"}),
-        e.jsx(S,{type:"submit",disabled:p,className:"rounded-xl px-6 h-10 text-xs font-bold shadow-md bg-primary hover:bg-primary/90 text-primary-foreground",children:p?e.jsxs(Da.Fragment,{children:[e.jsx(Te,{className:"w-4 h-4 mr-2 animate-spin"}),"Saving..."]}):"Save Changes"})
+      e.jsxs(Pe,{className:"p-4 px-6 border-t border-border/50 bg-card/95 backdrop-blur-sm shrink-0 flex flex-wrap items-center justify-between gap-3 z-10",children:[
+        (()=>{const rev=parseFloat(r.revenue)||0,sub=W==="Attached"?(r.payment_model==="Model3"?Math.max(0,rev-500):(parseFloat(r.vendor_payout)||0)):0,chg=(parseFloat(r.toll_deduction)||0)+(r.loading_paid_by==="company"?(parseFloat(r.loading_charges)||0):0)+(r.unloading_paid_by==="company"?(parseFloat(r.unloading_charges)||0):0)+(parseFloat(r.broker_commission)||0)+(parseFloat(r.munsiyana)||0),net=rev-sub-chg,pct=rev>0?Math.round((net/rev)*1000)/10:0;return e.jsxs("div",{className:"flex items-center gap-3",children:[
+          e.jsx("span",{className:"text-[11px] font-semibold text-muted-foreground uppercase tracking-wider",children:"Est. Net Margin:"}),
+          e.jsxs("span",{className:`text-sm font-mono font-bold ${net>=0?"text-emerald-400":"text-rose-400"}`,children:["₹",Math.round(net).toLocaleString("en-IN")]}),
+          e.jsxs("span",{className:`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${net>=0?"bg-emerald-500/15 text-emerald-300 border-emerald-500/30":"bg-rose-500/15 text-rose-300 border-rose-500/30"}`,children:[pct,"%"]})
+        ]})})(),
+        e.jsxs("div",{className:"flex items-center gap-3",children:[
+          e.jsx(S,{type:"button",variant:"outline",onClick:d,disabled:p,className:"rounded-xl px-5 h-10 text-xs font-bold",children:"Cancel"}),
+          e.jsx(S,{type:"submit",disabled:p,className:"rounded-xl px-6 h-10 text-xs font-bold shadow-md bg-primary hover:bg-primary/90 text-primary-foreground",children:p?e.jsxs(Da.Fragment,{children:[e.jsx(Te,{className:"w-4 h-4 mr-2 animate-spin"}),"Saving..."]}):"Save Changes"})
+        ]})
       ]})
     ]})
   ]})})
