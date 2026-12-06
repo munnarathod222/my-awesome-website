@@ -878,6 +878,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               )
             )
           )
+      )
       ),
 
       // RIGHT TOP HORIZONTAL CATEGORY PILL BAR (NEVER OVERLAPS SEARCH)
