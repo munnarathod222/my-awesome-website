@@ -451,6 +451,52 @@ bankRouter.post('/', async (req, res) => {
 app.use('/api/employee/bank-details', bankRouter);
 app.use('/hcgi/api/employee/bank-details', bankRouter);
 
+// ── Public Truck QR Verification Endpoint ─────────────────────────────────────
+const handlePublicTruckVerification = async (req, res) => {
+  try {
+    const raw = String(req.params.token || '').trim();
+    const norm = raw.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const trucks = await pb.collection('trucks').getFullList({ $autoCancel: false }).catch(() => []);
+    const truck = trucks.find((t) => {
+      const qt = String(t.qr_token || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      const tn = String(t.truck_number || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      return (qt && qt === norm) || (tn && tn === norm) || t.id === raw;
+    });
+    if (!truck) {
+      return res.status(404).json({ success: false, error: 'Vehicle not found' });
+    }
+    const [docs, emps, csList] = await Promise.all([
+      pb.collection('truck_documents').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []),
+      pb.collection('employees').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('company_settings').getFullList({ $autoCancel: false }).catch(() => []),
+    ]);
+    const tn = String(truck.truck_number || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const truckDocs = docs.filter((d) => {
+      const dtn = String(d.truck_number || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      const dtid = String(d.truck_id || '').trim();
+      return dtid === truck.id || dtid === truck.truck_number || (dtn && tn && dtn === tn);
+    });
+    const driver = emps.find((e) => e.status !== 'Terminated' && e.status !== 'Inactive' && (e.assigned_truck === truck.id || e.assigned_truck === truck.truck_number)) || null;
+    const company = csList[0] || {
+      company_name: 'JAI BHAVANI CARGO',
+      company_phone: '+91 7794072244',
+      company_address: 'Plot no 3, Patel nagar, Ghatkesar, pin: 501301',
+      company_gstin: '36DPXPR9171A1Z8',
+    };
+    return res.json({
+      success: true,
+      truck: { ...truck, qr_token: truck.qr_token || tn },
+      driver,
+      company,
+      documents: truckDocs,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+};
+app.get('/api/trucks/public-verification/:token', handlePublicTruckVerification);
+app.get('/hcgi/api/trucks/public-verification/:token', handlePublicTruckVerification);
+
 // ── Unified Enterprise Business Calendar Router ───────────────────
 const businessCalendarRouter = express.Router();
 
@@ -3657,7 +3703,8 @@ const runPocketBase = async () => {
         { name: 'body_width', type: 'REAL DEFAULT 0' },
         { name: 'body_height', type: 'REAL DEFAULT 0' },
         { name: 'driver_name', type: 'TEXT' },
-        { name: 'driver_phone', type: 'TEXT' }
+        { name: 'driver_phone', type: 'TEXT' },
+        { name: 'qr_token', type: "TEXT DEFAULT ''" }
       ];
 
       for (const item of truckNewCols) {
@@ -3688,7 +3735,9 @@ const runPocketBase = async () => {
         }
         // Set open rules so staff & drivers can create/update without rejection
         db.prepare("UPDATE _collections SET createRule = '', updateRule = '', deleteRule = '', listRule = '', viewRule = '' WHERE id = ?").run(truckRecordBoot.id);
-        logger.info("Migrating: Trucks collection rules set to open access!");
+        // Backfill permanent qr_token for all existing trucks
+        db.prepare("UPDATE trucks SET qr_token = UPPER(REPLACE(REPLACE(REPLACE(truck_number, ' ', ''), '-', ''), '_', '')) WHERE (qr_token IS NULL OR TRIM(qr_token) = '') AND truck_number IS NOT NULL AND TRIM(truck_number) != ''").run();
+        logger.info("Migrating: Trucks collection rules set to open access & qr_token backfilled!");
       }
     } catch (truckMigErr) {
       logger.error("Error migrating trucks collection in SQLite:", truckMigErr);
