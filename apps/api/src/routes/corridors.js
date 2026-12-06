@@ -3,6 +3,16 @@ import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 
 const router = express.Router();
+const DUMMY_CORRIDOR_IDS = new Set([
+  'corr_hyd_blr',
+  'corr_hyd_maa',
+  'corr_hyd_bom',
+  'corr_blr_maa',
+  'corr_hyd_vga',
+  'corr_blr_hyd',
+  'corr_hyd_pun',
+  'corr_maa_hyd',
+]);
 
 function mapRouteToCorridor(r) {
   let meta = {};
@@ -44,7 +54,9 @@ router.get('/', async (req, res) => {
       pb.collection('trip_logs').getFullList({ sort: '-date', $autoCancel: false }).catch(() => []),
     ]);
 
-    const data = records.map((r) => {
+    const data = records
+      .filter((r) => !DUMMY_CORRIDOR_IDS.has(String(r.id)))
+      .map((r) => {
       const c = mapRouteToCorridor(r);
       const matchingTrips = (trips || []).filter((t) =>
         t.route_id === r.id
