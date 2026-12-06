@@ -1111,58 +1111,6 @@ function ClientPortalSupportTab({client, trips, currentUser, preselectedTrip, on
         console.warn("[ClientPortalSupportTab] API fetch error:", apiErr);
       }
 
-      // Check localStorage for offline cached tickets
-      try {
-        const rawLocal = localStorage.getItem("jc_support_tickets");
-        const localList = rawLocal ? JSON.parse(rawLocal) : [];
-        if (localList && localList.length > 0) {
-          const map = new Map();
-          fetched.forEach(t => map.set(t.id || t.ticket_number, t));
-          localList.forEach(t => {
-            if (!map.has(t.id || t.ticket_number)) {
-              map.set(t.id || t.ticket_number, t);
-            }
-          });
-          fetched = Array.from(map.values());
-        }
-      } catch (locErr) {}
-
-      // If empty, add standard operational reference tickets
-      if (!fetched || fetched.length === 0) {
-        fetched = [
-          {
-            id: "tkt-1042",
-            ticket_number: "JBC-TKT-202611-1042",
-            client_id: client?.id || "client-001",
-            client_name: client?.client_name || client?.company_name || "Valued Client",
-            trip_id: trips && trips[0] ? (trips[0].id || trips[0].trip_id) : "TRIP-359",
-            trip_number: "TRIP-359",
-            truck_number: "TG12 U 2637",
-            category: "Delivery",
-            issue_type: "Transit Delay",
-            priority: "High",
-            subject: "Transit delay inquiry on WARK->WARG->MHYD corridor",
-            description: "Vehicle checkpoint inspection delay. Requesting updated delivery ETA.",
-            status: "Under Investigation",
-            created_at: new Date(Date.now() - 3600000).toISOString(),
-            timeline: [
-              {
-                timestamp: new Date(Date.now() - 3600000).toISOString(),
-                author: client?.client_name || "Client Logistics",
-                role: "Client",
-                message: "Vehicle checkpoint inspection delay. Requesting updated delivery ETA."
-              },
-              {
-                timestamp: new Date(Date.now() - 1800000).toISOString(),
-                author: "Jai Bhavani Control Room",
-                role: "Support",
-                message: "Driver confirmed toll clearance. Vehicle is moving at 58 km/h. Expected Hub delivery by 16:30 IST."
-              }
-            ]
-          }
-        ];
-      }
-
       setTickets(fetched);
     } catch (e) {
       console.error("[ClientPortalSupportTab] Error loading tickets:", e);
@@ -1268,7 +1216,7 @@ function ClientPortalSupportTab({client, trips, currentUser, preselectedTrip, on
     }
   };
 
-  // Submit reply message
+  // Submit reply message (real two-way thread)
   const handleSendReply = async (eEvent) => {
     eEvent && eEvent.preventDefault && eEvent.preventDefault();
     if (!replyText.trim() || !activeTicket) return;
@@ -1278,79 +1226,82 @@ function ClientPortalSupportTab({client, trips, currentUser, preselectedTrip, on
       const authorName = client?.client_name || client?.company_name || currentUser?.name || "Client";
       const replyMsg = replyText.trim();
 
-      try {
-        await fetch("/api/tickets/client/reply", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ticketId: activeTicket.id,
-            ticketNumber: activeTicket.ticket_number,
-            message: replyMsg,
-            author: authorName
-          })
-        });
-      } catch (apiErr) {}
+      const res = await fetch(`/api/tickets/${encodeURIComponent(activeTicket.id)}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          senderRole: "CLIENT",
+          senderName: authorName,
+          message: replyMsg,
+          isInternalNote: false
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to send message");
 
-      const newTimelineItem = {
-        timestamp: new Date().toISOString(),
-        author: authorName,
-        role: "Client",
-        message: replyMsg
-      };
+      const detailRes = await fetch(`/api/tickets/${encodeURIComponent(activeTicket.id)}?scope=client`).then(r => r.json()).catch(() => null);
+      if (detailRes?.success && detailRes.ticket) {
+        const hydrated = {
+          ...detailRes.ticket,
+          timeline: (detailRes.messages || []).map(m => ({
+            timestamp: m.created_at,
+            author: m.sender_name,
+            role: m.sender_role === "CLIENT" ? "Client" : "Support",
+            message: m.message,
+            evidence_url: Array.isArray(m.attachments) ? m.attachments[0] : undefined
+          }))
+        };
+        setActiveTicket(hydrated);
+      }
 
-      const updatedTicket = {
-        ...activeTicket,
-        timeline: [...(activeTicket.timeline || []), newTimelineItem],
-        updated_at: new Date().toISOString()
-      };
-
-      setActiveTicket(updatedTicket);
-      const updatedList = tickets.map(t => (t.id === activeTicket.id || t.ticket_number === activeTicket.ticket_number) ? updatedTicket : t);
-      setTickets(updatedList);
-      try {
-        localStorage.setItem("jc_support_tickets", JSON.stringify(updatedList));
-      } catch (lsErr) {}
-
-      w.success("Reply posted.");
+      w.success("Reply sent to Operations.");
       setReplyText("");
+      fetchTickets();
     } catch (err) {
-      w.error("Failed to send message.");
+      w.error(err.message || "Failed to send message.");
     } finally {
       setSubmittingReply(false);
     }
   };
 
-  // Mark ticket as resolved
-  const handleResolveTicket = async (ticket) => {
+  // Escalate ticket to Senior Management / Owner Inbox
+  const handleEscalateTicket = async (ticket) => {
+    const reason = window.prompt("Why does this ticket need Management Escalation?", "Urgent shipment delay / SLA breach");
+    if (!reason) return;
     try {
-      await fetch("/api/tickets/client/resolve", {
+      const res = await fetch(`/api/tickets/${encodeURIComponent(ticket.id)}/escalate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ticketId: ticket.id,
-          ticketNumber: ticket.ticket_number,
-          rating: 5,
-          feedback: "Customer confirmed issue resolved"
+          reason,
+          escalatedBy: client?.client_name || client?.company_name || currentUser?.name || "Client Portal"
         })
-      }).catch(() => null);
-
-      const updated = tickets.map(t => {
-        if (t.id === ticket.id || t.ticket_number === ticket.ticket_number) {
-          return { ...t, status: "Resolved", resolved_at: new Date().toISOString() };
-        }
-        return t;
       });
-      setTickets(updated);
-      if (activeTicket && (activeTicket.id === ticket.id || activeTicket.ticket_number === ticket.ticket_number)) {
-        setActiveTicket({ ...activeTicket, status: "Resolved" });
-      }
-      try {
-        localStorage.setItem("jc_support_tickets", JSON.stringify(updated));
-      } catch (lsErr) {}
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Escalation failed");
+      setActiveTicket(prev => prev ? { ...prev, ...json.ticket } : null);
+      fetchTickets();
+      w.success("Escalated to Management & Owner Inbox!");
+    } catch (err) {
+      w.error(err.message || "Could not escalate ticket.");
+    }
+  };
 
-      w.success("Ticket #" + ticket.ticket_number + " resolved. Thank you!");
+  // Submit 1-5 Star CSAT Rating & Close
+  const handleResolveTicket = async (ticket, rating = 5, feedback = "") => {
+    try {
+      const res = await fetch(`/api/tickets/${encodeURIComponent(ticket.id)}/csat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating, feedback: feedback || "Confirmed resolved by client" })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Rating failed");
+      setActiveTicket(prev => prev ? { ...prev, ...json.ticket } : null);
+      fetchTickets();
+      w.success(`Thank you for your ${rating}★ feedback on ${ticket.ticket_number}!`);
     } catch (e) {
-      w.error("Could not resolve ticket.");
+      w.error(e.message || "Could not submit rating.");
     }
   };
 
@@ -1584,7 +1535,24 @@ function ClientPortalSupportTab({client, trips, currentUser, preselectedTrip, on
         return e.jsxs(y, {
           key: t.id || t.ticket_number,
           className: "bg-card border border-border/60 hover:border-border transition-all rounded-2xl p-5 space-y-3 cursor-pointer " + (activeTicket && (activeTicket.id === t.id || activeTicket.ticket_number === t.ticket_number) ? "ring-2 ring-blue-500" : ""),
-          onClick: () => setActiveTicket(t),
+          onClick: async () => {
+            setActiveTicket(t);
+            try {
+              const dr = await fetch(`/api/tickets/${encodeURIComponent(t.id)}?scope=client`).then(r => r.json());
+              if (dr?.success && dr.ticket) {
+                setActiveTicket({
+                  ...dr.ticket,
+                  timeline: (dr.messages || []).map(m => ({
+                    timestamp: m.created_at,
+                    author: m.sender_name,
+                    role: m.sender_role === "CLIENT" ? "Client" : "Support",
+                    message: m.message,
+                    evidence_url: Array.isArray(m.attachments) ? m.attachments[0] : undefined
+                  }))
+                });
+              }
+            } catch (_) {}
+          },
           children: [
             e.jsxs("div", { className: "flex items-center justify-between", children: [
               e.jsxs("div", { className: "flex items-center gap-2", children: [
@@ -1631,11 +1599,25 @@ function ClientPortalSupportTab({client, trips, currentUser, preselectedTrip, on
           ] }),
           e.jsx("p", { className: "text-xs text-muted-foreground mt-0.5", children: activeTicket.subject || activeTicket.issue_type })
         ] }),
-        e.jsxs("div", { className: "flex items-center gap-2", children: [
-          activeTicket.status !== "Resolved" ? e.jsx(j, {
-            onClick: () => handleResolveTicket(activeTicket),
-            className: "text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl px-3 py-1.5 h-auto",
-            children: "✓ Mark Resolved"
+        e.jsxs("div", { className: "flex items-center gap-2 flex-wrap", children: [
+          !["RESOLVED", "CLOSED", "ESCALATED"].includes(String(activeTicket.status || "").toUpperCase()) ? e.jsx(j, {
+            onClick: () => handleEscalateTicket(activeTicket),
+            className: "text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white rounded-xl px-3 py-1.5 h-auto",
+            children: "🚨 Escalate to Management"
+          }) : null,
+          String(activeTicket.status || "").toUpperCase() === "RESOLVED" && !activeTicket.csat_rating ? e.jsxs("div", {
+            className: "flex items-center gap-1 bg-slate-900 border border-amber-500/40 rounded-xl px-2.5 py-1",
+            children: [
+              e.jsx("span", { className: "text-[10px] font-bold text-amber-300 mr-1", children: "Rate CSAT:" }),
+              [1, 2, 3, 4, 5].map(star => e.jsx("button", {
+                key: star,
+                type: "button",
+                onClick: () => handleResolveTicket(activeTicket, star),
+                className: "text-amber-400 hover:scale-125 transition text-sm cursor-pointer",
+                title: `${star} Star`,
+                children: "★"
+              }))
+            ]
           }) : null,
           e.jsx("button", {
             type: "button",
