@@ -1,1 +1,574 @@
-import{r as l,j as e,a0 as pe,cC as oe,ai as he,cD as ge,a2 as X,aE as fe,a5 as je,ak as Te,b2 as Oe,bs as Ae,aB as be,am as Me,cq as ye,a_ as Be,cE as Fe,cF as Ee,at as Re}from"./vendor-react-Bs5V2qFE.js";import{u as Q,p as I,t as A,k as E,D as le,a as ie,b as ce,c as de,d as me,L as V,I as G,S as Ne,e as ve,g as we,h as Ce,i as H,T as ze,j as ue,B as b,y as $e,z as Le,A as Y,E as L,F as Pe,G as m,l as C,aq as U,w as P,X as z,a9 as He,m as K,C as ne,O as re,P as qe}from"./index-DLxf9dwO.js";import{A as Ve,a as Ue,b as Ge,c as Je,d as Xe,e as Ye,f as Ze}from"./alert-dialog-BoC_xsw5.js";import{S as We}from"./SendMailDialog-DwU-GlVi.js";import{E as Ke}from"./vendor-pdf-DtmgLs_2.js";import"./vendor-radix-BQCqNqg0.js";const Qe=()=>{const{currentUser:u}=Q(),[N,g]=l.useState([]),[f,x]=l.useState(!0),[y,n]=l.useState(null),p=l.useCallback(async()=>{if(!u){x(!1);return}x(!0),n(null);try{const c=await I.collection("cashbook").getFullList({sort:"-date,-created",$autoCancel:!1});g(c)}catch(c){console.error("Fetch cashbook error:",c);let r="Failed to load cashbook data";c?.response?.data?.message?r=c.response.data.message:c?.message?r=c.message:typeof c=="string"&&(r=c),n(r),A.error(r)}finally{x(!1)}},[u]);return l.useEffect(()=>{let c=!0;return p(),u&&I.collection("cashbook").subscribe("*",function(){c&&p()}),()=>{c=!1,u&&I.collection("cashbook").unsubscribe("*")}},[u,p]),{transactions:N,isLoading:f,error:y,refetch:p}},es=()=>{const{currentUser:u}=Q(),[N,g]=l.useState(!1);return l.useEffect(()=>{(async()=>{if(u)try{(await I.collection("cashbook").getList(1,1,{$autoCancel:!1})).totalItems===0&&await I.collection("cashbook").create({date:new Date().toISOString(),description:"Opening Balance",amount:0,transaction_type:"Expense",category:"Manual",reference_type:"opening_balance",added_by:u.id,status:"Completed"},{$autoCancel:!1}),g(!0)}catch(x){console.error("Failed to init cashbook:",x),g(!0)}})()},[u]),{isInitialized:N}},ss=({isOpen:u,onClose:N,onSuccess:g})=>{const{currentUser:f}=Q(),[x,y]=l.useState(!1),[n,p]=l.useState({date:E(new Date,"yyyy-MM-dd"),category:"Trip Revenue",description:"",amount:"",notes:""}),c=async r=>{r.preventDefault(),y(!0);try{await I.collection("cashbook").create({date:n.date+" 12:00:00.000Z",description:n.description,category:n.category,amount:parseFloat(n.amount),transaction_type:"Income",notes:n.notes,added_by:f.id},{$autoCancel:!1}),A.success("Income recorded in Cashbook"),g&&g(),p({date:E(new Date,"yyyy-MM-dd"),category:"Trip Revenue",description:"",amount:"",notes:""}),N()}catch(_){console.error("Submission failed",_),A.error("Failed to record income")}finally{y(!1)}};return e.jsx(le,{open:u,onOpenChange:r=>!r&&N(),children:e.jsxs(ie,{className:"w-[95vw] max-w-md max-h-[92vh] flex flex-col p-6 overflow-hidden rounded-3xl bg-background gap-0",children:[e.jsxs(ce,{className:"shrink-0 pb-3 border-b border-border/50",children:[e.jsx(de,{children:"Add Income"}),e.jsx(me,{children:"Record new income directly into the Cashbook."})]}),e.jsxs("form",{onSubmit:c,className:"flex-1 overflow-y-auto py-4 space-y-4 min-h-0",children:[e.jsxs("div",{className:"grid grid-cols-2 gap-4",children:[e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"income-date",children:"Date"}),e.jsx(G,{id:"income-date",type:"date",required:!0,value:n.date,onChange:r=>p({...n,date:r.target.value})})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"income-amount",children:"Amount (₹)"}),e.jsx(G,{id:"income-amount",type:"number",step:"0.01",min:"0.01",required:!0,placeholder:"0.00",value:n.amount,onChange:r=>p({...n,amount:r.target.value})})]})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"income-category",children:"Category"}),e.jsxs(Ne,{value:n.category,onValueChange:r=>p({...n,category:r}),children:[e.jsx(ve,{id:"income-category",children:e.jsx(we,{})}),e.jsxs(Ce,{children:[e.jsx(H,{value:"Trip Revenue",children:"Trip Revenue"}),e.jsx(H,{value:"Advance Received",children:"Advance Received"}),e.jsx(H,{value:"Loan Received",children:"Loan Received"}),e.jsx(H,{value:"Asset Sale",children:"Asset Sale"}),e.jsx(H,{value:"Other",children:"Other"})]})]})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"income-description",children:"Description"}),e.jsx(G,{id:"income-description",required:!0,placeholder:"E.g., Payment from Client XYZ",value:n.description,onChange:r=>p({...n,description:r.target.value})})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"income-notes",children:"Notes (Optional)"}),e.jsx(ze,{id:"income-notes",placeholder:"Additional information...",value:n.notes,onChange:r=>p({...n,notes:r.target.value}),className:"resize-none h-20"})]}),e.jsxs(ue,{className:"pt-4",children:[e.jsx(b,{type:"button",variant:"outline",onClick:N,disabled:x,children:"Cancel"}),e.jsx(b,{type:"submit",disabled:x,className:"bg-success text-success-foreground hover:bg-success/90",children:x?"Saving...":"Record Income"})]})]})]})})};function ts({isOpen:u,onClose:N,onSuccess:g,existingRecord:f}){const[x,y]=l.useState(""),[n,p]=l.useState(""),[c,r]=l.useState(""),[_,$]=l.useState(!1);l.useEffect(()=>{if(u)if(f){const S=f.transaction_type==="Expense"||f.transaction_type==="expense"||f.transaction_type==="debit"?-f.amount:f.amount;y(S?.toString()||"0"),p(f.date?f.date.split("T")[0]:new Date().toISOString().split("T")[0]),r(f.notes||"")}else y(""),p(new Date().toISOString().split("T")[0]),r("")},[u,f]);const o=async k=>{k.preventDefault();const S=parseFloat(x);if(isNaN(S)){A.error("Please enter a valid number for the amount");return}try{$(!0);const T={amount:Math.abs(S),date:new Date(n).toISOString(),description:"Opening Balance",category:"Manual",transaction_type:S>=0?"Income":"Expense",status:"Completed",reference_type:"opening_balance",added_by:I.authStore.model?.id||""};let w=null;try{w=await I.collection("cashbook").getFirstListItem('description="Opening Balance" || reference_type="opening_balance"',{$autoCancel:!1})}catch{}w?(await I.collection("cashbook").update(w.id,T,{$autoCancel:!1}),A.success("Opening balance updated successfully")):(await I.collection("cashbook").create(T,{$autoCancel:!1}),A.success("Opening balance set successfully")),g&&g(),N()}catch(T){console.error("Error saving opening balance:",T),A.error(T.message||"Failed to save opening balance")}finally{$(!1)}};return e.jsx(le,{open:u,onOpenChange:k=>!k&&N(),children:e.jsxs(ie,{className:"w-[95vw] max-w-[425px] max-h-[92vh] flex flex-col p-6 overflow-hidden rounded-2xl bg-background gap-0",children:[e.jsxs(ce,{className:"shrink-0 pb-3 border-b border-border/50",children:[e.jsx(de,{className:"font-heading",children:"Set Opening Balance"}),e.jsx(me,{children:"Establish the starting point for your running balance in the cashbook system."})]}),e.jsxs("form",{onSubmit:o,className:"flex-1 overflow-y-auto py-4 space-y-4 min-h-0",children:[e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"ob-amount",className:"text-foreground font-medium",children:"Amount (₹)"}),e.jsx(G,{id:"ob-amount",type:"number",step:"any",value:x,onChange:k=>y(k.target.value),className:"text-foreground rounded-xl",placeholder:"e.g. 15000 or -500",required:!0}),e.jsx("p",{className:"text-xs text-muted-foreground",children:"Enter a positive number for credit balance or negative number for debt balance"})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsx(V,{htmlFor:"ob-date",className:"text-foreground font-medium",children:"Date"}),e.jsx(G,{id:"ob-date",type:"date",value:n,onChange:k=>p(k.target.value),className:"rounded-xl",required:!0})]}),e.jsxs(ue,{className:"pt-4",children:[e.jsx(b,{type:"button",variant:"outline",className:"rounded-xl shadow-sm",onClick:N,disabled:_,children:"Cancel"}),e.jsx(b,{type:"submit",className:"rounded-xl shadow-sm",disabled:_,children:_?"Saving...":"Save Balance"})]})]})]})})}function as({transactions:u,loading:N,onViewSource:g,onEditOpeningBalance:f,onDeleteSuccess:x,employeesMap:y={}}){const[n,p]=l.useState(null),[c,r]=l.useState(null),[_,$]=l.useState(!1),[o,k]=l.useState(1),S=20,T=Math.ceil(u.length/S),w=l.useMemo(()=>{const s=(o-1)*S;return u.slice(s,s+S)},[u,o]),M=s=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(s||0),ee=async()=>{if(c){console.log(`[Cashbook Deletion Attempt] ID: ${c.id}, Timestamp: ${new Date().toISOString()}`),$(!0);try{await I.collection("cashbook").delete(c.id,{$autoCancel:!1}),A.success("Transaction deleted successfully"),r(null),x&&x()}catch(s){console.error("Failure during deletion:",s);let i="Failed to delete transaction. Please try again.";s?.message&&typeof s.message=="string"?i=s.message:s?.response?.data?.message&&typeof s.response.data.message=="string"&&(i=s.response.data.message),A.error(i),r(null)}finally{$(!1)}}},J=s=>{const a={Expense:"bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20","Regular Expense":"bg-blue-500/10 text-blue-500 border-blue-500/20 hover:bg-blue-500/20",Payroll:"bg-purple-500/10 text-purple-500 border-purple-500/20 hover:bg-purple-500/20","Employee Salary":"bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/20","Driver Advance":"bg-orange-500/10 text-orange-500 border-orange-500/20 hover:bg-orange-500/20",Fuel:"bg-red-500/10 text-red-500 border-red-500/20 hover:bg-red-500/20"}[s]||"bg-muted text-muted-foreground border-transparent hover:bg-muted/80";return e.jsx(P,{variant:"outline",className:z("text-[10px] uppercase font-semibold tracking-wider",a),children:s||"Other"})};return e.jsxs("div",{className:"space-y-4",children:[e.jsx("div",{className:"hidden md:block overflow-x-auto rounded-2xl border border-border bg-card shadow-sm",children:e.jsxs($e,{children:[e.jsx(Le,{className:"bg-muted/30",children:e.jsxs(Y,{className:"hover:bg-transparent",children:[e.jsx(L,{className:"w-[140px] font-semibold tracking-wide",children:"Date"}),e.jsx(L,{className:"font-semibold tracking-wide",children:"Description"}),e.jsx(L,{className:"font-semibold tracking-wide",children:"Category"}),e.jsx(L,{className:"font-semibold tracking-wide",children:"Employee"}),e.jsx(L,{className:"font-semibold tracking-wide text-center",children:"Type"}),e.jsx(L,{className:"text-right font-semibold tracking-wide",children:"Amount"}),e.jsx(L,{className:"text-right font-semibold tracking-wide",children:"Balance"}),e.jsx(L,{className:"text-right w-[100px] print:hidden",children:"Action"})]})}),e.jsx(Pe,{children:N?Array.from({length:6}).map((s,i)=>e.jsxs(Y,{children:[e.jsx(m,{children:e.jsx(C,{className:"h-4 w-20"})}),e.jsx(m,{children:e.jsx(C,{className:"h-4 w-40"})}),e.jsx(m,{children:e.jsx(C,{className:"h-5 w-24 rounded-full"})}),e.jsx(m,{children:e.jsx(C,{className:"h-5 w-24 rounded-full"})}),e.jsx(m,{children:e.jsx(C,{className:"h-5 w-16 mx-auto rounded-full"})}),e.jsx(m,{className:"text-right",children:e.jsx(C,{className:"h-4 w-20 ml-auto"})}),e.jsx(m,{className:"text-right",children:e.jsx(C,{className:"h-4 w-24 ml-auto"})}),e.jsx(m,{children:e.jsx(C,{className:"h-8 w-8 ml-auto"})})]},i)):w.length===0?e.jsx(Y,{children:e.jsxs(m,{colSpan:8,className:"h-64 text-center text-muted-foreground",children:[e.jsx(pe,{className:"w-12 h-12 mb-4 opacity-20 mx-auto"}),e.jsx("p",{className:"text-lg font-medium text-foreground",children:"No transactions found"}),e.jsx("p",{className:"text-sm mt-1",children:"Try adjusting your filters to see more results."})]})}):w.map(s=>{if(s.isOpeningBalance){const B=s.running_balance<0;return e.jsxs(Y,{className:"bg-primary/5 hover:bg-primary/10 transition-colors",children:[e.jsx(m,{className:"whitespace-nowrap",children:e.jsx("p",{className:"text-sm font-semibold text-primary",children:E(U(s.date),"MMM dd, yyyy")})}),e.jsxs(m,{children:[e.jsx("p",{className:"font-semibold text-primary",children:"Opening Balance"}),s.notes&&e.jsx("p",{className:"text-xs text-primary/80 mt-0.5",children:s.notes})]}),e.jsx(m,{children:e.jsx(P,{className:"bg-primary/20 text-primary border-transparent hover:bg-primary/30 text-[10px] uppercase tracking-wider font-bold",children:"Opening Balance"})}),e.jsx(m,{className:"text-muted-foreground text-xs",children:"-"}),e.jsx(m,{className:"text-center",children:e.jsxs(P,{variant:"outline",className:z("text-[10px] uppercase font-bold tracking-wider px-2 py-0 border-transparent",B?"bg-destructive/10 text-destructive":"bg-success/10 text-success"),children:[B?e.jsx(oe,{className:"w-3 h-3 mr-1 inline"}):e.jsx(he,{className:"w-3 h-3 mr-1 inline"}),B?"Debit":"Credit"]})}),e.jsx(m,{className:"text-right",children:e.jsxs("span",{className:z("font-bold tabular-nums",B?"text-foreground":"text-success"),children:[B?"-":"+",M(s.amount)]})}),e.jsx(m,{className:"text-right font-bold tabular-nums text-foreground",children:M(s.running_balance)}),e.jsx(m,{className:"text-right print:hidden",children:e.jsxs("div",{className:"flex items-center justify-end gap-1",children:[e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-primary hover:bg-primary/20",onClick:()=>f&&f(s),children:e.jsx(ge,{className:"w-4 h-4"})}),e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-destructive hover:bg-destructive/10",onClick:()=>r(s),children:e.jsx(X,{className:"w-4 h-4"})})]})})]},`ob-${s.id}`)}const i=!s.isIncome,a=s.employee_id&&y[s.employee_id]?y[s.employee_id]:null;return e.jsxs(Y,{className:"hover:bg-muted/30 transition-colors group",children:[e.jsxs(m,{className:"whitespace-nowrap",children:[e.jsx("p",{className:"text-sm font-medium",children:E(U(s.date),"MMM dd, yyyy")}),e.jsx("p",{className:"text-[10px] text-muted-foreground uppercase",children:E(U(s.date),"hh:mm a")})]}),e.jsxs(m,{children:[e.jsx("p",{className:"font-medium text-sm text-foreground max-w-[250px] truncate",title:s.description,children:s.description||"-"}),s.reference_number&&e.jsxs("p",{className:"text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5",children:["Ref: ",s.reference_number]})]}),e.jsx(m,{children:J(s.category)}),e.jsx(m,{children:a?e.jsx(P,{variant:"secondary",className:"bg-secondary/50 text-secondary-foreground font-medium text-[10px]",children:a}):e.jsx("span",{className:"text-muted-foreground text-xs italic",children:"N/A"})}),e.jsx(m,{className:"text-center",children:e.jsxs(P,{variant:"outline",className:z("text-[10px] uppercase font-bold tracking-wider px-2 py-0 border-transparent",i?"bg-destructive/10 text-destructive":"bg-success/10 text-success"),children:[i?e.jsx(oe,{className:"w-3 h-3 mr-1 inline"}):e.jsx(he,{className:"w-3 h-3 mr-1 inline"}),i?"Debit":"Credit"]})}),e.jsx(m,{className:"text-right",children:e.jsxs("span",{className:z("font-bold tabular-nums",i?"text-foreground":"text-success"),children:[i?"-":"+",M(s.amount)]})}),e.jsx(m,{className:"text-right font-bold tabular-nums text-foreground",children:M(s.running_balance)}),e.jsx(m,{className:"text-right print:hidden",children:e.jsxs("div",{className:"flex items-center justify-end gap-1",children:[e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors",onClick:()=>p(s),title:"View Details",children:e.jsx(fe,{className:"w-4 h-4"})}),e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors",onClick:()=>r(s),title:"Delete Transaction",children:e.jsx(X,{className:"w-4 h-4"})})]})})]},s.id)})})]})}),e.jsx("div",{className:"md:hidden space-y-3",children:N?Array.from({length:4}).map((s,i)=>e.jsxs("div",{className:"p-4 rounded-2xl bg-card border border-border/50 space-y-2",children:[e.jsx(C,{className:"h-4 w-24"}),e.jsx(C,{className:"h-4 w-40"}),e.jsx(C,{className:"h-6 w-20 rounded-full"})]},i)):w.length===0?e.jsxs("div",{className:"text-center py-16 text-muted-foreground bg-card border border-border/50 rounded-2xl p-6",children:[e.jsx(pe,{className:"w-10 h-10 opacity-30 mx-auto mb-3"}),e.jsx("p",{className:"text-base font-semibold text-white",children:"No transactions found"})]}):w.map(s=>{const i=s.description==="Opening Balance"||s.reference_type==="opening_balance",a=i?s.running_balance<0:s.transaction_type==="debit"||s.transaction_type==="Expense"||s.transaction_type==="Advance",B=s.employee_id&&y[s.employee_id]?y[s.employee_id]:null;return e.jsxs("div",{className:z("p-4 rounded-2xl border transition-colors relative shadow-md space-y-3",i?"bg-primary/5 border-primary/20":"bg-card border-border/50 hover:border-primary/20"),children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsx("span",{className:"text-xs text-muted-foreground",children:E(U(s.date),"dd MMM yyyy, hh:mm a")}),e.jsx(P,{variant:"outline",className:z("text-[10px] uppercase font-bold tracking-wider px-2 py-0 border-transparent",a?"bg-destructive/10 text-destructive":"bg-success/10 text-success"),children:a?"Debit":"Credit"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx("div",{className:"text-sm font-semibold text-white",children:i?"Opening Balance":s.description||"No Description"}),s.reference_number&&e.jsxs("div",{className:"text-[10px] text-slate-400",children:["Ref: ",s.reference_number]}),e.jsxs("div",{className:"flex flex-wrap gap-1.5 pt-1",children:[i?e.jsx(P,{className:"bg-primary/20 text-primary border-transparent text-[9px] uppercase tracking-wider font-bold",children:"Opening Balance"}):J(s.category),B&&e.jsx(P,{variant:"secondary",className:"bg-secondary/50 text-secondary-foreground font-medium text-[9px] px-1.5",children:B})]})]}),e.jsxs("div",{className:"flex items-center justify-between pt-2 border-t border-white/5",children:[e.jsxs("div",{children:[e.jsx("div",{className:"text-[9px] text-muted-foreground uppercase tracking-wider",children:"Running Balance"}),e.jsx("div",{className:"text-xs font-bold text-slate-300",children:M(s.running_balance)})]}),e.jsxs("div",{className:"flex items-center gap-3",children:[e.jsxs("div",{className:"text-right",children:[e.jsx("div",{className:"text-[9px] text-muted-foreground uppercase tracking-wider",children:"Amount"}),e.jsxs("div",{className:z("text-sm font-black tabular-nums",a?"text-white":"text-emerald-400"),children:[a?"-":"+",M(s.amount)]})]}),e.jsx("div",{className:"flex items-center gap-1",children:i?e.jsxs(e.Fragment,{children:[e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-primary hover:bg-primary/20 rounded-full",onClick:()=>f&&f(s),children:e.jsx(ge,{className:"w-3.5 h-3.5"})}),e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-destructive hover:bg-destructive/10 rounded-full",onClick:()=>r(s),children:e.jsx(X,{className:"w-3.5 h-3.5"})})]}):e.jsxs(e.Fragment,{children:[e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-slate-400 hover:text-primary hover:bg-primary/10 rounded-full",onClick:()=>p(s),children:e.jsx(fe,{className:"w-3.5 h-3.5"})}),e.jsx(b,{variant:"ghost",size:"icon",className:"h-8 w-8 text-slate-400 hover:text-destructive hover:bg-destructive/10 rounded-full",onClick:()=>r(s),children:e.jsx(X,{className:"w-3.5 h-3.5"})})]})})]})]})]},s.id)})}),T>1&&e.jsxs("div",{className:"flex items-center justify-between px-2",children:[e.jsxs("p",{className:"text-sm text-muted-foreground",children:["Showing ",e.jsx("span",{className:"font-medium text-foreground",children:(o-1)*S+1})," to ",e.jsx("span",{className:"font-medium text-foreground",children:Math.min(o*S,u.length)})," of ",e.jsx("span",{className:"font-medium text-foreground",children:u.length})," entries"]}),e.jsxs("div",{className:"flex items-center gap-2",children:[e.jsx(b,{variant:"outline",size:"sm",onClick:()=>k(s=>Math.max(1,s-1)),disabled:o===1,className:"rounded-xl shadow-sm",children:"Previous"}),e.jsx(b,{variant:"outline",size:"sm",onClick:()=>k(s=>Math.min(T,s+1)),disabled:o===T,className:"rounded-xl shadow-sm",children:"Next"})]})]}),e.jsx(le,{open:!!n,onOpenChange:s=>!s&&p(null),children:n&&e.jsxs(ie,{className:"sm:max-w-[450px] rounded-2xl",children:[e.jsxs(ce,{children:[e.jsx(de,{className:"flex items-center gap-2 text-xl font-heading",children:"Transaction Details"}),e.jsxs(me,{children:["Reference ID: ",n.id]})]}),e.jsxs("div",{className:"space-y-4 py-4",children:[e.jsxs("div",{className:"p-4 bg-muted/40 rounded-xl border border-border flex items-center justify-between",children:[e.jsx("span",{className:"text-sm font-medium text-muted-foreground uppercase tracking-wider",children:"Amount"}),e.jsxs("span",{className:z("text-2xl font-extrabold tabular-nums",n.transaction_type==="debit"||n.transaction_type==="Expense"||n.transaction_type==="Advance"?"text-destructive":"text-success"),children:[n.transaction_type==="debit"||n.transaction_type==="Expense"||n.transaction_type==="Advance"?"-":"+",M(n.amount)]})]}),e.jsxs("div",{className:"grid grid-cols-2 gap-y-4 gap-x-6 text-sm",children:[e.jsxs("div",{children:[e.jsx("p",{className:"text-muted-foreground text-xs uppercase tracking-wider mb-1",children:"Date"}),e.jsx("p",{className:"font-medium",children:E(U(n.date),"dd MMM yyyy, hh:mm a")})]}),e.jsxs("div",{children:[e.jsx("p",{className:"text-muted-foreground text-xs uppercase tracking-wider mb-1",children:"Category"}),J(n.category)]}),n.employee_id&&y[n.employee_id]&&e.jsxs("div",{className:"col-span-2",children:[e.jsx("p",{className:"text-muted-foreground text-xs uppercase tracking-wider mb-1",children:"Linked Employee"}),e.jsx("p",{className:"font-medium text-foreground",children:y[n.employee_id]})]}),e.jsxs("div",{className:"col-span-2",children:[e.jsx("p",{className:"text-muted-foreground text-xs uppercase tracking-wider mb-1",children:"Description"}),e.jsx("p",{className:"font-medium bg-background p-3 rounded-lg border border-border text-foreground leading-relaxed",children:n.description||"No description provided."})]}),n.source_module&&e.jsxs("div",{className:"col-span-2 mt-2 flex items-start gap-3 p-3 bg-primary/5 text-primary rounded-xl",children:[e.jsx(je,{className:"w-5 h-5 shrink-0"}),e.jsxs("div",{className:"flex-1 text-sm",children:[e.jsx("p",{className:"font-semibold mb-1",children:"Auto-synced Record"}),e.jsxs("p",{className:"text-primary/80 text-xs",children:["This transaction was automatically generated from the ",e.jsx("strong",{children:n.source_module})," module."]}),g&&e.jsx(b,{variant:"link",className:"h-auto p-0 text-xs mt-1 underline hover:text-primary-foreground",onClick:()=>g(n),children:"View Original Record Info"})]})]})]})]}),e.jsx(ue,{children:e.jsx(b,{onClick:()=>p(null),className:"w-full rounded-xl",children:"Close"})})]})}),e.jsx(Ve,{open:!!c,onOpenChange:s=>!s&&!_&&r(null),children:e.jsxs(Ue,{className:"rounded-2xl",children:[e.jsxs(Ge,{children:[e.jsx(Je,{children:"Delete Transaction?"}),e.jsx(Xe,{asChild:!0,children:e.jsxs("div",{className:"space-y-4",children:[e.jsx("p",{children:c?.isOpeningBalance?"Are you sure you want to delete the opening balance? All subsequent balances will be recalculated from zero. This action cannot be undone.":"Are you sure you want to delete this transaction? This action cannot be undone."}),c&&!c.isOpeningBalance&&e.jsxs("div",{className:"p-3 bg-muted/50 rounded-xl border border-border text-sm text-foreground",children:[e.jsxs("div",{className:"flex justify-between mb-1",children:[e.jsx("span",{className:"text-muted-foreground",children:"Amount:"}),e.jsx("span",{className:"font-semibold",children:M(c.amount)})]}),e.jsxs("div",{className:"flex justify-between mb-1",children:[e.jsx("span",{className:"text-muted-foreground",children:"Date:"}),e.jsx("span",{className:"font-medium",children:E(U(c.date),"dd MMM yyyy")})]}),e.jsxs("div",{className:"flex justify-between",children:[e.jsx("span",{className:"text-muted-foreground",children:"Category:"}),e.jsx("span",{className:"font-medium",children:c.category})]})]})]})})]}),e.jsxs(Ye,{children:[e.jsx(Ze,{disabled:_,className:"rounded-xl",children:"Cancel"}),e.jsxs(b,{variant:"destructive",onClick:ee,disabled:_,className:"rounded-xl shadow-sm",children:[_?e.jsx(Te,{className:"w-4 h-4 mr-2 animate-spin"}):e.jsx(X,{className:"w-4 h-4 mr-2"}),_?"Deleting...":"Delete"]})]})]})})]})}function ds(){const{currentUser:u}=Q(),{isInitialized:N}=es(),{transactions:g,isLoading:f,error:x,refetch:y}=Qe(),[n,p]=l.useState(!1),[c,r]=l.useState(!1),[_,$]=l.useState(!1),[o,k]=l.useState(null),[S,T]=l.useState(!1),[w,M]=l.useState({recipient:"",subject:"",body:"",html:"",label:"",attachment:null}),ee=()=>{try{const t=new Ke,d=u?.name||I.authStore.model?.name||"Admin";t.setFontSize(20),t.setTextColor(15,23,42),t.text("Cashbook Statement",14,22),t.setFontSize(10),t.setTextColor(100,116,139),t.text(`Generated by: ${d}`,14,30),t.text(`Date: ${E(new Date,"dd MMM yyyy HH:mm")}`,14,35);const D=o?o.transaction_type==="Expense"?-Number(o.amount):Number(o.amount):0,q=R.filter(h=>!h.isOpeningBalance&&h.isIncome).reduce((h,ae)=>h+(Number(ae.amount)||0),0),j=R.filter(h=>!h.isOpeningBalance&&!h.isIncome).reduce((h,ae)=>h+(Number(ae.amount)||0),0),F=se;t.setFillColor(248,250,252),t.rect(14,40,182,25,"F"),t.setTextColor(15,23,42),t.setFontSize(10),t.text(`Opening Balance: Rs. ${D.toFixed(2)}`,20,48),t.text(`Total Income: Rs. ${q.toFixed(2)}`,20,58),t.text(`Total Outflow: Rs. ${j.toFixed(2)}`,110,48),t.setFont(void 0,"bold"),t.text(`Closing Balance: Rs. ${F.toFixed(2)}`,110,58),t.setFont(void 0,"normal");const O=["Date","Category","Description","Type","Amount","Balance"],v=R.map(h=>[E(new Date(h.date),"dd/MM/yyyy"),h.category||"Manual",h.description||"-",h.isIncome?"Cr":"Dr",`Rs. ${Number(h.amount).toFixed(2)}`,`Rs. ${Number(h.running_balance).toFixed(2)}`]);return t.autoTable({head:[O],body:v,startY:75,theme:"striped",styles:{fontSize:8,cellPadding:3},headStyles:{fillColor:[15,23,42],textColor:255},alternateRowStyles:{fillColor:[248,250,252]}}),t.output("blob")}catch(t){return console.error("Failed to generate PDF:",t),null}},J=()=>{const t=v=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(Math.abs(v||0)),d=g?g.filter(v=>v.description!=="Opening Balance"&&v.reference_type!=="opening_balance"):[],D=d.filter(v=>/^(income|credit)$/i.test(v.transaction_type||"")).reduce((v,h)=>v+Number(h.amount||0),0),q=d.filter(v=>!/^(income|credit)$/i.test(v.transaction_type||"")).reduce((v,h)=>v+Number(h.amount||0),0),j=`<div style="font-family:sans-serif;max-width:520px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden"><div style="background:linear-gradient(135deg,#1e293b,#0f172a);padding:20px 24px"><p style="color:#94a3b8;font-size:11px;font-weight:700;letter-spacing:2px;margin:0 0 6px">JAI BHAVANI CARGO</p><h2 style="color:#f8fafc;font-size:20px;font-weight:800;margin:0">Cashbook Summary</h2></div><div style="padding:20px 24px;background:#f8fafc"><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px"><div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px"><p style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 0 4px">INCOME</p><p style="color:#059669;font-size:18px;font-weight:800;margin:0">${t(D)}</p></div><div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px"><p style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 0 4px">EXPENSE</p><p style="color:#e11d48;font-size:18px;font-weight:800;margin:0">${t(q)}</p></div><div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px"><p style="color:#64748b;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 0 4px">BALANCE</p><p style="color:#6366f1;font-size:18px;font-weight:800;margin:0">${t(D-q)}</p></div></div><p style="margin-top:14px;font-size:11px;color:#94a3b8;text-align:center">Generated from Jai Bhavani Cargo Cashbook</p></div></div>`,F=ee(),O=`cashbook_summary_${E(new Date,"yyyyMMdd")}.pdf`;M({recipient:"",subject:"Cashbook Summary – Jai Bhavani Cargo",body:"Hi, please find the attached Cashbook statement document.",html:j,label:"Cashbook Summary",attachment:F?{blob:F,name:O}:null}),T(!0)},[s,i]=l.useState([]),[a,B]=l.useState({search:"",category:"all",type:"all",employee:"all",dateFrom:"",dateTo:""}),xe=async()=>{try{const t=await I.collection("cashbook").getFirstListItem('description="Opening Balance" || reference_type="opening_balance"',{sort:"-created",$autoCancel:!1});k(t)}catch{k(null)}},ke=async()=>{try{const t=await I.collection("employees").getFullList({sort:"name",$autoCancel:!1});i(t)}catch(t){console.error("Failed to fetch employees for cashbook filters",t)}};l.useEffect(()=>{xe(),ke()},[g]);const _e=l.useMemo(()=>s.reduce((t,d)=>(t[d.id]=d.name,t),{}),[s]),Se=!N||f,R=l.useMemo(()=>{if(!g)return[];const t=g.filter(O=>O.description!=="Opening Balance"&&O.reference_type!=="opening_balance");let d=0;o&&(d=/^(income|credit)$/i.test(o.transaction_type||"")?Number(o.amount):-Number(o.amount));let D=d;const F=[...t].sort((a,b)=>(new Date(a.date||a.created||0)-new Date(b.date||b.created||0))||(a.id||"").localeCompare(b.id||"")).map(O=>{const v=Number(O.amount)||0,h=/^(income|credit)$/i.test(O.transaction_type||"");return D=Math.round((h?D+v:D-v)*100)/100,{...O,running_balance:D,isIncome:h}}).reverse();return o&&F.push({id:o.id||"ob-item",date:o.date||new Date().toISOString(),isOpeningBalance:!0,running_balance:d,description:"Opening Balance",category:"Opening Balance",amount:Math.abs(d),isIncome:d>=0,transaction_type:d>=0?"Income":"Expense"}),F},[g,o]),De=l.useMemo(()=>R.filter(t=>{if(t.isOpeningBalance)return!0;if(a.category!=="all"&&t.category!==a.category)return!1;if(a.type!=="all"){const d=/^(income|credit)$/i.test(t.transaction_type||"");if(a.type==="Income"&&!d||a.type==="Expense"&&d)return!1}if(a.employee!=="all"&&t.employee_id!==a.employee||a.dateFrom&&new Date(t.date).getTime()<new Date(a.dateFrom).getTime()||a.dateTo&&new Date(t.date).getTime()>=new Date(a.dateTo).getTime()+864e5)return!1;if(a.search){const d=a.search.toLowerCase();if(!t.description?.toLowerCase().includes(d)&&!t.category?.toLowerCase().includes(d))return!1}return!0}),[R,a]),Z=t=>{const d=Math.abs(t||0),D=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(d);return t<0?`-${D}`:D},se=l.useMemo(()=>{let t=0;o&&(t=/^(income|credit)$/i.test(o.transaction_type||"")?Number(o.amount):-Number(o.amount));const d=g?g.filter(j=>j.description!=="Opening Balance"&&j.reference_type!=="opening_balance"):[],D=d.filter(j=>/^(income|credit)$/i.test(j.transaction_type||"")).reduce((j,F)=>j+(Number(F.amount)||0),0),q=d.filter(j=>!/^(income|credit)$/i.test(j.transaction_type||"")).reduce((j,F)=>j+(Number(F.amount)||0),0);return Math.round((t+D-q)*100)/100},[g,o]),W=se<0;if(x){const t=typeof x=="string"?x:x?.message||"An error occurred";return e.jsxs("div",{className:"h-full w-full bg-background flex flex-col items-center justify-center p-8 animate-in fade-in duration-300",children:[e.jsx("div",{className:"p-4 bg-destructive/10 rounded-full mb-4",children:e.jsx(je,{className:"w-10 h-10 text-destructive"})}),e.jsx("h2",{className:"text-2xl font-bold mb-2",children:"Failed to load cashbook"}),e.jsx("p",{className:"text-muted-foreground mb-6 text-center max-w-md",children:t}),e.jsxs(b,{onClick:y,className:"gap-2 rounded-xl shadow-sm",children:[e.jsx(Oe,{className:"w-4 h-4"})," Retry Connection"]})]})}const Ie={hidden:{opacity:0},visible:{opacity:1,transition:{staggerChildren:.1}}},te={hidden:{opacity:0,y:15},visible:{opacity:1,y:0}};return e.jsxs("div",{className:"h-full w-full bg-background flex flex-col",children:[e.jsx(Ae,{children:e.jsx("title",{children:"Cashbook Ledger | Transport Manager"})}),e.jsx("main",{className:"flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10",children:e.jsxs(K.div,{initial:"hidden",animate:"visible",variants:Ie,className:"space-y-8",children:[e.jsxs(K.div,{variants:te,className:"flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5",children:[e.jsxs("div",{children:[e.jsxs("h1",{className:"text-3xl sm:text-4xl font-heading font-extrabold tracking-tight text-foreground flex items-center gap-3",children:[e.jsx("div",{className:"p-2 bg-primary/10 rounded-xl",children:e.jsx(be,{className:"w-7 h-7 text-primary"})}),"Live Cashbook"]}),e.jsx("p",{className:"text-muted-foreground mt-2 max-w-2xl",children:"Real-time tracking of all integrated expenses, advances, and manual income entries."})]}),e.jsxs("div",{className:"flex flex-wrap items-center gap-3",children:[e.jsxs(b,{onClick:()=>$(!0),variant:"secondary",className:"rounded-xl shadow-sm gap-2 bg-secondary text-secondary-foreground",children:[e.jsx(Me,{className:"w-4 h-4"})," Set Opening Balance"]}),e.jsxs(b,{onClick:()=>r(!0),className:"rounded-xl shadow-sm gap-2 bg-success hover:bg-success/90 text-success-foreground",children:[e.jsx(ye,{className:"w-4 h-4"})," Add Income"]}),e.jsxs(b,{onClick:J,variant:"outline",className:"rounded-xl shadow-sm gap-2 text-blue-400 border-blue-500/30 hover:bg-blue-500/10",children:[e.jsx(Be,{className:"w-4 h-4"})," Email Summary"]}),e.jsxs(b,{onClick:()=>p(!0),className:"rounded-xl shadow-sm gap-2",children:[e.jsx(ye,{className:"w-4 h-4"})," Add Expense"]})]})]}),Se?e.jsxs("div",{className:"space-y-6",children:[e.jsxs("div",{className:"grid grid-cols-1 md:grid-cols-3 gap-6",children:[e.jsx(C,{className:"h-36 rounded-2xl"}),e.jsx(C,{className:"h-36 rounded-2xl"}),e.jsx(C,{className:"h-36 rounded-2xl"})]}),e.jsx(C,{className:"h-[400px] rounded-2xl"})]}):e.jsxs(e.Fragment,{children:[e.jsxs(K.div,{variants:te,className:"grid grid-cols-1 md:grid-cols-3 gap-6",children:[e.jsxs(ne,{className:`border-border shadow-sm bg-card overflow-hidden relative ${W?"ring-2 ring-destructive/20":""}`,children:[e.jsx("div",{className:"absolute right-0 top-0 p-4 opacity-5 pointer-events-none",children:W?e.jsx(oe,{className:"w-24 h-24"}):e.jsx(be,{className:"w-24 h-24"})}),e.jsxs(re,{className:"p-6 relative z-10 flex flex-col justify-between h-full",children:[e.jsxs("div",{children:[e.jsx("p",{className:"text-sm font-medium text-muted-foreground uppercase tracking-wide",children:"Current Balance"}),e.jsx("h3",{className:`text-4xl font-extrabold mt-4 tabular-nums tracking-tight ${W?"text-destructive":"text-foreground"}`,children:Z(se)}),W&&e.jsx("p",{className:"text-xs text-destructive/80 mt-2 font-medium",children:"Account in debt"})]}),o&&e.jsxs("div",{className:"mt-4 pt-4 border-t border-border/50",children:[e.jsx("p",{className:"text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1",children:"Opening Balance"}),e.jsx("p",{className:"text-sm font-semibold tabular-nums text-foreground",children:Z(/^(income|credit)$/i.test(o.transaction_type||"")?o.amount:-o.amount)})]})]})]}),e.jsx(ne,{className:"border-border shadow-sm bg-card overflow-hidden",children:e.jsxs(re,{className:"p-6 flex flex-col justify-between h-full",children:[e.jsxs("div",{children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsx("p",{className:"text-sm font-medium text-muted-foreground uppercase tracking-wide",children:"Total Income"}),e.jsx("div",{className:"p-2 bg-success/10 rounded-lg",children:e.jsx(Fe,{className:"w-4 h-4 text-success"})})]}),e.jsx("h3",{className:"text-3xl font-bold mt-4 text-success tabular-nums",children:Z(((a.search||a.category!=="all"||a.type!=="all"||a.employee!=="all"||a.dateFrom||a.dateTo)?De:R).filter(t=>!t.isOpeningBalance&&t.isIncome).reduce((t,d)=>t+(Number(d.amount)||0),0))})]}),e.jsxs("p",{className:"text-xs text-muted-foreground mt-4",children:[((a.search||a.category!=="all"||a.type!=="all"||a.employee!=="all"||a.dateFrom||a.dateTo)?De:R).filter(t=>!t.isOpeningBalance&&t.isIncome).length," credit transaction(s)"]})]})}),e.jsx(ne,{className:"border-border shadow-sm bg-card overflow-hidden",children:e.jsxs(re,{className:"p-6 flex flex-col justify-between h-full",children:[e.jsxs("div",{children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsx("p",{className:"text-sm font-medium text-muted-foreground uppercase tracking-wide",children:"Total Outflow"}),e.jsx("div",{className:"p-2 bg-destructive/10 rounded-lg",children:e.jsx(Ee,{className:"w-4 h-4 text-destructive"})})]}),e.jsx("h3",{className:"text-3xl font-bold mt-4 text-destructive tabular-nums",children:Z(((a.search||a.category!=="all"||a.type!=="all"||a.employee!=="all"||a.dateFrom||a.dateTo)?De:R).filter(t=>!t.isOpeningBalance&&!t.isIncome).reduce((t,d)=>t+(Number(d.amount)||0),0))})]}),e.jsxs("p",{className:"text-xs text-muted-foreground mt-4",children:[((a.search||a.category!=="all"||a.type!=="all"||a.employee!=="all"||a.dateFrom||a.dateTo)?De:R).filter(t=>!t.isOpeningBalance&&!t.isIncome).length," debit transaction(s)"]})]})})]}),e.jsxs(K.div,{variants:te,className:"space-y-4",children:[e.jsxs("div",{className:"flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-muted/20 p-4 rounded-2xl border border-border",children:[e.jsxs("div",{className:"relative w-full sm:w-80",children:[e.jsx(Re,{className:"w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"}),e.jsx(G,{placeholder:"Search transactions...",value:a.search,onChange:t=>B({...a,search:t.target.value}),className:"pl-9 bg-background rounded-xl"})]}),e.jsx("div",{className:"flex flex-wrap items-center gap-2 w-full sm:w-auto",children:e.jsxs(Ne,{value:a.type,onValueChange:t=>B({...a,type:t}),children:[e.jsx(ve,{className:"w-[120px] bg-background rounded-xl",children:e.jsx(we,{placeholder:"Type"})}),e.jsxs(Ce,{children:[e.jsx(H,{value:"all",children:"All Types"}),e.jsx(H,{value:"Income",children:"Income"}),e.jsx(H,{value:"Expense",children:"Expense"})]})]})})]}),e.jsx(as,{transactions:De,employeesMap:_e,refetch:y})]})]})]})}),e.jsx(qe,{isOpen:n,onClose:()=>p(!1),onSuccess:()=>{xe();y();}}),e.jsx(ss,{isOpen:c,onClose:()=>r(!1),onSuccess:()=>{xe();y();}}),e.jsx(ts,{isOpen:_,onClose:()=>$(!1),existingRecord:o,onSuccess:()=>{xe(),y()}}),e.jsx(We,{isOpen:S,onOpenChange:T,defaultRecipient:w.recipient,defaultSubject:w.subject,defaultBody:w.body,richHtmlContent:w.html,contextLabel:w.label,defaultAttachment:w.attachment})]})}export{ds as default};
+import { r as d } from "./vendor-react-Bs5V2qFE.js";
+
+const h = d.createElement;
+
+const formatPaise = (paise) => {
+  const num = (Number(paise) || 0) / 100;
+  const abs = Math.abs(num);
+  const fmt = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(abs);
+  return num < 0 ? "-" + fmt : fmt;
+};
+
+function getAuthHeaders() {
+  try {
+    const raw = localStorage.getItem("pocketbase_auth");
+    if (raw) {
+      const t = JSON.parse(raw)?.token;
+      if (t) return { Authorization: "Bearer " + t };
+    }
+  } catch (_) {}
+  return {};
+}
+
+const REF_TYPES = [
+  { id: "MANUAL", label: "Manual Voucher" },
+  { id: "TRIP_ADVANCE", label: "Trip Advance" },
+  { id: "DRIVER_BATA", label: "Driver Bata" },
+  { id: "CLIENT_RECEIPT", label: "Client Receipt" },
+  { id: "EXPENSE", label: "Expense" }
+];
+
+const DENOMS = [500, 200, 100, 50, 20, 10];
+
+function CashbookPage() {
+  const [accountId, setAccountId] = d.useState("all");
+  const [dateFrom, setDateFrom] = d.useState("");
+  const [dateTo, setDateTo] = d.useState("");
+  const [entryType, setEntryType] = d.useState("all");
+  const [statusFilter, setStatusFilter] = d.useState("POSTED");
+  const [search, setSearch] = d.useState("");
+
+  const [loading, setLoading] = d.useState(true);
+  const [error, setError] = d.useState("");
+  const [notice, setNotice] = d.useState("");
+  const [ledger, setLedger] = d.useState({
+    accounts: [],
+    summary: {
+      openingBalancePaise: 0,
+      totalCreditsPaise: 0,
+      totalDebitsPaise: 0,
+      netCashFlowPaise: 0,
+      closingBalancePaise: 0
+    },
+    entries: [],
+    reconciliations: []
+  });
+
+  // Record Entry / Contra Modal
+  const [modalOpen, setModalOpen] = d.useState(false);
+  const [mode, setMode] = d.useState("DEBIT"); // 'CREDIT' | 'DEBIT' | 'CONTRA'
+  const [submitting, setSubmitting] = d.useState(false);
+  const [form, setForm] = d.useState({
+    account_id: "office_petty_cash",
+    from_account_id: "bank_account",
+    to_account_id: "office_petty_cash",
+    txn_date: new Date().toISOString().slice(0, 10),
+    amount: "",
+    category: "Manual",
+    description: "",
+    notes: "",
+    reference_type: "MANUAL",
+    reference_id: ""
+  });
+
+  // Void Modal
+  const [voidTarget, setVoidTarget] = d.useState(null);
+  const [voidReason, setVoidReason] = d.useState("");
+  const [voiding, setVoiding] = d.useState(false);
+
+  // Daily Reconciliation Panel
+  const [reconOpen, setReconOpen] = d.useState(false);
+  const [reconAcct, setReconAcct] = d.useState("office_petty_cash");
+  const [reconDate, setReconDate] = d.useState(new Date().toISOString().slice(0, 10));
+  const [denoms, setDenoms] = d.useState({ 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0 });
+  const [reconNotes, setReconNotes] = d.useState("");
+  const [savingRecon, setSavingRecon] = d.useState(false);
+
+  const showToast = (msg) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(""), 3500);
+  };
+
+  const fetchLedger = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const qs = new URLSearchParams({
+        account_id: accountId,
+        dateFrom,
+        dateTo,
+        entry_type: entryType,
+        status: statusFilter,
+        search
+      });
+      const res = await fetch(`/api/cashbook/ledger?${qs.toString()}`, {
+        headers: getAuthHeaders()
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to load cashbook ledger");
+      setLedger({
+        accounts: json.accounts || [],
+        summary: json.summary || {},
+        entries: json.entries || [],
+        reconciliations: json.reconciliations || []
+      });
+    } catch (err) {
+      setError(err.message || "Failed to load ledger");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  d.useEffect(() => {
+    fetchLedger();
+  }, [accountId, dateFrom, dateTo, entryType, statusFilter]);
+
+  const handleSubmitEntry = async (ev) => {
+    ev.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      const isContra = mode === "CONTRA";
+      const url = isContra ? "/api/cashbook/contra" : "/api/cashbook/entries";
+      const body = isContra
+        ? {
+            from_account_id: form.from_account_id,
+            to_account_id: form.to_account_id,
+            txn_date: form.txn_date,
+            amount: Number(form.amount),
+            description: form.description,
+            notes: form.notes
+          }
+        : {
+            account_id: form.account_id,
+            txn_date: form.txn_date,
+            entry_type: mode,
+            amount: Number(form.amount),
+            category: form.category,
+            description: form.description,
+            notes: form.notes,
+            reference_type: form.reference_type,
+            reference_id: form.reference_id
+          };
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(body)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to save entry");
+      setModalOpen(false);
+      setForm((p) => ({ ...p, amount: "", description: "", notes: "", reference_id: "" }));
+      showToast(isContra ? "Contra Transfer posted atomically!" : `${mode} entry posted!`);
+      await fetchLedger();
+    } catch (err) {
+      setError(err.message || "Failed to save entry");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmVoid = async (ev) => {
+    ev.preventDefault();
+    if (!voidTarget || !voidReason.trim()) return;
+    setVoiding(true);
+    try {
+      const res = await fetch(`/api/cashbook/entries/${encodeURIComponent(voidTarget.id)}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ void_reason: voidReason.trim() })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Void failed");
+      setVoidTarget(null);
+      setVoidReason("");
+      showToast(`Voided ${voidTarget.voucher_no} & updated balances!`);
+      await fetchLedger();
+    } catch (err) {
+      setError(err.message || "Failed to void entry");
+    } finally {
+      setVoiding(false);
+    }
+  };
+
+  const physicalCashPaise = d.useMemo(() => {
+    let rupees = 0;
+    DENOMS.forEach((den) => {
+      rupees += (Number(denoms[den] || 0) || 0) * den;
+    });
+    return Math.round(rupees * 100);
+  }, [denoms]);
+
+  const expectedReconAcctPaise = d.useMemo(() => {
+    const found = (ledger.accounts || []).find((a) => a.id === reconAcct);
+    return found ? Number(found.current_balance_paise || 0) : 0;
+  }, [ledger.accounts, reconAcct]);
+
+  const handleSaveRecon = async () => {
+    setSavingRecon(true);
+    try {
+      const res = await fetch("/api/cashbook/reconcile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({
+          account_id: reconAcct,
+          reconcile_date: reconDate,
+          physical_cash_paise: physicalCashPaise,
+          denominations_json: denoms,
+          notes: reconNotes
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Reconciliation failed");
+      showToast("Daily cash reconciliation saved!");
+      await fetchLedger();
+    } catch (err) {
+      setError(err.message || "Reconciliation failed");
+    } finally {
+      setSavingRecon(false);
+    }
+  };
+
+  const s = ledger.summary || {};
+
+  return h(
+    "div",
+    { className: "min-h-screen bg-[#070b14] text-slate-100 p-4 md:p-6 space-y-5" },
+
+    // Header
+    h(
+      "div",
+      { className: "flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-[#0d1424] border border-slate-800/80 rounded-2xl p-5" },
+      h("div", null,
+        h("h1", { className: "text-xl md:text-2xl font-bold text-white" }, "Cashbook & Multi-Account Ledger"),
+        h("p", { className: "text-xs text-slate-400 mt-0.5" }, "Exact integer-paise arithmetic · Atomic Contra Transfers · Audit-logged Voiding · Daily Cash Reconciliation")
+      ),
+      h("div", { className: "flex flex-wrap gap-2" },
+        h("button", {
+          type: "button",
+          onClick: () => setReconOpen((v) => !v),
+          className: "px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold cursor-pointer"
+        }, reconOpen ? "Hide Cash Closing" : "🧮 Daily Cash Closing"),
+        h("button", {
+          type: "button",
+          onClick: () => { setMode("CONTRA"); setModalOpen(true); },
+          className: "px-3.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-bold cursor-pointer"
+        }, "⇄ Contra Transfer"),
+        h("button", {
+          type: "button",
+          onClick: () => { setMode("DEBIT"); setModalOpen(true); },
+          className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-600/20 cursor-pointer"
+        }, "+ Record Entry")
+      )
+    ),
+
+    // Multi-Account Balance Strip
+    h(
+      "div",
+      { className: "grid grid-cols-2 lg:grid-cols-5 gap-3" },
+      h("button", {
+        type: "button",
+        onClick: () => setAccountId("all"),
+        className: `text-left rounded-2xl p-3.5 border transition cursor-pointer ${accountId === "all" ? "bg-blue-600/15 border-blue-500" : "bg-[#0d1424] border-slate-800 hover:border-slate-700"}`
+      },
+        h("div", { className: "text-[11px] text-slate-400 font-semibold" }, "All Accounts Combined"),
+        h("div", { className: "text-lg font-bold text-white mt-1 tabular-nums" },
+          formatPaise((ledger.accounts || []).reduce((sum, a) => sum + Number(a.current_balance_paise || 0), 0))
+        )
+      ),
+      (ledger.accounts || []).map((acct) =>
+        h("button", {
+          key: acct.id,
+          type: "button",
+          onClick: () => setAccountId(acct.id),
+          className: `text-left rounded-2xl p-3.5 border transition cursor-pointer ${accountId === acct.id ? "bg-blue-600/15 border-blue-500" : "bg-[#0d1424] border-slate-800 hover:border-slate-700"}`
+        },
+          h("div", { className: "text-[11px] text-slate-400 font-semibold truncate" }, acct.name),
+          h("div", { className: `text-lg font-bold mt-1 tabular-nums ${Number(acct.current_balance_paise || 0) < 0 ? "text-rose-400" : "text-emerald-400"}` },
+            formatPaise(acct.current_balance_paise)
+          )
+        )
+      )
+    ),
+
+    // Summary Cards (100% synced with active filters & SQL window math)
+    h(
+      "div",
+      { className: "grid grid-cols-2 md:grid-cols-5 gap-3" },
+      [
+        { label: "Opening Balance", val: s.openingBalancePaise, cls: "text-slate-200" },
+        { label: "Total Credits (+)", val: s.totalCreditsPaise, cls: "text-emerald-400" },
+        { label: "Total Debits (-)", val: s.totalDebitsPaise, cls: "text-rose-400" },
+        { label: "Net Cash Flow", val: s.netCashFlowPaise, cls: Number(s.netCashFlowPaise || 0) >= 0 ? "text-cyan-400" : "text-rose-400" },
+        { label: "Expected Closing", val: s.closingBalancePaise, cls: "text-amber-400" }
+      ].map((card) =>
+        h("div", { key: card.label, className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-4" },
+          h("div", { className: "text-[11px] text-slate-400 uppercase tracking-wider" }, card.label),
+          h("div", { className: `text-lg md:text-xl font-bold mt-1 tabular-nums ${card.cls}` }, formatPaise(card.val))
+        )
+      )
+    ),
+
+    notice && h("div", { className: "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 rounded-xl px-4 py-2.5 text-xs font-semibold" }, notice),
+    error && h("div", { className: "bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-xl px-4 py-2.5 text-xs font-semibold" }, error),
+
+    // Daily Cash Reconciliation Panel
+    reconOpen &&
+      h(
+        "div",
+        { className: "bg-[#0d1424] border border-amber-500/40 rounded-2xl p-5 space-y-4" },
+        h("div", { className: "flex flex-wrap items-center justify-between gap-3" },
+          h("div", null,
+            h("h3", { className: "text-base font-bold text-white" }, "Daily Cash Reconciliation & Denomination Counter"),
+            h("p", { className: "text-xs text-slate-400" }, "Verify physical cash on hand against Opening + Credits - Debits")
+          ),
+          h("div", { className: "flex gap-2" },
+            h("select", { value: reconAcct, onChange: (e) => setReconAcct(e.target.value), className: "bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" },
+              (ledger.accounts || []).map((a) => h("option", { key: a.id, value: a.id }, a.name))
+            ),
+            h("input", { type: "date", value: reconDate, onChange: (e) => setReconDate(e.target.value), className: "bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" })
+          )
+        ),
+        h("div", { className: "grid grid-cols-3 md:grid-cols-6 gap-2.5" },
+          DENOMS.map((den) =>
+            h("div", { key: den, className: "bg-slate-950 border border-slate-800 rounded-xl p-2.5" },
+              h("label", { className: "block text-[11px] font-bold text-amber-300 mb-1" }, `₹${den} ×`),
+              h("input", {
+                type: "number",
+                min: 0,
+                value: denoms[den] || 0,
+                onChange: (e) => setDenoms((p) => ({ ...p, [den]: Math.max(0, parseInt(e.target.value || "0", 10) || 0) })),
+                className: "w-full h-8 px-2 rounded-lg bg-[#0d1424] border border-slate-700 text-xs text-white"
+              })
+            )
+          )
+        ),
+        h("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-3 text-xs" },
+          h("div", { className: "bg-slate-950 border border-slate-800 rounded-xl p-3" },
+            h("div", { className: "text-slate-400" }, "Expected Ledger Balance"),
+            h("div", { className: "text-base font-bold text-white mt-0.5 tabular-nums" }, formatPaise(expectedReconAcctPaise))
+          ),
+          h("div", { className: "bg-slate-950 border border-slate-800 rounded-xl p-3" },
+            h("div", { className: "text-slate-400" }, "Physical Cash Counted"),
+            h("div", { className: "text-base font-bold text-emerald-400 mt-0.5 tabular-nums" }, formatPaise(physicalCashPaise))
+          ),
+          h("div", { className: "bg-slate-950 border border-slate-800 rounded-xl p-3" },
+            h("div", { className: "text-slate-400" }, "Cash Variance"),
+            h("div", { className: `text-base font-bold mt-0.5 tabular-nums ${physicalCashPaise - expectedReconAcctPaise === 0 ? "text-emerald-400" : "text-amber-400"}` },
+              formatPaise(physicalCashPaise - expectedReconAcctPaise)
+            )
+          )
+        ),
+        h("div", { className: "flex gap-2" },
+          h("input", { type: "text", placeholder: "Closing remarks / shift handoff notes...", value: reconNotes, onChange: (e) => setReconNotes(e.target.value), className: "flex-1 h-9 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" }),
+          h("button", { type: "button", disabled: savingRecon, onClick: handleSaveRecon, className: "px-4 h-9 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer" }, savingRecon ? "Saving..." : "Save Daily Closing")
+        )
+      ),
+
+    // Filters Bar
+    h(
+      "div",
+      { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5 text-xs" },
+      h("input", {
+        type: "text",
+        value: search,
+        onChange: (e) => setSearch(e.target.value),
+        onKeyDown: (e) => { if (e.key === "Enter") fetchLedger(); },
+        placeholder: "Search voucher #, description, reference...",
+        className: "flex-1 min-w-[200px] h-9 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white"
+      }),
+      h("input", { type: "date", value: dateFrom, onChange: (e) => setDateFrom(e.target.value), className: "h-9 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white" }),
+      h("input", { type: "date", value: dateTo, onChange: (e) => setDateTo(e.target.value), className: "h-9 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white" }),
+      h("select", { value: entryType, onChange: (e) => setEntryType(e.target.value), className: "h-9 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white" },
+        h("option", { value: "all" }, "All Types"),
+        h("option", { value: "CREDIT" }, "Credits (+)"),
+        h("option", { value: "DEBIT" }, "Debits (-)")
+      ),
+      h("select", { value: statusFilter, onChange: (e) => setStatusFilter(e.target.value), className: "h-9 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white" },
+        h("option", { value: "POSTED" }, "Posted Only"),
+        h("option", { value: "VOIDED" }, "Voided Audit"),
+        h("option", { value: "ALL" }, "All Statuses")
+      ),
+      h("button", { type: "button", onClick: fetchLedger, className: "h-9 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 cursor-pointer" }, loading ? "Loading..." : "Apply")
+    ),
+
+    // Ledger Table
+    h(
+      "div",
+      { className: "bg-[#0d1424] border border-slate-800/80 rounded-2xl overflow-x-auto" },
+      h("table", { className: "w-full text-left text-xs" },
+        h("thead", { className: "bg-[#090e1a] text-slate-400 uppercase border-b border-slate-800" },
+          h("tr", null,
+            h("th", { className: "px-4 py-3" }, "Voucher #"),
+            h("th", { className: "px-4 py-3" }, "Date"),
+            h("th", { className: "px-4 py-3" }, "Account"),
+            h("th", { className: "px-4 py-3" }, "Description & Reference"),
+            h("th", { className: "px-4 py-3" }, "Type"),
+            h("th", { className: "px-4 py-3 text-right" }, "Amount"),
+            h("th", { className: "px-4 py-3 text-right" }, "Running Balance"),
+            h("th", { className: "px-4 py-3 text-center" }, "Action")
+          )
+        ),
+        h("tbody", { className: "divide-y divide-slate-800/70" },
+          (ledger.entries || []).map((row) => {
+            const isVoid = row.status === "VOIDED";
+            const isCredit = row.entry_type === "CREDIT";
+            return h("tr", { key: row.id, className: isVoid ? "opacity-55 bg-rose-950/10" : "hover:bg-slate-800/25" },
+              h("td", { className: "px-4 py-3 font-mono font-bold text-slate-300 whitespace-nowrap" }, row.voucher_no),
+              h("td", { className: "px-4 py-3 whitespace-nowrap text-slate-300" }, row.txn_date),
+              h("td", { className: "px-4 py-3 whitespace-nowrap text-slate-200 font-semibold" }, row.account_name),
+              h("td", { className: "px-4 py-3" },
+                h("div", { className: `font-semibold ${isVoid ? "line-through text-slate-400" : "text-white"}` }, row.description),
+                h("div", { className: "text-[11px] text-slate-400 mt-0.5 flex flex-wrap gap-2" },
+                  h("span", null, row.category),
+                  row.reference_id && h("span", { className: "text-cyan-400 font-mono" }, `${row.reference_type}: #${row.reference_id}`),
+                  isVoid && h("span", { className: "text-rose-400 font-semibold" }, `VOIDED (${row.void_reason})`)
+                )
+              ),
+              h("td", { className: "px-4 py-3 whitespace-nowrap" },
+                h("span", { className: `px-2 py-0.5 rounded-md text-[10px] font-bold border ${isCredit ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300" : "bg-rose-500/15 border-rose-500/30 text-rose-300"}` },
+                  row.contra_group_id ? `${row.entry_type} · CONTRA` : row.entry_type
+                )
+              ),
+              h("td", { className: `px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${isCredit ? "text-emerald-400" : "text-rose-400"}` },
+                `${isCredit ? "+" : "-"}${formatPaise(row.amount_paise)}`
+              ),
+              h("td", { className: "px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap text-white" },
+                isVoid ? "—" : formatPaise(row.running_balance_paise)
+              ),
+              h("td", { className: "px-4 py-3 text-center whitespace-nowrap" },
+                isVoid
+                  ? h("span", { className: "text-[10px] font-bold text-rose-400 uppercase" }, "Voided")
+                  : h("button", {
+                      type: "button",
+                      onClick: () => { setVoidTarget(row); setVoidReason(""); },
+                      className: "px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-[11px] font-semibold cursor-pointer"
+                    }, "Void / Reverse")
+              )
+            );
+          }),
+          (ledger.entries || []).length === 0 &&
+            h("tr", null, h("td", { colSpan: 8, className: "px-4 py-10 text-center text-slate-400" }, "No cashbook entries match your active filters."))
+        )
+      )
+    ),
+
+    // Record Entry / Contra Modal
+    modalOpen &&
+      h(
+        "div",
+        { className: "fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" },
+        h(
+          "form",
+          { onSubmit: handleSubmitEntry, className: "bg-[#0d1424] border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-3.5 text-xs text-slate-200 shadow-2xl" },
+          h("div", { className: "flex items-center justify-between border-b border-slate-800 pb-2.5" },
+            h("h3", { className: "text-base font-bold text-white" }, mode === "CONTRA" ? "Atomic Contra Transfer" : "Record Cashbook Entry"),
+            h("button", { type: "button", onClick: () => setModalOpen(false), className: "text-slate-400 hover:text-white cursor-pointer" }, "✕")
+          ),
+          h("div", { className: "grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800" },
+            [
+              { id: "CREDIT", label: "+ Credit (In)" },
+              { id: "DEBIT", label: "- Debit (Out)" },
+              { id: "CONTRA", label: "⇄ Contra Transfer" }
+            ].map((m) =>
+              h("button", {
+                key: m.id,
+                type: "button",
+                onClick: () => setMode(m.id),
+                className: `py-1.5 rounded-lg font-bold cursor-pointer ${mode === m.id ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"}`
+              }, m.label)
+            )
+          ),
+          mode === "CONTRA"
+            ? h("div", { className: "grid grid-cols-2 gap-3" },
+                h("div", null,
+                  h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "From Account (Debit)*"),
+                  h("select", { value: form.from_account_id, onChange: (e) => setForm({ ...form, from_account_id: e.target.value }), className: "w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" },
+                    (ledger.accounts || []).map((a) => h("option", { key: a.id, value: a.id }, a.name))
+                  )
+                ),
+                h("div", null,
+                  h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "To Account (Credit)*"),
+                  h("select", { value: form.to_account_id, onChange: (e) => setForm({ ...form, to_account_id: e.target.value }), className: "w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" },
+                    (ledger.accounts || []).map((a) => h("option", { key: a.id, value: a.id }, a.name))
+                  )
+                )
+              )
+            : h("div", { className: "grid grid-cols-2 gap-3" },
+                h("div", null,
+                  h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Account*"),
+                  h("select", { value: form.account_id, onChange: (e) => setForm({ ...form, account_id: e.target.value }), className: "w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" },
+                    (ledger.accounts || []).map((a) => h("option", { key: a.id, value: a.id }, a.name))
+                  )
+                ),
+                h("div", null,
+                  h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Reference Module"),
+                  h("select", { value: form.reference_type, onChange: (e) => setForm({ ...form, reference_type: e.target.value }), className: "w-full h-9 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white" },
+                    REF_TYPES.map((r) => h("option", { key: r.id, value: r.id }, r.label))
+                  )
+                )
+              ),
+          h("div", { className: "grid grid-cols-2 gap-3" },
+            h("div", null,
+              h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Amount (₹)*"),
+              h("input", { type: "number", step: "0.01", min: "0.01", required: true, value: form.amount, onChange: (e) => setForm({ ...form, amount: e.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+            ),
+            h("div", null,
+              h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Transaction Date*"),
+              h("input", { type: "date", required: true, value: form.txn_date, onChange: (e) => setForm({ ...form, txn_date: e.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+            )
+          ),
+          mode !== "CONTRA" &&
+            h("div", { className: "grid grid-cols-2 gap-3" },
+              h("div", null,
+                h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Category"),
+                h("input", { value: form.category, onChange: (e) => setForm({ ...form, category: e.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+              ),
+              h("div", null,
+                h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Reference ID (Duplicate Guard)"),
+                h("input", { placeholder: "e.g. TRIP-370", value: form.reference_id, onChange: (e) => setForm({ ...form, reference_id: e.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+              )
+            ),
+          h("div", null,
+            h("label", { className: "block text-[11px] text-slate-400 mb-1" }, "Description*"),
+            h("input", { required: true, placeholder: "e.g. Driver advance for TRIP-370 / Office petty cash", value: form.description, onChange: (e) => setForm({ ...form, description: e.target.value }), className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white" })
+          ),
+          h("div", { className: "flex justify-end gap-2 pt-2 border-t border-slate-800" },
+            h("button", { type: "button", onClick: () => setModalOpen(false), className: "px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer" }, "Cancel"),
+            h("button", { type: "submit", disabled: submitting, className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer disabled:opacity-50" }, submitting ? "Posting..." : "Post Entry")
+          )
+        )
+      ),
+
+    // Reverse / Void Confirmation Modal
+    voidTarget &&
+      h(
+        "div",
+        { className: "fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" },
+        h(
+          "form",
+          { onSubmit: handleConfirmVoid, className: "bg-[#0d1424] border border-rose-500/40 rounded-2xl max-w-md w-full p-5 space-y-3 text-xs text-slate-200 shadow-2xl" },
+          h("h3", { className: "text-base font-bold text-white" }, `Void / Reverse ${voidTarget.voucher_no}`),
+          h("p", { className: "text-slate-400" }, `This will mark "${voidTarget.description}" (${formatPaise(voidTarget.amount_paise)}) as VOIDED and immediately recalculate all running balances.`),
+          h("input", {
+            required: true,
+            placeholder: "Enter mandatory void reason (e.g., Duplicate entry / Wrong account)...",
+            value: voidReason,
+            onChange: (e) => setVoidReason(e.target.value),
+            className: "w-full h-9 px-3 rounded-lg bg-slate-950 border border-slate-700 text-white"
+          }),
+          h("div", { className: "flex justify-end gap-2 pt-2" },
+            h("button", { type: "button", onClick: () => setVoidTarget(null), className: "px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold cursor-pointer" }, "Cancel"),
+            h("button", { type: "submit", disabled: voiding, className: "px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-50" }, voiding ? "Voiding..." : "Confirm Void")
+          )
+        )
+      )
+  );
+}
+
+export { CashbookPage as default };
