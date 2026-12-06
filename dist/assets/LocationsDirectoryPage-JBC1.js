@@ -251,10 +251,13 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         zoomControl: false
       });
       L.control.zoom({ position: "bottomright" }).addTo(map);
-      const layer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      const layer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "&copy; OpenStreetMap &copy; CARTO"
+        attribution: "&copy; OpenStreetMap contributors"
       }).addTo(map);
+      if (map.getPane("tilePane")) {
+        map.getPane("tilePane").style.filter = "invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)";
+      }
       tileLayerRef.current = layer;
 
       map.on("contextmenu", (ev) => {
@@ -276,10 +279,13 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     if (!map || !L) return;
     if (tileLayerRef.current) map.removeLayer(tileLayerRef.current);
     const urls = {
-      dark: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      street: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      dark: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     };
+    if (map.getPane("tilePane")) {
+      map.getPane("tilePane").style.filter = mapStyle === "dark" ? "invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)" : "";
+    }
     tileLayerRef.current = L.tileLayer(urls[mapStyle] || urls.dark, { maxZoom: 19 }).addTo(map);
   }, [mapStyle, mapReady]);
 
