@@ -188,6 +188,20 @@ function loadLeaflet() {
     appendCss("jbc-leaflet-css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css");
     appendCss("jbc-mc-css", "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css");
     appendCss("jbc-mc-def-css", "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css");
+    if (!document.getElementById("jbc-map-2026-css")) {
+      const st = document.createElement("style");
+      st.id = "jbc-map-2026-css";
+      st.textContent = `
+        .jbc-pin-wrap{position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+        .jbc-pin-2026{width:38px;height:38px;border-radius:13px;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);border:2px solid #fff;box-shadow:0 6px 16px rgba(15,23,42,0.26),0 1px 3px rgba(15,23,42,0.14);display:flex;align-items:center;justify-content:center;transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease;}
+        .jbc-pin-wrap:hover .jbc-pin-2026{transform:translateY(-3px) scale(1.12);box-shadow:0 12px 26px rgba(15,23,42,0.36);}
+        .jbc-pin-label{position:absolute;top:42px;left:50%;transform:translateX(-50%);padding:2px 8px;border-radius:8px;background:rgba(15,23,42,0.92);color:#fff;font-size:10px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .15s ease;box-shadow:0 4px 12px rgba(0,0,0,0.25);}
+        .jbc-pin-wrap:hover .jbc-pin-label{opacity:1;}
+        .jbc-cluster-2026{display:flex;align-items:center;justify-content:center;border-radius:9999px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;font-weight:800;font-size:13px;border:2.5px solid #fff;box-shadow:0 8px 22px rgba(15,23,42,0.4);transition:transform .18s cubic-bezier(.22,1,.36,1);}
+        .jbc-cluster-2026:hover{transform:scale(1.1);}
+      `;
+      document.head.appendChild(st);
+    }
     const loadCluster = () => {
       if (window.L?.markerClusterGroup) return resolve(window.L);
       const mc = document.createElement("script");
@@ -298,15 +312,34 @@ function createSmoothHeatCanvasLayer(L, points = []) {
   return new HeatLayer();
 }
 
+const PARENT_ACCENT = {
+  FREIGHT_SITE: "#2563eb",
+  FUEL_PARKING: "#059669",
+  REPAIR_SERVICE: "#e11d48",
+  SPARES_NETWORK: "#4338ca"
+};
+
 function makeDivPin(L, locOrCat, label = "") {
   const locObj = typeof locOrCat === "object" && locOrCat ? locOrCat : { category: locOrCat };
   const meta = resolveLocMeta(locObj);
-  const html = `<img src="${meta.icon}" alt="${meta.sub_category}" style="width:34px;height:34px;object-fit:contain;background:transparent;border:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.35));cursor:pointer;" />`;
+  const accent = PARENT_ACCENT[meta.parent_category] || "#2563eb";
+  const safeName = String(label || locObj.name || meta.sub_category || "").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const badge24 = locObj.is_24x7
+    ? `<span style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:9999px;background:#10b981;border:2px solid #ffffff;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></span>`
+    : "";
+  const html =
+    `<div class="jbc-pin-wrap">` +
+      `<div class="jbc-pin-2026" style="border-color:${accent}33;background:linear-gradient(145deg,#ffffff 0%,${accent}14 100%);">` +
+        `<img src="${meta.icon}" alt="${meta.sub_category}" style="width:24px;height:24px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(15,23,42,0.18));" />` +
+      `</div>` +
+      badge24 +
+      (safeName ? `<span class="jbc-pin-label">${safeName}</span>` : "") +
+    `</div>`;
   return L.divIcon({
     className: "",
     html,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17]
+    iconSize: [40, 40],
+    iconAnchor: [20, 20]
   });
 }
 
@@ -656,7 +689,22 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     markersRef.current = [];
 
     const cluster = typeof L.markerClusterGroup === "function"
-      ? L.markerClusterGroup({ maxClusterRadius: 48, spiderfyOnMaxZoom: true, showCoverageOnHover: false })
+      ? L.markerClusterGroup({
+          maxClusterRadius: 48,
+          spiderfyOnMaxZoom: true,
+          showCoverageOnHover: false,
+          iconCreateFunction: (cl) => {
+            const cnt = cl.getChildCount();
+            const sz = cnt >= 25 ? 44 : cnt >= 10 ? 38 : 34;
+            const ring = cnt >= 25 ? "#2563eb" : cnt >= 10 ? "#0ea5e9" : "#38bdf8";
+            return L.divIcon({
+              className: "",
+              html: `<div class="jbc-cluster-2026" style="width:${sz}px;height:${sz}px;box-shadow:0 0 0 3px ${ring}55,0 8px 20px rgba(15,23,42,0.4);">${cnt}</div>`,
+              iconSize: [sz, sz],
+              iconAnchor: [sz / 2, sz / 2]
+            });
+          }
+        })
       : L.layerGroup();
 
     const bounds = [];
@@ -1138,12 +1186,14 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                   placeholder: "Search warehouses, cities or places...",
                   style: {
                     flex: 1,
-                    backgroundColor: "transparent",
-                    color: "#111827",
+                    backgroundColor: "#ffffff",
+                    color: "#0f172a",
                     fontSize: "13px",
+                    fontWeight: 500,
                     border: "none",
                     outline: "none",
-                    padding: "4px 0",
+                    padding: "4px 6px",
+                    borderRadius: "8px",
                     minWidth: 0
                   }
                 }),
