@@ -371,6 +371,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [categoryFilter, setCategoryFilter] = d.useState("FREIGHT_SITE");
   const [subCategoryFilter, setSubCategoryFilter] = d.useState("ALL");
   const [floatingLoc, setFloatingLoc] = d.useState(null);
+  const [loadContactMenuOpen, setLoadContactMenuOpen] = d.useState(false);
   const [selectedLoc, setSelectedLoc] = d.useState(null);
   const [vendorHistory, setVendorHistory] = d.useState(null);
   const [vendorLoading, setVendorLoading] = d.useState(false);
@@ -430,6 +431,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     gate_notes: "",
     linked_client_id: "",
     linked_client_name: "",
+    linked_clients: [],
     linked_contact_id: "",
     operating_hours: DEFAULT_HOURS
   });
@@ -726,6 +728,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       m.on("click", () => {
         setTempPlace(null);
         setSelectedLoc(null);
+        setLoadContactMenuOpen(false);
         setFloatingLoc(loc);
       });
       m.on("dblclick", () => {
@@ -1052,14 +1055,33 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     }
   };
 
+  const getLinkedClientsForLoc = (loc) => {
+    if (!loc) return [];
+    const base = Array.isArray(loc.linked_clients) && loc.linked_clients.length > 0
+      ? loc.linked_clients
+      : (loc.linked_client_id ? [{ id: loc.linked_client_id, name: loc.linked_client_name || "", phone: "", contact_person: "" }] : []);
+    return base.map((c) => {
+      const live = dirClients.find((x) => x.id === c.id);
+      const rawPhone = live?.phone || live?.mobile || live?.contact_number || live?.phone_number || c.phone || "";
+      const phone = String(rawPhone).split(/[,;\/\n]+/)[0]?.trim() || "";
+      return {
+        id: c.id,
+        name: live?.company_name || live?.client_name || c.name || "Client / Broker",
+        contact_person: live?.contact_person || c.contact_person || "",
+        phone
+      };
+    }).filter((c) => c.id);
+  };
+
   const handleCreateTripFromLoc = (loc) => {
     if (!loc) return;
+    const linked = getLinkedClientsForLoc(loc);
     const params = new URLSearchParams({
       createTrip: "1",
       originLocId: String(loc.id || ""),
       originName: String(loc.name || "")
     });
-    if (loc.linked_client_id) params.set("clientId", String(loc.linked_client_id));
+    if (linked.length === 1) params.set("clientId", String(linked[0].id));
     window.location.href = `/trip-logs?${params.toString()}`;
   };
 
@@ -1880,9 +1902,10 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     floatingLoc && !selectedLoc && (() => {
       const fMeta = resolveLocMeta(floatingLoc);
       const phone = floatingLoc.contact_phone || floatingLoc.supervisor_phone || "";
+      const linkedClients = getLinkedClientsForLoc(floatingLoc);
       return h(
         "div",
-        { style: { position: "absolute", bottom: "22px", left: "50%", transform: "translateX(-50%)", zIndex: 420, width: "350px", maxWidth: "calc(100vw - 32px)", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 32px rgba(0,0,0,0.25)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" } },
+        { style: { position: "absolute", bottom: "22px", left: "50%", transform: "translateX(-50%)", zIndex: 420, width: "370px", maxWidth: "calc(100vw - 32px)", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 32px rgba(0,0,0,0.25)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" } },
         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
           h("div", null,
             h("div", { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
@@ -1890,17 +1913,30 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               h("span", { style: { fontSize: "11px", fontWeight: 700, color: "#334155" } }, fMeta.sub_category),
               h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" } }, floatingLoc.truck_access_32ft || "Full Bay"),
               floatingLoc.is_24x7 && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" } }, "24/7"),
-              (floatingLoc.linked_client_name || floatingLoc.linked_client_id) && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" } }, `🏢 ${floatingLoc.linked_client_name || dirClients.find((c) => c.id === floatingLoc.linked_client_id)?.company_name || "Linked Client"}`)
+              linkedClients.map((cl) => h("span", { key: cl.id, style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" } }, `🏢 ${cl.name}`))
             ),
             h("div", { style: { fontSize: "15px", fontWeight: 800, color: "#0f172a", marginTop: "4px" } }, floatingLoc.name)
           ),
-          h("button", { type: "button", onClick: () => setFloatingLoc(null), style: { border: "none", background: "transparent", color: "#64748b", cursor: "pointer", fontSize: "14px" } }, "✕")
+          h("button", { type: "button", onClick: () => { setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { border: "none", background: "transparent", color: "#64748b", cursor: "pointer", fontSize: "14px" } }, "✕")
+        ),
+        loadContactMenuOpen && linkedClients.length > 0 && h("div", { style: { borderRadius: "10px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "8px", display: "flex", flexDirection: "column", gap: "5px", maxHeight: "150px", overflowY: "auto" } },
+          h("div", { style: { fontSize: "10px", fontWeight: 800, textTransform: "uppercase", color: "#4338ca" } }, "Select Broker / Client to Call for Load"),
+          linkedClients.map((cl) => h("div", { key: cl.id, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", backgroundColor: "#ffffff", padding: "5px 8px", borderRadius: "8px", border: "1px solid #e2e8f0" } },
+            h("div", { style: { minWidth: 0, flex: 1 } },
+              h("div", { style: { fontSize: "11px", fontWeight: 700, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cl.name),
+              h("div", { style: { fontSize: "10px", color: "#64748b" } }, [cl.contact_person, cl.phone || "No phone saved"].filter(Boolean).join(" · "))
+            ),
+            cl.phone
+              ? h("a", { href: `tel:${cl.phone}`, style: { padding: "4px 10px", borderRadius: "8px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, shrink: 0 } }, "📞 Call")
+              : h("span", { style: { fontSize: "10px", color: "#94a3b8" } }, "No #")
+          ))
         ),
         h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-          fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, minWidth: "95px", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
-          phone && h("a", { href: `tel:${phone}`, style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "📞 Call"),
+          fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, minWidth: "90px", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
+          linkedClients.length > 0 && h("button", { type: "button", onClick: () => setLoadContactMenuOpen((v) => !v), style: { flex: 1, minWidth: "110px", padding: "7px 8px", borderRadius: "10px", backgroundColor: loadContactMenuOpen ? "#0f172a" : "#0ea5e9", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, `📞 Contact for Load (${linkedClients.length})`),
+          phone && h("a", { href: `tel:${phone}`, style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "📞 Gate"),
           h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "💬 WhatsApp"),
-          h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); }, style: { flex: 1, padding: "7px 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "Details →")
+          h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { flex: 1, padding: "7px 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "Details →")
         )
       );
     })(),
@@ -1961,6 +1997,26 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             h("span", null, "👤 Linked to Contacts Directory"),
             h("a", { href: "/contacts", style: { color: "#0284c7", textDecoration: "underline", fontWeight: 800 } }, "Open Contacts →")
           ),
+
+          (() => {
+            const linkedClients = getLinkedClientsForLoc(selectedLoc);
+            if (linkedClients.length === 0) return null;
+            return h("div", { style: { borderRadius: "12px", backgroundColor: "#eef2ff", border: "1px solid #c7d2fe", padding: "10px", display: "flex", flexDirection: "column", gap: "6px" } },
+              h("div", { style: { fontSize: "10px", fontWeight: 800, textTransform: "uppercase", color: "#3730a3" } }, `📞 Contact for Load (${linkedClients.length} Linked Broker${linkedClients.length > 1 ? "s" : ""} / Client${linkedClients.length > 1 ? "s" : ""})`),
+              linkedClients.map((cl) => h("div", { key: cl.id, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", backgroundColor: "#ffffff", padding: "6px 8px", borderRadius: "8px", border: "1px solid #e0e7ff" } },
+                h("div", { style: { minWidth: 0, flex: 1 } },
+                  h("div", { style: { fontSize: "12px", fontWeight: 700, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cl.name),
+                  h("div", { style: { fontSize: "10px", color: "#64748b" } }, [cl.contact_person, cl.phone || "No phone in Clients"].filter(Boolean).join(" · "))
+                ),
+                cl.phone
+                  ? h("div", { style: { display: "flex", gap: "4px", shrink: 0 } },
+                      h("a", { href: `tel:${cl.phone}`, style: { padding: "4px 9px", borderRadius: "7px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "📞 Call"),
+                      h("a", { href: `https://wa.me/${cl.phone.replace(/\D/g, "").length === 10 ? "91" + cl.phone.replace(/\D/g, "") : cl.phone.replace(/\D/g, "")}`, target: "_blank", rel: "noreferrer", style: { padding: "4px 7px", borderRadius: "7px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "💬")
+                    )
+                  : h("span", { style: { fontSize: "10px", color: "#94a3b8" } }, "No phone")
+              ))
+            );
+          })(),
 
           // Contacts Grid: Gate Contact + Supervisor Contact
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
@@ -2060,7 +2116,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           h("div", { style: { display: "flex", gap: "8px", paddingTop: "4px", flexWrap: "wrap" } },
             resolveLocMeta(selectedLoc).parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(selectedLoc), style: { flex: 1, minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
             h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), style: { flex: 1, minWidth: "105px", padding: "8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🛣️ Use in Route"),
-            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, supervisor_name: selectedLoc.supervisor_name || "", supervisor_phone: selectedLoc.supervisor_phone || "", operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#f1f5f9", color: "#b45309", border: "1px solid #e2e8f0", fontWeight: 700, cursor: "pointer" } }, "Edit"),
+            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, linked_clients: getLinkedClientsForLoc(selectedLoc), supervisor_name: selectedLoc.supervisor_name || "", supervisor_phone: selectedLoc.supervisor_phone || "", operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#f1f5f9", color: "#b45309", border: "1px solid #e2e8f0", fontWeight: 700, cursor: "pointer" } }, "Edit"),
             h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontWeight: 700, cursor: "pointer" } }, "Delete")
           )
         )
@@ -2079,23 +2135,49 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             h("button", { type: "button", onClick: () => setFormOpen(false), style: { background: "transparent", border: "none", color: "#64748b", fontSize: "16px", cursor: "pointer" } }, "✕")
           ),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
-            h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#eef2ff", border: "1px solid #c7d2fe" } },
-              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#3730a3", marginBottom: "4px" } }, "🏢 Link B2B Client (Warehouse / Factory)"),
+            h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#eef2ff", border: "1px solid #c7d2fe", display: "flex", flexDirection: "column", gap: "6px" } },
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#3730a3" } }, "🏢 Link B2B Clients / Brokers (Multi-Select)"),
               h("select", {
-                value: formState.linked_client_id || "",
+                value: "",
                 onChange: (ev) => {
                   const clId = ev.target.value;
+                  if (!clId) return;
                   const cl = dirClients.find((x) => x.id === clId);
+                  if (!cl) return;
+                  const cur = Array.isArray(formState.linked_clients) ? formState.linked_clients : [];
+                  if (cur.some((x) => x.id === clId)) return;
+                  const rawPhone = cl.phone || cl.mobile || cl.contact_number || cl.phone_number || "";
+                  const phone = String(rawPhone).split(/[,;\/\n]+/)[0]?.trim() || "";
+                  const nextList = [...cur, { id: cl.id, name: cl.company_name || cl.client_name || "Client", phone, contact_person: cl.contact_person || "" }];
                   setFormState({
                     ...formState,
-                    linked_client_id: clId,
-                    linked_client_name: cl ? (cl.company_name || cl.client_name || "") : ""
+                    linked_clients: nextList,
+                    linked_client_id: nextList[0]?.id || "",
+                    linked_client_name: nextList[0]?.name || ""
                   });
                 },
                 style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", fontSize: "12px" }
               },
-                h("option", { value: "" }, dirClients.length > 0 ? `-- Select Client (${dirClients.length}) --` : "-- No Clients Loaded --"),
-                dirClients.map((cl) => h("option", { key: cl.id, value: cl.id }, cl.company_name || cl.client_name || "Client"))
+                h("option", { value: "" }, dirClients.length > 0 ? `+ Add Client / Broker (${dirClients.length})...` : "-- No Clients Loaded --"),
+                dirClients.filter((cl) => !(formState.linked_clients || []).some((x) => x.id === cl.id)).map((cl) => h("option", { key: cl.id, value: cl.id }, cl.company_name || cl.client_name || "Client"))
+              ),
+              Array.isArray(formState.linked_clients) && formState.linked_clients.length > 0 && h("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px" } },
+                formState.linked_clients.map((cl) => h("span", { key: cl.id, style: { display: "inline-flex", alignItems: "center", gap: "4px", padding: "2px 7px", borderRadius: "9999px", backgroundColor: "#ffffff", border: "1px solid #a5b4fc", color: "#3730a3", fontSize: "10px", fontWeight: 700 } },
+                  `🏢 ${cl.name}`,
+                  h("button", {
+                    type: "button",
+                    onClick: () => {
+                      const nextList = (formState.linked_clients || []).filter((x) => x.id !== cl.id);
+                      setFormState({
+                        ...formState,
+                        linked_clients: nextList,
+                        linked_client_id: nextList[0]?.id || "",
+                        linked_client_name: nextList[0]?.name || ""
+                      });
+                    },
+                    style: { border: "none", background: "transparent", color: "#be123c", cursor: "pointer", fontWeight: 800, padding: 0, fontSize: "11px" }
+                  }, "×")
+                ))
               )
             ),
             h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#f0f9ff", border: "1px solid #bae6fd" } },

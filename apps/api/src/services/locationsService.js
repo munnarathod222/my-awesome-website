@@ -141,6 +141,36 @@ function normalizeRecord(payload, existing = null) {
     try { operating_hours = JSON.parse(operating_hours); } catch { operating_hours = DEFAULT_OPERATING_HOURS; }
   }
 
+  let linked_clients = [];
+  if (Array.isArray(payload.linked_clients)) {
+    linked_clients = payload.linked_clients
+      .map((c) => ({
+        id: String(c?.id || '').trim(),
+        name: String(c?.name || '').trim(),
+        phone: String(c?.phone || '').trim(),
+        contact_person: String(c?.contact_person || '').trim(),
+      }))
+      .filter((c) => c.id);
+  } else if (payload.linked_client_id) {
+    linked_clients = [{
+      id: String(payload.linked_client_id).trim(),
+      name: String(payload.linked_client_name || '').trim(),
+      phone: '',
+      contact_person: '',
+    }];
+  } else if (Array.isArray(existing?.linked_clients) && existing.linked_clients.length > 0) {
+    linked_clients = existing.linked_clients;
+  } else if (existing?.linked_client_id) {
+    linked_clients = [{
+      id: String(existing.linked_client_id).trim(),
+      name: String(existing.linked_client_name || '').trim(),
+      phone: '',
+      contact_person: '',
+    }];
+  }
+  const linked_client_ids = linked_clients.map((c) => c.id);
+  const primaryClient = linked_clients[0] || null;
+
   return {
     id: existing?.id || payload.id || crypto.randomUUID(),
     google_place_id: payload.google_place_id !== undefined ? (payload.google_place_id || null) : (existing?.google_place_id || null),
@@ -165,8 +195,10 @@ function normalizeRecord(payload, existing = null) {
     avg_halting_mins,
     internal_rating,
     gate_notes: String(payload.gate_notes ?? existing?.gate_notes ?? '').trim(),
-    linked_client_id: payload.linked_client_id !== undefined ? (payload.linked_client_id || null) : (existing?.linked_client_id || null),
-    linked_client_name: payload.linked_client_name !== undefined ? String(payload.linked_client_name || '').trim() : String(existing?.linked_client_name || '').trim(),
+    linked_client_id: primaryClient ? primaryClient.id : (payload.linked_client_id !== undefined ? (payload.linked_client_id || null) : (existing?.linked_client_id || null)),
+    linked_client_name: primaryClient ? primaryClient.name : (payload.linked_client_name !== undefined ? String(payload.linked_client_name || '').trim() : String(existing?.linked_client_name || '').trim()),
+    linked_clients,
+    linked_client_ids,
     linked_contact_id: payload.linked_contact_id !== undefined ? (payload.linked_contact_id || null) : (existing?.linked_contact_id || null),
     created_at: existing?.created_at || new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -398,7 +430,10 @@ export async function listLocations({ category = '', parent_category = '', clien
 
   return rows.filter((r) => {
     if (catFilter && catFilter !== 'ALL' && String(r.category).toUpperCase() !== catFilter) return false;
-    if (clientFilter && String(r.linked_client_id || '') !== clientFilter) return false;
+    if (clientFilter) {
+      const ids = Array.isArray(r.linked_client_ids) ? r.linked_client_ids : [];
+      if (!ids.includes(clientFilter) && String(r.linked_client_id || '') !== clientFilter) return false;
+    }
     if (parentFilter && parentFilter !== 'ALL') {
       const sub = r.sub_category || LEGACY_TO_SUBCATEGORY[String(r.category || '').toUpperCase()] || '';
       const resolvedParent = String(r.parent_category || SUBCATEGORY_TO_PARENT[sub] || '').toUpperCase();
