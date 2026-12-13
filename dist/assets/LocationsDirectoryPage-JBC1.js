@@ -363,10 +363,28 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const debounceRef = d.useRef(null);
   const wpDebounceRef = d.useRef(null);
 
+  const [isMobile, setIsMobile] = d.useState(() => typeof window !== "undefined" ? window.innerWidth < 768 : false);
+  d.useEffect(() => {
+    const onR = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", onR);
+    return () => window.removeEventListener("resize", onR);
+  }, []);
+  const locateMe = () => {
+    if (!navigator.geolocation) { showNotice("GPS not supported on this device"); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
+        if (mapInstanceRef.current) mapInstanceRef.current.setView([lat, lng], 15, { animate: true });
+        showNotice("Centered on your live GPS");
+      },
+      () => showNotice("Unable to read GPS location. Check browser permission."),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
   const [mapReady, setMapReady] = d.useState(false);
   const [mapStyle, setMapStyle] = d.useState("google");
   const [layersMenuOpen, setLayersMenuOpen] = d.useState(false);
-  const [sidebarOpen, setSidebarOpen] = d.useState(true);
+  const [sidebarOpen, setSidebarOpen] = d.useState(() => typeof window !== "undefined" ? window.innerWidth >= 768 : true);
 
   const [locations, setLocations] = d.useState([]);
   const [categoryFilter, setCategoryFilter] = d.useState("FREIGHT_SITE");
@@ -1149,32 +1167,32 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       style: { width: "100%", height: "100%", zIndex: 0, cursor: dropPinMode ? "crosshair" : "grab" }
     }),
 
-    // TOP OVERLAY BAR: INLINE-SAFE FLEX ROW (LEFT 368px PANEL + RIGHT CATEGORY PILLS)
+    // TOP OVERLAY BAR: RESPONSIVE STACK ON MOBILE, INLINE ROW ON DESKTOP
     h(
       "div",
       {
         style: {
           position: "absolute",
-          top: "12px",
-          left: "12px",
-          right: "12px",
+          top: isMobile ? "8px" : "12px",
+          left: isMobile ? "8px" : "12px",
+          right: isMobile ? "8px" : "12px",
           zIndex: 400,
           display: "flex",
-          flexDirection: "row",
-          flexWrap: "wrap",
+          flexDirection: isMobile ? "column" : "row",
+          flexWrap: isMobile ? "nowrap" : "wrap",
           alignItems: "flex-start",
-          gap: "12px",
+          gap: isMobile ? "8px" : "12px",
           pointerEvents: "none"
         }
       },
 
-      // LEFT FLOATING PANEL (368px fixed width on desktop)
+      // LEFT FLOATING PANEL (100% ON MOBILE, 368px ON DESKTOP)
       h(
         "div",
         {
           style: {
-            width: "368px",
-            maxWidth: "calc(100vw - 24px)",
+            width: isMobile ? "100%" : "368px",
+            maxWidth: isMobile ? "100%" : "calc(100vw - 24px)",
             flexShrink: 0,
             display: "flex",
             flexDirection: "column",
@@ -1558,8 +1576,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                 )
             ),
 
-        // CARD 2: COMPACT FLEET ROUTE HEATMAP SUMMARY CARD
-        h(
+        // CARD 2: COMPACT FLEET ROUTE HEATMAP SUMMARY CARD (DESKTOP ONLY — MOBILE USES TOP CHIP)
+        !isMobile && h(
           "div",
           {
             style: {
@@ -1625,13 +1643,13 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         )
       ),
 
-      // RIGHT TOP HORIZONTAL CATEGORY PILL BAR (INLINE FLEX, NEVER OVERLAPS)
+      // RIGHT TOP HORIZONTAL CATEGORY PILL BAR (FULL-WIDTH SWIPEABLE ON MOBILE)
       h(
         "div",
-        { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "6px", pointerEvents: "auto" } },
+        { style: { flex: isMobile ? "none" : 1, width: isMobile ? "100%" : "auto", minWidth: 0, display: "flex", flexDirection: "column", gap: "6px", pointerEvents: "auto" } },
         h(
           "div",
-          { style: { display: "flex", alignItems: "center", gap: "6px", overflowX: "auto", paddingBottom: "2px" } },
+          { className: "scrollbar-none", style: { display: "flex", alignItems: "center", gap: "6px", overflowX: "auto", WebkitOverflowScrolling: "touch", scrollbarWidth: "none", paddingBottom: "2px", paddingRight: "8px" } },
           PARENT_CATEGORIES.map((c) => {
             const active = categoryFilter === c.id;
             return h(
@@ -1789,7 +1807,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     // BOTTOM-LEFT GOOGLE MAPS "LAYERS" THUMBNAIL + POPOVER
     h(
       "div",
-      { style: { position: "absolute", bottom: "16px", left: "16px", zIndex: 400, display: "flex", alignItems: "flex-end", gap: "8px" } },
+      { style: { position: "absolute", bottom: isMobile ? (floatingLoc ? "225px" : "82px") : "16px", left: isMobile ? "10px" : "16px", zIndex: 400, display: "flex", alignItems: "flex-end", gap: "8px" } },
       h(
         "button",
         {
@@ -1797,8 +1815,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           onClick: () => setLayersMenuOpen((v) => !v),
           style: {
             position: "relative",
-            width: "68px",
-            height: "68px",
+            width: isMobile ? "52px" : "68px",
+            height: isMobile ? "52px" : "68px",
             borderRadius: "12px",
             overflow: "hidden",
             border: "2px solid #ffffff",
@@ -1854,10 +1872,10 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         )
     ),
 
-    // BOTTOM-RIGHT ZOOM + FIT PINS + HEATMAP LEGEND
+    // BOTTOM-RIGHT ZOOM + MY GPS + FIT PINS + HEATMAP LEGEND
     h(
       "div",
-      { style: { position: "absolute", bottom: "16px", right: "16px", zIndex: 400, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" } },
+      { style: { position: "absolute", bottom: isMobile ? (floatingLoc ? "225px" : "82px") : "16px", right: isMobile ? "10px" : "16px", zIndex: 400, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" } },
       heatmapEnabled &&
         h("div", { style: { borderRadius: "12px", backgroundColor: "#ffffff", color: "#1e293b", boxShadow: "0 2px 10px rgba(0,0,0,0.18)", border: "1px solid #e2e8f0", padding: "6px 12px", fontSize: "11px", display: "flex", alignItems: "center", gap: "8px" } },
           h("span", { style: { fontWeight: 600, color: "#64748b" } }, "Low"),
@@ -1866,23 +1884,29 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         ),
       h("button", {
         type: "button",
+        title: "Center on my live GPS",
+        onClick: locateMe,
+        style: { width: isMobile ? "40px" : "36px", height: isMobile ? "40px" : "36px", borderRadius: "12px", backgroundColor: "#ffffff", color: "#1a73e8", boxShadow: "0 2px 8px rgba(0,0,0,0.22)", border: "1px solid #e2e8f0", fontSize: "16px", cursor: "pointer" }
+      }, "📍"),
+      h("button", {
+        type: "button",
         title: "Fit all saved pins",
         onClick: fitAllPins,
-        style: { width: "36px", height: "36px", borderRadius: "10px", backgroundColor: "#ffffff", color: "#334155", boxShadow: "0 2px 8px rgba(0,0,0,0.2)", border: "1px solid #e2e8f0", fontSize: "15px", cursor: "pointer" }
+        style: { width: isMobile ? "40px" : "36px", height: isMobile ? "40px" : "36px", borderRadius: "12px", backgroundColor: "#ffffff", color: "#334155", boxShadow: "0 2px 8px rgba(0,0,0,0.2)", border: "1px solid #e2e8f0", fontSize: "15px", cursor: "pointer" }
       }, "⌖"),
-      h("div", { style: { display: "flex", flexDirection: "column", borderRadius: "10px", backgroundColor: "#ffffff", boxShadow: "0 2px 8px rgba(0,0,0,0.2)", border: "1px solid #e2e8f0", overflow: "hidden" } },
+      !isMobile && h("div", { style: { display: "flex", flexDirection: "column", borderRadius: "10px", backgroundColor: "#ffffff", boxShadow: "0 2px 8px rgba(0,0,0,0.2)", border: "1px solid #e2e8f0", overflow: "hidden" } },
         h("button", { type: "button", onClick: () => mapInstanceRef.current?.zoomIn(), style: { width: "36px", height: "32px", backgroundColor: "#ffffff", color: "#334155", fontWeight: 700, fontSize: "16px", border: "none", borderBottom: "1px solid #e2e8f0", cursor: "pointer" } }, "+"),
         h("button", { type: "button", onClick: () => mapInstanceRef.current?.zoomOut(), style: { width: "36px", height: "32px", backgroundColor: "#ffffff", color: "#334155", fontWeight: 700, fontSize: "16px", border: "none", cursor: "pointer" } }, "−")
       )
     ),
 
-    toastMsg && h("div", { style: { position: "absolute", bottom: "20px", left: "50%", transform: "translateX(-50%)", zIndex: 500, padding: "8px 16px", borderRadius: "12px", backgroundColor: "#0f172a", color: "#ffffff", fontSize: "12px", fontWeight: 600, boxShadow: "0 6px 20px rgba(0,0,0,0.3)" } }, toastMsg),
+    toastMsg && h("div", { style: { position: "absolute", bottom: isMobile ? "86px" : "20px", left: "50%", transform: "translateX(-50%)", zIndex: 500, padding: "8px 16px", borderRadius: "12px", backgroundColor: "#0f172a", color: "#ffffff", fontSize: "12px", fontWeight: 600, boxShadow: "0 6px 20px rgba(0,0,0,0.3)", whiteSpace: "nowrap", maxWidth: "calc(100vw - 24px)", overflow: "hidden", textOverflow: "ellipsis" } }, toastMsg),
 
     // Selected Autocomplete Place Card (Save to Directory or Route)
     tempPlace &&
       h(
         "div",
-        { style: { position: "absolute", bottom: "96px", left: "16px", zIndex: 400, width: "320px", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", padding: "14px", boxShadow: "0 8px 28px rgba(0,0,0,0.22)", display: "flex", flexDirection: "column", gap: "8px" } },
+        { style: { position: "absolute", bottom: isMobile ? "84px" : "96px", left: isMobile ? "10px" : "16px", right: isMobile ? "10px" : "auto", zIndex: 450, width: isMobile ? "auto" : "320px", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", padding: "14px", boxShadow: "0 8px 28px rgba(0,0,0,0.22)", display: "flex", flexDirection: "column", gap: "8px" } },
         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
           h("div", null,
             h("div", { style: { fontSize: "10px", fontWeight: 700, textTransform: "uppercase", color: "#1a73e8" } }, "Selected Map Place"),
@@ -1904,7 +1928,9 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       const linkedClients = getLinkedClientsForLoc(floatingLoc);
       return h(
         "div",
-        { style: { position: "absolute", bottom: "22px", left: "50%", transform: "translateX(-50%)", zIndex: 420, width: "370px", maxWidth: "calc(100vw - 32px)", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 32px rgba(0,0,0,0.25)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" } },
+        { style: isMobile
+          ? { position: "fixed", bottom: "76px", left: "8px", right: "8px", zIndex: 460, borderRadius: "20px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 34px rgba(0,0,0,0.28)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" }
+          : { position: "absolute", bottom: "22px", left: "50%", transform: "translateX(-50%)", zIndex: 420, width: "370px", maxWidth: "calc(100vw - 32px)", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 32px rgba(0,0,0,0.25)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" } },
         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
           h("div", null,
             h("div", { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
@@ -1942,11 +1968,16 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       );
     })(),
 
-    // Right Slide-Over Drawer when a saved location is double-clicked or View Details clicked
+    // Right Slide-Over Drawer (Desktop) / Full-Width Bottom Sheet (Mobile)
     selectedLoc &&
       h(
         "div",
-        { className: "jbc-loc-surface", style: { position: "absolute", top: "64px", right: "14px", bottom: "96px", zIndex: 400, width: "360px", maxWidth: "calc(100vw - 28px)", borderRadius: "18px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 10px 30px rgba(0,0,0,0.22)", display: "flex", flexDirection: "column", overflow: "hidden" } },
+        { className: "jbc-loc-surface", style: isMobile
+          ? { position: "fixed", left: 0, right: 0, bottom: 0, height: "85dvh", zIndex: 520, width: "100%", borderRadius: "22px 22px 0 0", backgroundColor: "#ffffff", color: "#0f172a", borderTop: "1px solid #e2e8f0", boxShadow: "0 -10px 34px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", overflow: "hidden" }
+          : { position: "absolute", top: "64px", right: "14px", bottom: "96px", zIndex: 400, width: "360px", maxWidth: "calc(100vw - 28px)", borderRadius: "18px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 10px 30px rgba(0,0,0,0.22)", display: "flex", flexDirection: "column", overflow: "hidden" } },
+        isMobile && h("div", { style: { display: "flex", justifyContent: "center", paddingTop: "8px", paddingBottom: "2px", flexShrink: 0 } },
+          h("div", { style: { width: "40px", height: "4px", borderRadius: "9999px", backgroundColor: "#cbd5e1" } })
+        ),
         h("div", { style: { padding: "14px 16px", borderBottom: "1px solid #f1f5f9", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
           h("div", null,
             h("div", { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
@@ -1959,7 +1990,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           ),
           h("button", { type: "button", onClick: () => setSelectedLoc(null), style: { background: "transparent", border: "none", color: "#64748b", fontSize: "14px", cursor: "pointer" } }, "✕")
         ),
-        h("div", { style: { flex: 1, overflowY: "auto", padding: "14px 16px", display: "flex", flexDirection: "column", gap: "12px", fontSize: "12px" } },
+        h("div", { style: { flex: 1, overflowY: "auto", padding: isMobile ? "14px 16px 86px" : "14px 16px", display: "flex", flexDirection: "column", gap: "12px", fontSize: "12px" } },
           // Action Strip: Directions, Call, Share, WhatsApp
           h("div", { style: { display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "6px" } },
             h("button", {
