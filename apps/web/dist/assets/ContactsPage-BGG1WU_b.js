@@ -2,14 +2,49 @@ import{r as h,j as e,ak as me,ad as ee,a0 as qe,ao as ae,a_ as Ne,ae as se,as as
 
 // Master Architecture for Jai Bhavani Cargo Transport CRM & Fleet Service Directory
 
-function inferLocationCategory(mainGroup = "", primaryCategory = "") {
+const CONTACT_SUBCATEGORIES = [
+  { id: "Warehouse", parent: "FREIGHT_SITE", legacy: "WAREHOUSE", icon: "/map-icons/warehouse.png" },
+  { id: "Industry", parent: "FREIGHT_SITE", legacy: "INDUSTRY", icon: "/map-icons/industry.png" },
+  { id: "Transport Hub", parent: "FREIGHT_SITE", legacy: "HUB", icon: "/map-icons/transport-hub.png" },
+  { id: "Fuel Station", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/fuel-station.png" },
+  { id: "Parking Yard", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/parking-yard.png" },
+  { id: "Weighbridge", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/weighbridge.png" },
+  { id: "Washing Bay", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/washing-bay.png" },
+  { id: "Diesel Mechanic", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/diesel-mechanic.png" },
+  { id: "Auto Electrician", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/auto-electrician.png" },
+  { id: "Tyre Shop", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/tyre-shop.png" },
+  { id: "Puncture Shop", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/puncture-shop.png" },
+  { id: "Truck Body Builder", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/body-builder.png" },
+  { id: "Mechanical Spares", parent: "SPARES_NETWORK", legacy: "SERVICE_CENTER", icon: "/map-icons/mechanical-spares.png" },
+  { id: "Battery Shop", parent: "SPARES_NETWORK", legacy: "SERVICE_CENTER", icon: "/map-icons/battery-shop.png" },
+  { id: "Lubricants Shop", parent: "SPARES_NETWORK", legacy: "SERVICE_CENTER", icon: "/map-icons/lubricants-shop.png" },
+  { id: "Broker / Transport Office", parent: "SPARES_NETWORK", legacy: "HUB", icon: "/map-icons/broker-office.png" }
+];
+const CONTACT_SUB_MAP = Object.fromEntries(CONTACT_SUBCATEGORIES.map((s) => [s.id, s]));
+
+function inferSubCategory(mainGroup = "", primaryCategory = "") {
   const txt = `${mainGroup} ${primaryCategory}`.toLowerCase();
-  if (txt.includes("fuel") || txt.includes("diesel") || txt.includes("petrol")) return "FUEL_PUMP";
-  if (txt.includes("repair") || txt.includes("mechanic") || txt.includes("electrician") || txt.includes("puncture") || txt.includes("showroom") || txt.includes("spare") || txt.includes("bodywork") || txt.includes("crane") || txt.includes("hydraulic") || txt.includes("washing") || txt.includes("service")) return "SERVICE_CENTER";
-  if (txt.includes("warehouse") || txt.includes("godown")) return "WAREHOUSE";
-  if (txt.includes("industry") || txt.includes("factory") || txt.includes("plant")) return "INDUSTRY";
-  if (txt.includes("hub")) return "HUB";
-  return "CLIENT_SITE";
+  if (txt.includes("puncture") || txt.includes("puncher")) return "Puncture Shop";
+  if (txt.includes("tyre") || txt.includes("tire")) return "Tyre Shop";
+  if (txt.includes("battery")) return "Battery Shop";
+  if (txt.includes("lubricant") || txt.includes("oil")) return "Lubricants Shop";
+  if (txt.includes("electrician")) return "Auto Electrician";
+  if (txt.includes("body") || txt.includes("welding")) return "Truck Body Builder";
+  if (txt.includes("spare") || txt.includes("parts")) return "Mechanical Spares";
+  if (txt.includes("weighbridge") || txt.includes("kanta")) return "Weighbridge";
+  if (txt.includes("washing")) return "Washing Bay";
+  if (txt.includes("parking")) return "Parking Yard";
+  if (txt.includes("fuel") || txt.includes("diesel pump") || txt.includes("petrol")) return "Fuel Station";
+  if (txt.includes("mechanic") || txt.includes("garage") || txt.includes("service") || txt.includes("repair")) return "Diesel Mechanic";
+  if (txt.includes("broker") || txt.includes("transporter")) return "Broker / Transport Office";
+  if (txt.includes("industry") || txt.includes("factory") || txt.includes("plant")) return "Industry";
+  if (txt.includes("hub")) return "Transport Hub";
+  return "Warehouse";
+}
+
+function inferLocationCategory(mainGroup = "", primaryCategory = "") {
+  const sub = inferSubCategory(mainGroup, primaryCategory);
+  return CONTACT_SUB_MAP[sub]?.legacy || "WAREHOUSE";
 }
 
 function getContactsAuthHeaders() {
@@ -37,9 +72,16 @@ async function syncContactToLocationDirectory(contactRec, opts = {}) {
   const hasUrlCoords = /(?:query=|q=|@)(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.test(String(mapUrl));
   if (!hasCoords && !hasUrlCoords) return null;
 
+  const subCat = opts.sub_category || contactRec?.sub_category || inferSubCategory(contactRec?.main_group, contactRec?.primary_category || contactRec?.contact_type);
+  const subMeta = CONTACT_SUB_MAP[subCat] || CONTACT_SUBCATEGORIES[0];
   const payload = {
     name: (contactRec?.company_name || contactRec?.organisation_name || contactRec?.contact_person || "Contact Place").trim(),
-    category: opts.category || inferLocationCategory(contactRec?.main_group, contactRec?.primary_category || contactRec?.contact_type),
+    category: opts.category || subMeta.legacy,
+    parent_category: opts.parent_category || contactRec?.parent_category || subMeta.parent,
+    sub_category: subCat,
+    truck_access_32ft: opts.truck_access_32ft || contactRec?.truck_access_32ft || "Full Bay",
+    is_24x7: opts.is_24x7 !== undefined ? Boolean(opts.is_24x7) : Boolean(contactRec?.is_24x7),
+    specialty_tags: opts.specialty_tags !== undefined ? opts.specialty_tags : (contactRec?.specialty_tags || ""),
     ...(hasCoords ? { lat, lng } : {}),
     google_maps_url: mapUrl,
     google_place_id: opts.place_id || contactRec?.place_id || null,
@@ -53,7 +95,7 @@ async function syncContactToLocationDirectory(contactRec, opts = {}) {
 
   const existingLocId = opts.linked_location_id || contactRec?.linked_location_id || "";
   const url = existingLocId ? `/api/locations/${encodeURIComponent(existingLocId)}` : "/api/locations";
-  const method = existingLocId ? "PUT" : "POST";
+  const method = existingLocId ? "PATCH" : "POST";
   let res = await fetch(url, {
     method,
     headers: { "Content-Type": "application/json", ...getContactsAuthHeaders() },
@@ -689,6 +731,10 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
   const [pinPickerOpen, setPinPickerOpen] = useState(false);
   const [addToLocationDir, setAddToLocationDir] = useState(false);
   const [locationDirCat, setLocationDirCat] = useState("SERVICE_CENTER");
+  const [locationSubCat, setLocationSubCat] = useState("Diesel Mechanic");
+  const [truckAccess32ft, setTruckAccess32ft] = useState("Full Bay");
+  const [is24x7, setIs24x7] = useState(false);
+  const [specialtyTags, setSpecialtyTags] = useState("");
   const [mainGroup, setMainGroup] = useState("Fleet Repairs & Services");
   const [primaryCategory, setPrimaryCategory] = useState("Mechanic");
   const [secondaryCategories, setSecondaryCategories] = useState([]);
@@ -740,6 +786,10 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
       setInternalNotes(cleanNotes);
       setAddToLocationDir(Boolean(contact.linked_location_id));
       setLocationDirCat(inferLocationCategory(contact.main_group, contact.primary_category || contact.contact_type));
+      setLocationSubCat(contact.sub_category || inferSubCategory(contact.main_group, contact.primary_category || contact.contact_type));
+      setTruckAccess32ft(contact.truck_access_32ft || "Full Bay");
+      setIs24x7(Boolean(contact.is_24x7));
+      setSpecialtyTags(Array.isArray(contact.specialty_tags) ? contact.specialty_tags.join(", ") : (contact.specialty_tags || ""));
     } else {
       setCompanyName("");
       setOrganisationName("");
@@ -881,10 +931,16 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
         savedRec = await pb.collection("contacts").create(payload, { $autoCancel: false });
         toast.success(`Contact "${companyName}" created successfully!`);
       }
-      if (addToLocationDir && savedRec) {
+      if ((addToLocationDir || (pinCoords.lat && pinCoords.lng) || (mapUrl && /@|query=|q=/.test(mapUrl))) && savedRec) {
         try {
+          const subMeta = CONTACT_SUB_MAP[locationSubCat] || CONTACT_SUBCATEGORIES[0];
           const syncedLoc = await syncContactToLocationDirectory(savedRec, {
-            category: locationDirCat,
+            category: subMeta.legacy || locationDirCat,
+            parent_category: subMeta.parent,
+            sub_category: subMeta.id,
+            truck_access_32ft: truckAccess32ft,
+            is_24x7: is24x7,
+            specialty_tags: specialtyTags,
             lat: pinCoords.lat,
             lng: pinCoords.lng,
             place_id: pinCoords.place_id,
@@ -1137,19 +1193,39 @@ function ka({ isOpen, onClose, contact, onSuccess, imports }) {
               /* @__PURE__ */ jsx("input", { type: "checkbox", checked: addToLocationDir, onChange: (e2) => {
                 const checked = e2.target.checked;
                 setAddToLocationDir(checked);
-                if (checked) setLocationDirCat(inferLocationCategory(mainGroup, primaryCategory));
+                if (checked) {
+                  setLocationDirCat(inferLocationCategory(mainGroup, primaryCategory));
+                  setLocationSubCat(inferSubCategory(mainGroup, primaryCategory));
+                }
               }, className: "rounded text-cyan-400 focus:ring-0" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-cyan-300", children: "📍 Also Add / Sync to Locations Directory Map" })
             ] }),
-            addToLocationDir && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-              /* @__PURE__ */ jsx("span", { className: "text-[11px] text-slate-400 shrink-0", children: "Map Category:" }),
-              /* @__PURE__ */ jsxs("select", { value: locationDirCat, onChange: (e2) => setLocationDirCat(e2.target.value), className: "flex-1 h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200", children: [
-                /* @__PURE__ */ jsx("option", { value: "SERVICE_CENTER", children: "🔧 Service Center / Mechanic" }),
-                /* @__PURE__ */ jsx("option", { value: "WAREHOUSE", children: "🏭 Warehouse" }),
-                /* @__PURE__ */ jsx("option", { value: "HUB", children: "🚚 Transport Hub" }),
-                /* @__PURE__ */ jsx("option", { value: "FUEL_PUMP", children: "⛽ Fuel Pump" }),
-                /* @__PURE__ */ jsx("option", { value: "INDUSTRY", children: "🏗️ Industry / Factory" }),
-                /* @__PURE__ */ jsx("option", { value: "CLIENT_SITE", children: "🏢 Client Site" })
+            /* @__PURE__ */ jsxs("div", { className: "space-y-2 pt-1", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+                /* @__PURE__ */ jsx("img", { src: (CONTACT_SUB_MAP[locationSubCat] || CONTACT_SUBCATEGORIES[0]).icon, alt: locationSubCat, className: "w-4 h-4 object-contain shrink-0" }),
+                /* @__PURE__ */ jsx("span", { className: "text-[11px] text-slate-400 shrink-0", children: "Map Category:" }),
+                /* @__PURE__ */ jsxs("select", { value: locationSubCat, onChange: (e2) => {
+                  const subId = e2.target.value;
+                  setLocationSubCat(subId);
+                  if (CONTACT_SUB_MAP[subId]) setLocationDirCat(CONTACT_SUB_MAP[subId].legacy);
+                }, className: "flex-1 h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200", children: [
+                  /* @__PURE__ */ jsx("optgroup", { label: "Freight Sites", children: CONTACT_SUBCATEGORIES.filter((s) => s.parent === "FREIGHT_SITE").map((s) => /* @__PURE__ */ jsx("option", { value: s.id, children: s.id }, s.id)) }),
+                  /* @__PURE__ */ jsx("optgroup", { label: "Fuel & Stops", children: CONTACT_SUBCATEGORIES.filter((s) => s.parent === "FUEL_PARKING").map((s) => /* @__PURE__ */ jsx("option", { value: s.id, children: s.id }, s.id)) }),
+                  /* @__PURE__ */ jsx("optgroup", { label: "Repair & Service", children: CONTACT_SUBCATEGORIES.filter((s) => s.parent === "REPAIR_SERVICE").map((s) => /* @__PURE__ */ jsx("option", { value: s.id, children: s.id }, s.id)) }),
+                  /* @__PURE__ */ jsx("optgroup", { label: "Spares & Network", children: CONTACT_SUBCATEGORIES.filter((s) => s.parent === "SPARES_NETWORK").map((s) => /* @__PURE__ */ jsx("option", { value: s.id, children: s.id }, s.id)) })
+                ] })
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2", children: [
+                /* @__PURE__ */ jsxs("select", { value: truckAccess32ft, onChange: (e2) => setTruckAccess32ft(e2.target.value), className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200", children: [
+                  /* @__PURE__ */ jsx("option", { value: "Full Bay", children: "32ft: Full Bay" }),
+                  /* @__PURE__ */ jsx("option", { value: "Highway Shoulder", children: "32ft: Highway Shoulder" }),
+                  /* @__PURE__ */ jsx("option", { value: "Two-Wheeler Pickup Only", children: "Two-Wheeler Pickup Only" })
+                ] }),
+                /* @__PURE__ */ jsx("input", { value: specialtyTags, onChange: (e2) => setSpecialtyTags(e2.target.value), placeholder: "Tags (e.g. BharatBenz, BS6)", className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200" }),
+                /* @__PURE__ */ jsxs("label", { className: "flex items-center gap-1.5 h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 cursor-pointer", children: [
+                  /* @__PURE__ */ jsx("input", { type: "checkbox", checked: is24x7, onChange: (e2) => setIs24x7(e2.target.checked), className: "rounded text-emerald-400" }),
+                  /* @__PURE__ */ jsx("span", null, "24/7 Open")
+                ] })
               ] })
             ] })
           ] })

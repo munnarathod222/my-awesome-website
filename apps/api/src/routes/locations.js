@@ -9,6 +9,7 @@ import {
   autocompletePlaces,
   getDrivingDirections,
   syncLocationsFromRoutes,
+  getVendorHistory,
 } from '../services/locationsService.js';
 import { requireVerifiedWorkforceAuth } from '../middleware/workforceAuth.js';
 
@@ -92,6 +93,15 @@ router.patch('/:id', async (req, res) => {
     return res.json({ success: true, data: updated });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/:id/vendor-history', async (req, res) => {
+  try {
+    const data = await getVendorHistory(req.params.id);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, error: err.message });
   }
 });
 
