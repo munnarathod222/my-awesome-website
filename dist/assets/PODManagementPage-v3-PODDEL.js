@@ -153,12 +153,19 @@ function LorryReceiptsPodHubPage() {
   const [courierForm, setCourierForm] = useState({
     partner: "DTDC",
     awb: "",
-    date: (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
+    date: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })(),
     recipient: "",
     notes: "",
+    charges: "",
+    paymentMethod: "Cash",
     isDelivered: false
   });
   const [savingCourier, setSavingCourier] = useState(false);
+  const [multiPodExpanded, setMultiPodExpanded] = useState(false);
+  const [batchSlipModalOpen, setBatchSlipModalOpen] = useState(false);
+  const [batchSlipSearch, setBatchSlipSearch] = useState("");
+  const [batchSelectedIds, setBatchSelectedIds] = useState([]);
+  const [batchGroupByAddr, setBatchGroupByAddr] = useState(false);
   const [bundledTripIds, setBundledTripIds] = useState([]);
   const [extraLrInput, setExtraLrInput] = useState("");
   const [selectedTripIds, setSelectedTripIds] = useState([]);
@@ -856,16 +863,20 @@ function LorryReceiptsPodHubPage() {
   const handleOpenCourierModal = async (trip) => {
     setBundledTripIds([]);
     setExtraLrInput("");
+    setMultiPodExpanded(false);
     setCourierModalTrip(trip);
     setShowAddCourierAddr(false);
     const cl = getClientForTrip(trip);
     const client = getClientName(trip);
+    const todayLocal = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
     setCourierForm({
       partner: trip.pod_courier_partner || trip.hpod_courier_name || "DTDC",
       awb: trip.pod_courier_awb || trip.hpod_tracking_number || "",
-      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
+      date: trip.pod_courier_date || (trip.hpod_couriered_date ? trip.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || todayLocal,
       recipient: trip.pod_courier_recipient || (client ? client + " Billing Desk" : ""),
       notes: trip.pod_courier_notes || "",
+      charges: trip.pod_courier_charges ? String(trip.pod_courier_charges) : "",
+      paymentMethod: trip.pod_courier_payment_method || "Cash",
       isDelivered: trip.pod_hardcopy_status === "Delivered to Client" || trip.hpod_status === "Delivered to Hub"
     });
     setLoadingCourierAddresses(true);
@@ -986,12 +997,15 @@ function LorryReceiptsPodHubPage() {
     try {
       const isDel = courierForm.isDelivered;
       const awbTrimmed = courierForm.awb.trim();
+      const chargesAmt = Number(courierForm.charges) || 0;
       const updateData = {
         pod_courier_partner: courierForm.partner,
         pod_courier_awb: awbTrimmed,
         pod_courier_date: courierForm.date,
         pod_courier_recipient: courierForm.recipient.trim(),
         pod_courier_notes: courierForm.notes.trim(),
+        pod_courier_charges: chargesAmt,
+        pod_courier_payment_method: courierForm.paymentMethod || "Cash",
         pod_hardcopy_status: isDel ? "Delivered to Client" : awbTrimmed ? "Couriered" : "Pending Courier",
         hpod_courier_name: courierForm.partner,
         hpod_tracking_number: awbTrimmed,
@@ -1002,10 +1016,47 @@ function LorryReceiptsPodHubPage() {
         updateData.pod_courier_delivered_date = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
       }
       const targetIds = Array.from(new Set([courierModalTrip.id, ...bundledTripIds]));
-      await Promise.all(targetIds.map((tid) => pb.collection("trip_logs").update(tid, updateData)));
+      await Promise.all(targetIds.map((tid) => pb.collection("trip_logs").update(tid, updateData).catch(async () => {
+        const { pod_courier_charges: _c, pod_courier_payment_method: _pm, ...fallbackData } = updateData;
+        return pb.collection("trip_logs").update(tid, fallbackData);
+      })));
+      let expenseLogged = false;
+      if (chargesAmt > 0) {
+        try {
+          const refKey = `[COURIER_POD_REF:${courierModalTrip.id}]`;
+          const todayLocal = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+          const dStr = courierForm.date || todayLocal;
+          const dtLocal = new Date(`${dStr}T12:00:00`);
+          const expDateIso = isNaN(dtLocal.getTime()) ? new Date().toISOString() : dtLocal.toISOString();
+          const tripTag = courierModalTrip.trip_id || courierModalTrip.lr_number || courierModalTrip.truck_number || "";
+          const expPayload = {
+            amount: chargesAmt,
+            date: expDateIso,
+            category: "Regular",
+            subcategory: "Courier / POD",
+            description: `POD Courier (${courierForm.partner})${awbTrimmed ? " - AWB " + awbTrimmed : ""}${tripTag ? " [" + tripTag + "]" : ""}`,
+            payment_method: courierForm.paymentMethod || "Cash",
+            status: "Approved",
+            truck_id: courierModalTrip.truck_id || "",
+            notes: `${refKey}${courierForm.notes.trim() ? " " + courierForm.notes.trim() : ""}`
+          };
+          const existingExp = await pb.collection("expenses").getList(1, 1, { filter: `notes ~ "${refKey}"`, $autoCancel: false }).catch(() => ({ items: [] }));
+          if (existingExp.items && existingExp.items.length > 0) {
+            await pb.collection("expenses").update(existingExp.items[0].id, expPayload, { $autoCancel: false });
+          } else {
+            await pb.collection("expenses").create(expPayload, { $autoCancel: false });
+          }
+          expenseLogged = true;
+        } catch (expErr) {
+          console.warn("Courier expense auto-sync notice:", expErr?.message || expErr);
+        }
+      }
       const idSet = new Set(targetIds);
       setTrips((prev) => prev.map((t) => idSet.has(t.id) ? { ...t, ...updateData } : t));
-      toast.success(targetIds.length > 1 ? `Courier AWB saved across ${targetIds.length} bundled trips!` : "Courier tracking updated for " + (courierModalTrip.trip_id || courierModalTrip.truck_number || "trip"));
+      toast.success(
+        (targetIds.length > 1 ? `Courier AWB saved across ${targetIds.length} bundled trips!` : "Courier tracking updated for " + (courierModalTrip.trip_id || courierModalTrip.truck_number || "trip")) +
+        (expenseLogged ? ` • ₹${chargesAmt} logged to Expenses` : "")
+      );
       setCourierModalTrip(null);
       setBundledTripIds([]);
       setExtraLrInput("");
@@ -1568,6 +1619,14 @@ function LorryReceiptsPodHubPage() {
       },
       /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3.5 h-3.5 mr-1.5" }),
       "Refresh"
+    ), /* @__PURE__ */ React.createElement(
+      Button,
+      {
+        onClick: () => { setBatchSelectedIds(selectedTripIds.length ? [...selectedTripIds] : []); setBatchSlipSearch(""); setBatchSlipModalOpen(true); },
+        variant: "outline",
+        className: "rounded-xl border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 cursor-pointer text-xs h-10 px-3.5 font-bold"
+      },
+      "\u{1F5A8}\uFE0F Print Address Slips"
     ), /* @__PURE__ */ React.createElement(
       Button,
       {
@@ -3368,68 +3427,111 @@ function LorryReceiptsPodHubPage() {
       ),
       /* @__PURE__ */ React.createElement(
         "div",
-        { className: "space-y-2.5 p-3 rounded-xl bg-slate-900/70 border border-slate-800" },
+        { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
         /* @__PURE__ */ React.createElement(
           "div",
-          { className: "flex items-center justify-between" },
-          /* @__PURE__ */ React.createElement("label", { className: "text-[11px] font-bold uppercase text-amber-400" }, "Multi-POD Packet Bundling"),
-          /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-400 font-mono" }, `${1 + bundledTripIds.length} Trip(s) Linked`)
-        ),
-        /* @__PURE__ */ React.createElement(
-          "div",
-          null,
-          /* @__PURE__ */ React.createElement("label", { className: "text-[10px] font-bold uppercase text-slate-400 block mb-1" }, "Additional LR / Client Ref #s (comma-separated)"),
+          { className: "space-y-1" },
+          /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 flex items-center justify-between" },
+            /* @__PURE__ */ React.createElement("span", null, "Courier POD Charges (₹):"),
+            /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-normal text-emerald-400" }, "Auto-adds to Expenses")
+          ),
           /* @__PURE__ */ React.createElement("input", {
-            type: "text",
-            value: extraLrInput,
-            onChange: (e) => setExtraLrInput(e.target.value),
-            placeholder: "e.g. 360074815, 360074822",
-            className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder:text-slate-600"
+            type: "number",
+            min: "0",
+            step: "1",
+            value: courierForm.charges || "",
+            onChange: (e) => setCourierForm({ ...courierForm, charges: e.target.value }),
+            placeholder: "e.g. 120 (Optional)",
+            className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
           })
         ),
-        (() => {
-          const currentClient = (courierModalTrip?.client_name || courierModalTrip?.clientName || "").trim().toLowerCase();
-          const siblingTrips = (trips || []).filter((t) => {
-            if (!t || t.id === courierModalTrip?.id) return false;
-            const cName = (t.client_name || t.clientName || "").trim().toLowerCase();
-            return currentClient ? cName === currentClient : true;
-          }).slice(0, 12);
-          if (siblingTrips.length === 0) return null;
-          return /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "space-y-1" },
+          /* @__PURE__ */ React.createElement("label", { className: "text-xs font-bold text-slate-300 block" }, "Charges Payment Mode:"),
+          /* @__PURE__ */ React.createElement("select", {
+            value: courierForm.paymentMethod || "Cash",
+            onChange: (e) => setCourierForm({ ...courierForm, paymentMethod: e.target.value }),
+            className: "w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none"
+          }, ["Cash", "UPI", "Bank Transfer", "Card"].map((pm) => /* @__PURE__ */ React.createElement("option", { key: pm, value: pm }, pm)))
+        )
+      ),
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "p-3 rounded-xl bg-slate-900/70 border border-slate-800" },
+        /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => setMultiPodExpanded((p) => !p),
+            className: "w-full flex items-center justify-between text-left cursor-pointer"
+          },
+          /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-bold uppercase text-amber-400 flex items-center gap-1.5" },
+            /* @__PURE__ */ React.createElement("span", null, multiPodExpanded ? "▾" : "▸"),
+            "Multi-POD Packet Bundling"
+          ),
+          /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-300 font-mono px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700" }, `${1 + bundledTripIds.length} Trip(s) Linked`)
+        ),
+        multiPodExpanded && /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "space-y-2.5 pt-2.5 mt-2.5 border-t border-slate-800/80" },
+          /* @__PURE__ */ React.createElement(
             "div",
             null,
-            /* @__PURE__ */ React.createElement("label", { className: "text-[10px] font-bold uppercase text-slate-400 block mb-1" }, "Link Other Trips in Same Courier Packet"),
-            /* @__PURE__ */ React.createElement(
+            /* @__PURE__ */ React.createElement("label", { className: "text-[10px] font-bold uppercase text-slate-400 block mb-1" }, "Additional LR / Client Ref #s (comma-separated)"),
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              value: extraLrInput,
+              onChange: (e) => setExtraLrInput(e.target.value),
+              placeholder: "e.g. 360074815, 360074822",
+              className: "w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder:text-slate-600"
+            })
+          ),
+          (() => {
+            const currentClient = (courierModalTrip?.client_name || courierModalTrip?.clientName || "").trim().toLowerCase();
+            const siblingTrips = (trips || []).filter((t) => {
+              if (!t || t.id === courierModalTrip?.id) return false;
+              const cName = (t.client_name || t.clientName || "").trim().toLowerCase();
+              return currentClient ? cName === currentClient : true;
+            }).slice(0, 15);
+            if (siblingTrips.length === 0) return null;
+            return /* @__PURE__ */ React.createElement(
               "div",
-              { className: "max-h-28 overflow-y-auto space-y-1 pr-1" },
-              siblingTrips.map((st) => {
-                const checked = bundledTripIds.includes(st.id);
-                const stLr = st.lr_number || st.lrNumber || st.client_ref_number || st.trip_number || `TRIP-${String(st.id).slice(-4)}`;
-                const stTrip = st.trip_number || `TRIP-${String(st.id).slice(-4)}`;
-                return /* @__PURE__ */ React.createElement(
-                  "label",
-                  { key: st.id, className: `flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[11px] cursor-pointer ${checked ? "bg-amber-500/10 border-amber-500/40 text-amber-200" : "bg-slate-950/60 border-slate-800/80 text-slate-300 hover:border-slate-700"}` },
-                  /* @__PURE__ */ React.createElement(
-                    "span",
-                    { className: "flex items-center gap-2 truncate" },
-                    /* @__PURE__ */ React.createElement("input", {
-                      type: "checkbox",
-                      checked,
-                      onChange: (e) => {
-                        if (e.target.checked) setBundledTripIds((prev) => Array.from(new Set([...prev, st.id])));
-                        else setBundledTripIds((prev) => prev.filter((id) => id !== st.id));
-                      },
-                      className: "rounded border-slate-700 text-amber-500 focus:ring-0"
-                    }),
-                    /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, stLr),
-                    /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, stTrip)
-                  ),
-                  /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-500 truncate max-w-[130px]" }, `${st.origin || ""} → ${st.destination || ""}`)
-                );
-              })
-            )
-          );
-        })()
+              null,
+              /* @__PURE__ */ React.createElement("label", { className: "text-[10px] font-bold uppercase text-slate-400 block mb-1" }, "Link Other Trips in Same Courier Packet"),
+              /* @__PURE__ */ React.createElement(
+                "div",
+                { className: "max-h-32 overflow-y-auto space-y-1 pr-1" },
+                siblingTrips.map((st) => {
+                  const checked = bundledTripIds.includes(st.id);
+                  const stTrip = st.trip_id || st.trip_number || `TRIP-${String(st.id).slice(-4)}`;
+                  const stLr = st.lr_number || st.lrNumber || st.client_trip_id || st.client_ref_number || "";
+                  const stRoute = st.route || `${st.origin || ""} → ${st.destination || ""}`;
+                  return /* @__PURE__ */ React.createElement(
+                    "label",
+                    { key: st.id, className: `flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[11px] cursor-pointer ${checked ? "bg-amber-500/10 border-amber-500/40 text-amber-200" : "bg-slate-950/60 border-slate-800/80 text-slate-300 hover:border-slate-700"}` },
+                    /* @__PURE__ */ React.createElement(
+                      "span",
+                      { className: "flex items-center gap-2 truncate" },
+                      /* @__PURE__ */ React.createElement("input", {
+                        type: "checkbox",
+                        checked,
+                        onChange: (e) => {
+                          if (e.target.checked) setBundledTripIds((prev) => Array.from(new Set([...prev, st.id])));
+                          else setBundledTripIds((prev) => prev.filter((id) => id !== st.id));
+                        },
+                        className: "rounded border-slate-700 text-amber-500 focus:ring-0"
+                      }),
+                      /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, stTrip),
+                      stLr && /* @__PURE__ */ React.createElement("span", { className: "text-slate-400 font-mono text-[10px]" }, `LR: ${stLr}`)
+                    ),
+                    /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-500 truncate max-w-[150px]" }, stRoute)
+                  );
+                })
+              )
+            );
+          })()
+        )
       ),
       /* @__PURE__ */ React.createElement(
         "label",
@@ -3528,6 +3630,130 @@ function LorryReceiptsPodHubPage() {
           className: "rounded-xl border-slate-700 text-slate-300 hover:bg-slate-800 px-3 py-2 cursor-pointer"
         },
         "Clear"
+      )
+    ),
+    batchSlipModalOpen && /* @__PURE__ */ React.createElement(
+      "div",
+      { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        { className: "w-full max-w-2xl rounded-2xl bg-slate-950 border border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]" },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900" },
+          /* @__PURE__ */ React.createElement("div", null,
+            /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-white text-sm" }, "\u{1F5A8}\uFE0F Print Multiple POD Address Slips on One Page"),
+            /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-0.5" }, "Select PODs across different clients & addresses — prints up to 4 slips per A4 page.")
+          ),
+          /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setBatchSlipModalOpen(false), className: "text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer" }, "✕")
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "p-4 border-b border-slate-800/80 space-y-2.5 bg-slate-900/40" },
+          /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+            /* @__PURE__ */ React.createElement("input", {
+              type: "text",
+              value: batchSlipSearch,
+              onChange: (e) => setBatchSlipSearch(e.target.value),
+              placeholder: "Search Trip ID, LR #, Client Name, or Route...",
+              className: "flex-1 min-w-[200px] h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+            }),
+            /* @__PURE__ */ React.createElement("button", {
+              type: "button",
+              onClick: () => {
+                const q = batchSlipSearch.trim().toLowerCase();
+                const vis = (trips || []).filter((t) => !q || String(t.trip_id || "").toLowerCase().includes(q) || String(getLrNumber(t) || "").toLowerCase().includes(q) || String(getClientName(t) || "").toLowerCase().includes(q) || String(t.route || "").toLowerCase().includes(q));
+                setBatchSelectedIds(vis.slice(0, 40).map((t) => t.id));
+              },
+              className: "h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+            }, "Select Visible"),
+            /* @__PURE__ */ React.createElement("button", {
+              type: "button",
+              onClick: () => setBatchSelectedIds([]),
+              className: "h-9 px-3 rounded-xl border border-slate-800 hover:bg-slate-800 text-xs font-bold text-slate-400 cursor-pointer"
+            }, "Clear")
+          ),
+          /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs" },
+            /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-2 text-slate-300 cursor-pointer select-none" },
+              /* @__PURE__ */ React.createElement("input", {
+                type: "checkbox",
+                checked: batchGroupByAddr,
+                onChange: (e) => setBatchGroupByAddr(e.target.checked),
+                className: "rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-0"
+              }),
+              /* @__PURE__ */ React.createElement("span", null, "Group identical client addresses into 1 slip (uncheck for 1 slip per POD)")
+            ),
+            /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-blue-400" }, `${batchSelectedIds.length} Selected`)
+          )
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex-1 overflow-y-auto p-4 space-y-1.5" },
+          (() => {
+            const q = batchSlipSearch.trim().toLowerCase();
+            const list = (trips || []).filter((t) => !q || String(t.trip_id || "").toLowerCase().includes(q) || String(getLrNumber(t) || "").toLowerCase().includes(q) || String(getClientName(t) || "").toLowerCase().includes(q) || String(t.route || "").toLowerCase().includes(q)).slice(0, 80);
+            if (list.length === 0) return /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center text-xs text-slate-500" }, "No matching trips found.");
+            return list.map((tr) => {
+              const isChk = batchSelectedIds.includes(tr.id);
+              const cl = getClientForTrip(tr);
+              const cName = getClientName(tr);
+              const addrPreview = [cl?.address || tr.destination, cl?.city, cl?.pincode || cl?.postal_code].filter(Boolean).join(", ");
+              const lrVal = getLrNumber(tr);
+              return /* @__PURE__ */ React.createElement(
+                "label",
+                { key: tr.id, className: `flex items-start justify-between gap-3 p-2.5 rounded-xl border text-xs cursor-pointer transition ${isChk ? "bg-blue-500/10 border-blue-500/40" : "bg-slate-900/60 border-slate-800/80 hover:border-slate-700"}` },
+                /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2.5 min-w-0" },
+                  /* @__PURE__ */ React.createElement("input", {
+                    type: "checkbox",
+                    checked: isChk,
+                    onChange: (e) => {
+                      if (e.target.checked) setBatchSelectedIds((prev) => Array.from(new Set([...prev, tr.id])));
+                      else setBatchSelectedIds((prev) => prev.filter((id) => id !== tr.id));
+                    },
+                    className: "mt-0.5 rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-0"
+                  }),
+                  /* @__PURE__ */ React.createElement("div", { className: "min-w-0" },
+                    /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" },
+                      /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, tr.trip_id || `TRIP-${String(tr.id).slice(-4)}`),
+                      lrVal && /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300" }, `LR: ${lrVal}`),
+                      /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white truncate" }, cName)
+                    ),
+                    /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400 truncate mt-0.5" }, addrPreview || tr.route || "Address from client profile")
+                  )
+                ),
+                /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-slate-500 shrink-0" }, tr.truck_number || "")
+              );
+            });
+          })()
+        ),
+        /* @__PURE__ */ React.createElement(
+          "div",
+          { className: "flex items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900" },
+          /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setBatchSlipModalOpen(false), className: "px-4 py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer" }, "Cancel"),
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            disabled: batchSelectedIds.length === 0,
+            onClick: () => {
+              const chosen = (trips || []).filter((t) => batchSelectedIds.includes(t.id));
+              if (chosen.length === 0) return;
+              if (!batchGroupByAddr) {
+                setSlipPreviewGroups(chosen.map((tr) => ({ trips: [tr], extraLrs: "", form: null, addrObj: null })));
+              } else {
+                const gm = new Map();
+                chosen.forEach((tr) => {
+                  const cl = getClientForTrip(tr);
+                  const k = [getClientName(tr), cl?.address || tr.destination || "", cl?.city || "", cl?.pincode || cl?.postal_code || ""].join("|").toLowerCase().trim();
+                  if (!gm.has(k)) gm.set(k, []);
+                  gm.get(k).push(tr);
+                });
+                setSlipPreviewGroups(Array.from(gm.values()).map((grp) => ({ trips: grp, extraLrs: "", form: null, addrObj: null })));
+              }
+              setSlipLayout("a4_4up");
+              setBatchSlipModalOpen(false);
+            },
+            className: "px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer"
+          }, `\u{1F5A8}\uFE0F Preview & Print (${batchSelectedIds.length})`)
+        )
       )
     ),
     Array.isArray(slipPreviewGroups) && slipPreviewGroups.length > 0 && /* @__PURE__ */ React.createElement(
