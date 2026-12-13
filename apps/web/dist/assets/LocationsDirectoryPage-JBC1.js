@@ -199,8 +199,9 @@ function loadLeaflet() {
         .jbc-pin-wrap:hover .jbc-pin-label{opacity:1;}
         .jbc-cluster-2026{display:flex;align-items:center;justify-content:center;border-radius:9999px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;font-weight:800;font-size:13px;border:2.5px solid #fff;box-shadow:0 8px 22px rgba(15,23,42,0.4);transition:transform .18s cubic-bezier(.22,1,.36,1);}
         .jbc-cluster-2026:hover{transform:scale(1.1);}
-        .jbc-loc-modal input:not([type="checkbox"]):not([type="radio"]),.jbc-loc-modal select,.jbc-loc-modal textarea{background-color:#ffffff !important;color:#0f172a !important;border:1px solid #cbd5e1 !important;color-scheme:light;}
-        .jbc-loc-modal input::placeholder,.jbc-loc-modal textarea::placeholder{color:#94a3b8 !important;}
+        .jbc-loc-modal input:not([type="checkbox"]):not([type="radio"]),.jbc-loc-modal select,.jbc-loc-modal textarea,.jbc-loc-surface input:not([type="checkbox"]):not([type="radio"]),.jbc-loc-surface select,.jbc-loc-surface textarea{background-color:#ffffff !important;color:#0f172a !important;border:1px solid #cbd5e1 !important;color-scheme:light;}
+        .jbc-loc-modal input::placeholder,.jbc-loc-modal textarea::placeholder,.jbc-loc-surface input::placeholder,.jbc-loc-surface textarea::placeholder{color:#94a3b8 !important;}
+        .jbc-loc-search-input{background-color:#f8fafc !important;color:#0f172a !important;border:1px solid #e2e8f0 !important;color-scheme:light;}
       `;
       document.head.appendChild(st);
     }
@@ -741,10 +742,6 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     });
     cluster.addTo(map);
     markersRef.current.push(cluster);
-
-    if (bounds.length > 0 && !selectedLoc && !floatingLoc && !heatmapEnabled && !routeResult) {
-      map.fitBounds(bounds, { padding: [80, 80], maxZoom: 11 });
-    }
   }, [visibleLocations, mapReady]);
 
   // Smooth Canvas Heatmap + Sleek Highway Lines
@@ -1191,6 +1188,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           ? h(
               "div",
               {
+                className: "jbc-loc-surface",
                 style: {
                   pointerEvents: "auto",
                   backgroundColor: "#ffffff",
@@ -1226,6 +1224,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                   },
                   onFocus: () => { if (searchResults.saved.length || searchResults.places.length) setSearchOpen(true); },
                   placeholder: "Search warehouses, cities or places...",
+                  className: "jbc-loc-search-input",
                   style: {
                     flex: 1,
                     backgroundColor: "#ffffff",
@@ -1919,24 +1918,26 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           ),
           h("button", { type: "button", onClick: () => { setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { border: "none", background: "transparent", color: "#64748b", cursor: "pointer", fontSize: "14px" } }, "✕")
         ),
-        loadContactMenuOpen && linkedClients.length > 0 && h("div", { style: { borderRadius: "10px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "8px", display: "flex", flexDirection: "column", gap: "5px", maxHeight: "150px", overflowY: "auto" } },
+        loadContactMenuOpen && linkedClients.length > 0 && h("div", { style: { borderRadius: "10px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "8px", display: "flex", flexDirection: "column", gap: "5px", maxHeight: "175px", overflowY: "auto" } },
           h("div", { style: { fontSize: "10px", fontWeight: 800, textTransform: "uppercase", color: "#4338ca" } }, "Select Broker / Client to Call for Load"),
-          linkedClients.map((cl) => h("div", { key: cl.id, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", backgroundColor: "#ffffff", padding: "5px 8px", borderRadius: "8px", border: "1px solid #e2e8f0" } },
+          linkedClients.map((cl) => h("div", { key: cl.id, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", backgroundColor: "#ffffff", padding: "6px 8px", borderRadius: "8px", border: "1px solid #e2e8f0" } },
             h("div", { style: { minWidth: 0, flex: 1 } },
               h("div", { style: { fontSize: "11px", fontWeight: 700, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cl.name),
               h("div", { style: { fontSize: "10px", color: "#64748b" } }, [cl.contact_person, cl.phone || "No phone saved"].filter(Boolean).join(" · "))
             ),
             cl.phone
-              ? h("a", { href: `tel:${cl.phone}`, style: { padding: "4px 10px", borderRadius: "8px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, shrink: 0 } }, "📞 Call")
-              : h("span", { style: { fontSize: "10px", color: "#94a3b8" } }, "No #")
+              ? h("a", { href: `tel:${cl.phone}`, style: { padding: "4px 10px", borderRadius: "8px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 } }, "📞 Call")
+              : h("span", { style: { fontSize: "10px", color: "#94a3b8", whiteSpace: "nowrap" } }, "No #")
           ))
         ),
-        h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-          fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, minWidth: "90px", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
-          linkedClients.length > 0 && h("button", { type: "button", onClick: () => setLoadContactMenuOpen((v) => !v), style: { flex: 1, minWidth: "110px", padding: "7px 8px", borderRadius: "10px", backgroundColor: loadContactMenuOpen ? "#0f172a" : "#0ea5e9", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, `📞 Contact for Load (${linkedClients.length})`),
-          phone && h("a", { href: `tel:${phone}`, style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "📞 Gate"),
-          h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "💬 WhatsApp"),
-          h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { flex: 1, padding: "7px 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "Details →")
+        h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+          linkedClients.length > 0 && h("button", { type: "button", onClick: () => setLoadContactMenuOpen((v) => !v), style: { width: "100%", height: "34px", padding: "0 12px", borderRadius: "10px", backgroundColor: loadContactMenuOpen ? "#0f172a" : "#0ea5e9", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", whiteSpace: "nowrap" } }, `📞 Contact for Load (${linkedClients.length}) ${loadContactMenuOpen ? "▴" : "▾"}`),
+          h("div", { style: { display: "flex", gap: "6px" } },
+            fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🚛 Trip"),
+            phone && h("a", { href: `tel:${phone}`, style: { flex: 1, height: "34px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap" } }, "📞 Gate"),
+            h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, height: "34px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap" } }, "💬 WA"),
+            h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "Details →")
+          )
         )
       );
     })(),
@@ -1945,7 +1946,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     selectedLoc &&
       h(
         "div",
-        { style: { position: "absolute", top: "64px", right: "14px", bottom: "96px", zIndex: 400, width: "360px", maxWidth: "calc(100vw - 28px)", borderRadius: "18px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 10px 30px rgba(0,0,0,0.22)", display: "flex", flexDirection: "column", overflow: "hidden" } },
+        { className: "jbc-loc-surface", style: { position: "absolute", top: "64px", right: "14px", bottom: "96px", zIndex: 400, width: "360px", maxWidth: "calc(100vw - 28px)", borderRadius: "18px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 10px 30px rgba(0,0,0,0.22)", display: "flex", flexDirection: "column", overflow: "hidden" } },
         h("div", { style: { padding: "14px 16px", borderBottom: "1px solid #f1f5f9", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
           h("div", null,
             h("div", { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
@@ -2113,11 +2114,11 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             );
           })(),
 
-          h("div", { style: { display: "flex", gap: "8px", paddingTop: "4px", flexWrap: "wrap" } },
-            resolveLocMeta(selectedLoc).parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(selectedLoc), style: { flex: 1, minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
-            h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), style: { flex: 1, minWidth: "105px", padding: "8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🛣️ Use in Route"),
-            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, linked_clients: getLinkedClientsForLoc(selectedLoc), supervisor_name: selectedLoc.supervisor_name || "", supervisor_phone: selectedLoc.supervisor_phone || "", operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#f1f5f9", color: "#b45309", border: "1px solid #e2e8f0", fontWeight: 700, cursor: "pointer" } }, "Edit"),
-            h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontWeight: 700, cursor: "pointer" } }, "Delete")
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", paddingTop: "4px" } },
+            resolveLocMeta(selectedLoc).parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(selectedLoc), style: { padding: "9px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🚛 Create Trip"),
+            h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), style: { gridColumn: resolveLocMeta(selectedLoc).parent_category === "FREIGHT_SITE" ? "auto" : "span 2", padding: "9px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🛣️ Use in Route"),
+            h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, linked_clients: getLinkedClientsForLoc(selectedLoc), supervisor_name: selectedLoc.supervisor_name || "", supervisor_phone: selectedLoc.supervisor_phone || "", operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#f1f5f9", color: "#b45309", border: "1px solid #e2e8f0", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "✏️ Edit"),
+            h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🗑️ Delete")
           )
         )
       ),
