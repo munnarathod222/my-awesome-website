@@ -199,6 +199,8 @@ function loadLeaflet() {
         .jbc-pin-wrap:hover .jbc-pin-label{opacity:1;}
         .jbc-cluster-2026{display:flex;align-items:center;justify-content:center;border-radius:9999px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;font-weight:800;font-size:13px;border:2.5px solid #fff;box-shadow:0 8px 22px rgba(15,23,42,0.4);transition:transform .18s cubic-bezier(.22,1,.36,1);}
         .jbc-cluster-2026:hover{transform:scale(1.1);}
+        .jbc-loc-modal input:not([type="checkbox"]):not([type="radio"]),.jbc-loc-modal select,.jbc-loc-modal textarea{background-color:#ffffff !important;color:#0f172a !important;border:1px solid #cbd5e1 !important;color-scheme:light;}
+        .jbc-loc-modal input::placeholder,.jbc-loc-modal textarea::placeholder{color:#94a3b8 !important;}
       `;
       document.head.appendChild(st);
     }
@@ -427,21 +429,28 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     internal_rating: 4.5,
     gate_notes: "",
     linked_client_id: "",
+    linked_client_name: "",
     linked_contact_id: "",
     operating_hours: DEFAULT_HOURS
   });
   const [dirContacts, setDirContacts] = d.useState([]);
+  const [dirClients, setDirClients] = d.useState([]);
   d.useEffect(() => {
     let tok = "";
     try {
       tok = JSON.parse(localStorage.getItem("pocketbase_auth") || "{}")?.token || "";
     } catch (_) {}
-    fetch("/hcgi/platform/api/collections/contacts/records?perPage=200", {
-      headers: tok ? { Authorization: "Bearer " + tok } : {}
-    })
+    const hdrs = tok ? { Authorization: "Bearer " + tok } : {};
+    fetch("/hcgi/platform/api/collections/contacts/records?perPage=200", { headers: hdrs })
       .then((r) => r.json())
       .then((j) => {
         if (j && Array.isArray(j.items)) setDirContacts(j.items);
+      })
+      .catch(() => {});
+    fetch("/hcgi/platform/api/collections/clients/records?perPage=200", { headers: hdrs })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j && Array.isArray(j.items)) setDirClients(j.items);
       })
       .catch(() => {});
   }, []);
@@ -1041,6 +1050,17 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCreateTripFromLoc = (loc) => {
+    if (!loc) return;
+    const params = new URLSearchParams({
+      createTrip: "1",
+      originLocId: String(loc.id || ""),
+      originName: String(loc.name || "")
+    });
+    if (loc.linked_client_id) params.set("clientId", String(loc.linked_client_id));
+    window.location.href = `/trip-logs?${params.toString()}`;
   };
 
   const handleDeleteLoc = async (loc) => {
@@ -1869,16 +1889,18 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               h("img", { src: fMeta.icon, alt: fMeta.sub_category, style: { width: "16px", height: "16px", objectFit: "contain" } }),
               h("span", { style: { fontSize: "11px", fontWeight: 700, color: "#334155" } }, fMeta.sub_category),
               h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" } }, floatingLoc.truck_access_32ft || "Full Bay"),
-              floatingLoc.is_24x7 && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" } }, "24/7")
+              floatingLoc.is_24x7 && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" } }, "24/7"),
+              (floatingLoc.linked_client_name || floatingLoc.linked_client_id) && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" } }, `🏢 ${floatingLoc.linked_client_name || dirClients.find((c) => c.id === floatingLoc.linked_client_id)?.company_name || "Linked Client"}`)
             ),
             h("div", { style: { fontSize: "15px", fontWeight: 800, color: "#0f172a", marginTop: "4px" } }, floatingLoc.name)
           ),
           h("button", { type: "button", onClick: () => setFloatingLoc(null), style: { border: "none", background: "transparent", color: "#64748b", cursor: "pointer", fontSize: "14px" } }, "✕")
         ),
-        h("div", { style: { display: "flex", gap: "6px" } },
+        h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
+          fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, minWidth: "95px", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
           phone && h("a", { href: `tel:${phone}`, style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "📞 Call"),
           h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "💬 WhatsApp"),
-          h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); }, style: { flex: 1, padding: "7px 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "View Details →")
+          h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); }, style: { flex: 1, padding: "7px 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "Details →")
         )
       );
     })(),
@@ -2035,8 +2057,9 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             );
           })(),
 
-          h("div", { style: { display: "flex", gap: "8px", paddingTop: "4px" } },
-            h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), style: { flex: 1, padding: "8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🛣️ Use in Route"),
+          h("div", { style: { display: "flex", gap: "8px", paddingTop: "4px", flexWrap: "wrap" } },
+            resolveLocMeta(selectedLoc).parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(selectedLoc), style: { flex: 1, minWidth: "110px", padding: "8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🚛 Create Trip"),
+            h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), style: { flex: 1, minWidth: "105px", padding: "8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🛣️ Use in Route"),
             h("button", { type: "button", onClick: () => { setEditingLocId(selectedLoc.id); setFormState({ ...selectedLoc, supervisor_name: selectedLoc.supervisor_name || "", supervisor_phone: selectedLoc.supervisor_phone || "", operating_hours: selectedLoc.operating_hours || DEFAULT_HOURS }); setFormOpen(true); }, style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#f1f5f9", color: "#b45309", border: "1px solid #e2e8f0", fontWeight: 700, cursor: "pointer" } }, "Edit"),
             h("button", { type: "button", onClick: () => handleDeleteLoc(selectedLoc), style: { padding: "8px 12px", borderRadius: "10px", backgroundColor: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontWeight: 700, cursor: "pointer" } }, "Delete")
           )
@@ -2050,45 +2073,66 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         { style: { position: "fixed", inset: 0, zIndex: 9999, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
         h(
           "form",
-          { onSubmit: handleSaveForm, style: { backgroundColor: "#ffffff", color: "#1e293b", borderRadius: "18px", maxWidth: "560px", width: "100%", maxHeight: "90vh", overflowY: "auto", padding: "20px", display: "flex", flexDirection: "column", gap: "12px", fontSize: "12px", boxShadow: "0 20px 50px rgba(0,0,0,0.3)" } },
+          { className: "jbc-loc-modal", onSubmit: handleSaveForm, style: { backgroundColor: "#ffffff", color: "#1e293b", borderRadius: "18px", maxWidth: "600px", width: "100%", maxHeight: "90vh", overflowY: "auto", padding: "20px", display: "flex", flexDirection: "column", gap: "12px", fontSize: "12px", boxShadow: "0 20px 50px rgba(0,0,0,0.3)" } },
           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #f1f5f9", paddingBottom: "10px" } },
             h("h3", { style: { fontSize: "16px", fontWeight: 800, color: "#0f172a", margin: 0 } }, editingLocId ? "Edit Custom Location" : "Save to Locations Directory"),
             h("button", { type: "button", onClick: () => setFormOpen(false), style: { background: "transparent", border: "none", color: "#64748b", fontSize: "16px", cursor: "pointer" } }, "✕")
           ),
-          h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#f0f9ff", border: "1px solid #bae6fd" } },
-            h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#0369a1", marginBottom: "4px" } }, "👤 Link Contact from Contacts Directory (Optional)"),
-            h("select", {
-              value: formState.linked_contact_id || "",
-              onChange: (ev) => {
-                const cid = ev.target.value;
-                const ct = dirContacts.find((x) => x.id === cid);
-                if (!ct) {
-                  setFormState({ ...formState, linked_contact_id: "" });
-                  return;
-                }
-                const txt = `${ct.main_group || ""} ${ct.primary_category || ct.contact_type || ""}`.toLowerCase();
-                let autoCat = formState.category || "WAREHOUSE";
-                if (txt.includes("fuel") || txt.includes("diesel") || txt.includes("petrol")) autoCat = "FUEL_PUMP";
-                else if (txt.includes("repair") || txt.includes("mechanic") || txt.includes("electrician") || txt.includes("puncture") || txt.includes("showroom") || txt.includes("spare") || txt.includes("service")) autoCat = "SERVICE_CENTER";
-                else if (txt.includes("warehouse") || txt.includes("godown")) autoCat = "WAREHOUSE";
-                else if (txt.includes("industry") || txt.includes("factory")) autoCat = "INDUSTRY";
-                else if (txt.includes("hub")) autoCat = "HUB";
-                else if (txt.includes("client") || txt.includes("corporate")) autoCat = "CLIENT_SITE";
-                setFormState({
-                  ...formState,
-                  linked_contact_id: cid,
-                  name: formState.name || ct.company_name || ct.organisation_name || "",
-                  category: autoCat,
-                  contact_name: formState.contact_name || ct.contact_person || ct.company_name || "",
-                  contact_phone: formState.contact_phone || (ct.phone_number || "").split(/[,;\/\n]+/)[0]?.trim() || "",
-                  address: formState.address || ct.physical_address || "",
-                  city: formState.city || ct.city || ""
-                });
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
+            h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#eef2ff", border: "1px solid #c7d2fe" } },
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#3730a3", marginBottom: "4px" } }, "🏢 Link B2B Client (Warehouse / Factory)"),
+              h("select", {
+                value: formState.linked_client_id || "",
+                onChange: (ev) => {
+                  const clId = ev.target.value;
+                  const cl = dirClients.find((x) => x.id === clId);
+                  setFormState({
+                    ...formState,
+                    linked_client_id: clId,
+                    linked_client_name: cl ? (cl.company_name || cl.client_name || "") : ""
+                  });
+                },
+                style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", fontSize: "12px" }
               },
-              style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", fontSize: "12px" }
-            },
-            h("option", { value: "" }, dirContacts.length > 0 ? `-- Select Contact to Link (${dirContacts.length}) --` : "-- No Contacts Loaded --"),
-            dirContacts.map((ct) => h("option", { key: ct.id, value: ct.id }, `${ct.company_name || ct.contact_person || "Contact"}${ct.primary_category ? " (" + ct.primary_category + ")" : ""}`))
+                h("option", { value: "" }, dirClients.length > 0 ? `-- Select Client (${dirClients.length}) --` : "-- No Clients Loaded --"),
+                dirClients.map((cl) => h("option", { key: cl.id, value: cl.id }, cl.company_name || cl.client_name || "Client"))
+              )
+            ),
+            h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#f0f9ff", border: "1px solid #bae6fd" } },
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#0369a1", marginBottom: "4px" } }, "👤 Link Contact (Optional)"),
+              h("select", {
+                value: formState.linked_contact_id || "",
+                onChange: (ev) => {
+                  const cid = ev.target.value;
+                  const ct = dirContacts.find((x) => x.id === cid);
+                  if (!ct) {
+                    setFormState({ ...formState, linked_contact_id: "" });
+                    return;
+                  }
+                  const txt = `${ct.main_group || ""} ${ct.primary_category || ct.contact_type || ""}`.toLowerCase();
+                  let autoCat = formState.category || "WAREHOUSE";
+                  if (txt.includes("fuel") || txt.includes("diesel") || txt.includes("petrol")) autoCat = "FUEL_PUMP";
+                  else if (txt.includes("repair") || txt.includes("mechanic") || txt.includes("electrician") || txt.includes("puncture") || txt.includes("showroom") || txt.includes("spare") || txt.includes("service")) autoCat = "SERVICE_CENTER";
+                  else if (txt.includes("warehouse") || txt.includes("godown")) autoCat = "WAREHOUSE";
+                  else if (txt.includes("industry") || txt.includes("factory")) autoCat = "INDUSTRY";
+                  else if (txt.includes("hub")) autoCat = "HUB";
+                  else if (txt.includes("client") || txt.includes("corporate")) autoCat = "CLIENT_SITE";
+                  setFormState({
+                    ...formState,
+                    linked_contact_id: cid,
+                    name: formState.name || ct.company_name || ct.organisation_name || "",
+                    category: autoCat,
+                    contact_name: formState.contact_name || ct.contact_person || ct.company_name || "",
+                    contact_phone: formState.contact_phone || (ct.phone_number || "").split(/[,;\/\n]+/)[0]?.trim() || "",
+                    address: formState.address || ct.physical_address || "",
+                    city: formState.city || ct.city || ""
+                  });
+                },
+                style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", fontSize: "12px" }
+              },
+                h("option", { value: "" }, dirContacts.length > 0 ? `-- Select Contact (${dirContacts.length}) --` : "-- No Contacts Loaded --"),
+                dirContacts.map((ct) => h("option", { key: ct.id, value: ct.id }, `${ct.company_name || ct.contact_person || "Contact"}${ct.primary_category ? " (" + ct.primary_category + ")" : ""}`))
+              )
             )
           ),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" } },
@@ -2150,33 +2194,86 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             h("div", null, h("label", { style: { display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" } }, "Supervisor Name"), h("input", { value: formState.supervisor_name || "", onChange: (ev) => setFormState({ ...formState, supervisor_name: ev.target.value }), style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a" } })),
             h("div", null, h("label", { style: { display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" } }, "Supervisor Phone"), h("input", { value: formState.supervisor_phone || "", onChange: (ev) => setFormState({ ...formState, supervisor_phone: ev.target.value }), style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a" } }))
           ),
-          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" } },
-            h("div", null,
-              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" } }, "Open Time"),
-              h("input", {
-                type: "time",
-                value: formState.operating_hours?.mon?.open || "09:00",
-                onChange: (ev) => {
-                  const val = ev.target.value;
-                  const next = { ...(formState.operating_hours || DEFAULT_HOURS) };
-                  ["mon", "tue", "wed", "thu", "fri", "sat"].forEach((k) => { next[k] = { ...(next[k] || { close: "19:00", closed: false }), open: val }; });
-                  setFormState({ ...formState, operating_hours: next });
-                },
-                style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a" }
-              })
+          h("div", { style: { borderRadius: "12px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", display: "flex", flexDirection: "column", gap: "8px" } },
+            h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px" } },
+              h("span", { style: { fontSize: "11px", fontWeight: 800, color: "#0f172a" } }, "🕒 Weekly Schedule (Sun – Sat)"),
+              h("div", { style: { display: "flex", gap: "4px", flexWrap: "wrap" } },
+                h("button", {
+                  type: "button",
+                  onClick: () => {
+                    const next = {};
+                    DAYS.forEach((dy) => { next[dy.key] = { open: "00:00", close: "23:59", closed: false }; });
+                    setFormState({ ...formState, operating_hours: next, is_24x7: true });
+                  },
+                  style: { padding: "3px 8px", borderRadius: "6px", border: "1px solid #a7f3d0", backgroundColor: "#ecfdf5", color: "#047857", fontSize: "10px", fontWeight: 700, cursor: "pointer" }
+                }, "24/7 All Days"),
+                h("button", {
+                  type: "button",
+                  onClick: () => {
+                    setFormState({ ...formState, operating_hours: DEFAULT_HOURS, is_24x7: false });
+                  },
+                  style: { padding: "3px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#334155", fontSize: "10px", fontWeight: 700, cursor: "pointer" }
+                }, "Mon–Sat (9–7)"),
+                h("button", {
+                  type: "button",
+                  onClick: () => {
+                    const hrs = formState.operating_hours || DEFAULT_HOURS;
+                    const mon = hrs.mon || { open: "09:00", close: "19:00", closed: false };
+                    const next = { ...hrs };
+                    DAYS.forEach((dy) => {
+                      const cur = next[dy.key] || { open: "09:00", close: "19:00", closed: false };
+                      if (!cur.closed) next[dy.key] = { ...cur, open: mon.open, close: mon.close };
+                    });
+                    setFormState({ ...formState, operating_hours: next });
+                  },
+                  style: { padding: "3px 8px", borderRadius: "6px", border: "1px solid #bfdbfe", backgroundColor: "#eff6ff", color: "#1d4ed8", fontSize: "10px", fontWeight: 700, cursor: "pointer" }
+                }, "Copy Mon → Open Days")
+              )
             ),
-            h("div", null,
-              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" } }, "Close Time"),
-              h("input", {
-                type: "time",
-                value: formState.operating_hours?.mon?.close || "19:00",
-                onChange: (ev) => {
-                  const val = ev.target.value;
-                  const next = { ...(formState.operating_hours || DEFAULT_HOURS) };
-                  ["mon", "tue", "wed", "thu", "fri", "sat"].forEach((k) => { next[k] = { ...(next[k] || { open: "09:00", closed: false }), close: val }; });
-                  setFormState({ ...formState, operating_hours: next });
-                },
-                style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a" }
+            h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+              DAYS.map((dy) => {
+                const hrs = formState.operating_hours || DEFAULT_HOURS;
+                const dCfg = hrs[dy.key] || { open: "09:00", close: "19:00", closed: false };
+                return h("div", { key: dy.key, style: { display: "grid", gridTemplateColumns: "56px 76px 1fr 1fr", gap: "6px", alignItems: "center" } },
+                  h("span", { style: { fontSize: "11px", fontWeight: 700, color: dCfg.closed ? "#94a3b8" : "#0f172a" } }, dy.label),
+                  h("button", {
+                    type: "button",
+                    onClick: () => {
+                      const next = { ...hrs, [dy.key]: { ...dCfg, closed: !dCfg.closed } };
+                      setFormState({ ...formState, operating_hours: next });
+                    },
+                    style: {
+                      height: "28px",
+                      borderRadius: "6px",
+                      border: dCfg.closed ? "1px solid #fecdd3" : "1px solid #bbf7d0",
+                      backgroundColor: dCfg.closed ? "#fff1f2" : "#ecfdf5",
+                      color: dCfg.closed ? "#be123c" : "#15803d",
+                      fontSize: "10px",
+                      fontWeight: 800,
+                      cursor: "pointer"
+                    }
+                  }, dCfg.closed ? "Closed" : "Open"),
+                  h("input", {
+                    type: "time",
+                    disabled: Boolean(dCfg.closed),
+                    value: dCfg.open || "09:00",
+                    onChange: (ev) => {
+                      const next = { ...hrs, [dy.key]: { ...dCfg, open: ev.target.value } };
+                      setFormState({ ...formState, operating_hours: next });
+                    },
+                    style: { width: "100%", height: "28px", padding: "0 6px", borderRadius: "6px", fontSize: "11px", opacity: dCfg.closed ? 0.45 : 1 }
+                  }),
+                  h("input", {
+                    type: "time",
+                    disabled: Boolean(dCfg.closed),
+                    value: dCfg.close || "19:00",
+                    onChange: (ev) => {
+                      const next = { ...hrs, [dy.key]: { ...dCfg, close: ev.target.value } };
+                      setFormState({ ...formState, operating_hours: next });
+                    },
+                    style: { width: "100%", height: "28px", padding: "0 6px", borderRadius: "6px", fontSize: "11px", opacity: dCfg.closed ? 0.45 : 1 }
+                  })
+                );
               })
             )
           ),

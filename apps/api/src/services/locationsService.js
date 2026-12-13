@@ -166,6 +166,7 @@ function normalizeRecord(payload, existing = null) {
     internal_rating,
     gate_notes: String(payload.gate_notes ?? existing?.gate_notes ?? '').trim(),
     linked_client_id: payload.linked_client_id !== undefined ? (payload.linked_client_id || null) : (existing?.linked_client_id || null),
+    linked_client_name: payload.linked_client_name !== undefined ? String(payload.linked_client_name || '').trim() : String(existing?.linked_client_name || '').trim(),
     linked_contact_id: payload.linked_contact_id !== undefined ? (payload.linked_contact_id || null) : (existing?.linked_contact_id || null),
     created_at: existing?.created_at || new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -364,7 +365,7 @@ async function deleteFromPb(id) {
   }
 }
 
-export async function listLocations({ category = '', parent_category = '', q = '' } = {}) {
+export async function listLocations({ category = '', parent_category = '', client_id = '', q = '' } = {}) {
   const rows = await withTtlCache('locations:all', 60_000, async () => {
     let list = await readFromSupabaseStorage();
     if (!list || list.length === 0) {
@@ -392,10 +393,12 @@ export async function listLocations({ category = '', parent_category = '', q = '
 
   const catFilter = String(category || '').trim().toUpperCase();
   const parentFilter = String(parent_category || '').trim().toUpperCase();
+  const clientFilter = String(client_id || '').trim();
   const qNorm = String(q || '').trim().toLowerCase();
 
   return rows.filter((r) => {
     if (catFilter && catFilter !== 'ALL' && String(r.category).toUpperCase() !== catFilter) return false;
+    if (clientFilter && String(r.linked_client_id || '') !== clientFilter) return false;
     if (parentFilter && parentFilter !== 'ALL') {
       const sub = r.sub_category || LEGACY_TO_SUBCATEGORY[String(r.category || '').toUpperCase()] || '';
       const resolvedParent = String(r.parent_category || SUBCATEGORY_TO_PARENT[sub] || '').toUpperCase();

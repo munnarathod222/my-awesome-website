@@ -20,6 +20,7 @@ router.get('/', async (req, res) => {
     const data = await listLocations({
       category: req.query.category || '',
       parent_category: req.query.parent_category || '',
+      client_id: req.query.client_id || '',
       q: req.query.q || '',
     });
     return res.json({ success: true, data });
