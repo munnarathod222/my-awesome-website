@@ -21,6 +21,53 @@ export const VALID_CATEGORIES = new Set([
   'CLIENT_SITE',
 ]);
 
+export const SUBCATEGORY_TO_PARENT = {
+  'Warehouse': 'FREIGHT_SITE',
+  'Industry': 'FREIGHT_SITE',
+  'Transport Hub': 'FREIGHT_SITE',
+  'Fuel Station': 'FUEL_PARKING',
+  'Parking Yard': 'FUEL_PARKING',
+  'Weighbridge': 'FUEL_PARKING',
+  'Washing Bay': 'FUEL_PARKING',
+  'Diesel Mechanic': 'REPAIR_SERVICE',
+  'Auto Electrician': 'REPAIR_SERVICE',
+  'Tyre Shop': 'REPAIR_SERVICE',
+  'Puncture Shop': 'REPAIR_SERVICE',
+  'Truck Body Builder': 'REPAIR_SERVICE',
+  'Mechanical Spares': 'SPARES_NETWORK',
+  'Battery Shop': 'SPARES_NETWORK',
+  'Lubricants Shop': 'SPARES_NETWORK',
+  'Broker / Transport Office': 'SPARES_NETWORK',
+};
+
+export const LEGACY_TO_SUBCATEGORY = {
+  WAREHOUSE: 'Warehouse',
+  INDUSTRY: 'Industry',
+  HUB: 'Transport Hub',
+  CLIENT_SITE: 'Warehouse',
+  FUEL_PUMP: 'Fuel Station',
+  SERVICE_CENTER: 'Diesel Mechanic',
+};
+
+export const SUBCATEGORY_TO_LEGACY = {
+  'Warehouse': 'WAREHOUSE',
+  'Industry': 'INDUSTRY',
+  'Transport Hub': 'HUB',
+  'Fuel Station': 'FUEL_PUMP',
+  'Parking Yard': 'FUEL_PUMP',
+  'Weighbridge': 'FUEL_PUMP',
+  'Washing Bay': 'FUEL_PUMP',
+  'Diesel Mechanic': 'SERVICE_CENTER',
+  'Auto Electrician': 'SERVICE_CENTER',
+  'Tyre Shop': 'SERVICE_CENTER',
+  'Puncture Shop': 'SERVICE_CENTER',
+  'Truck Body Builder': 'SERVICE_CENTER',
+  'Mechanical Spares': 'SERVICE_CENTER',
+  'Battery Shop': 'SERVICE_CENTER',
+  'Lubricants Shop': 'SERVICE_CENTER',
+  'Broker / Transport Office': 'HUB',
+};
+
 export const DEFAULT_OPERATING_HOURS = {
   mon: { open: '09:00', close: '19:00', closed: false },
   tue: { open: '09:00', close: '19:00', closed: false },
@@ -53,12 +100,18 @@ function writeLocal(list) {
 }
 
 function normalizeRecord(payload, existing = null) {
-  const cat = String(payload.category || existing?.category || 'WAREHOUSE').toUpperCase();
-  if (!VALID_CATEGORIES.has(cat)) {
-    const err = new Error(`Invalid category "${cat}".`);
-    err.statusCode = 400;
-    throw err;
-  }
+  const rawSub = String(payload.sub_category ?? existing?.sub_category ?? '').trim();
+  const rawParent = String(payload.parent_category ?? existing?.parent_category ?? '').trim().toUpperCase();
+  const rawCat = String(payload.category || existing?.category || SUBCATEGORY_TO_LEGACY[rawSub] || 'WAREHOUSE').toUpperCase();
+  const cat = VALID_CATEGORIES.has(rawCat) ? rawCat : (SUBCATEGORY_TO_LEGACY[rawSub] || 'WAREHOUSE');
+  const sub_category = SUBCATEGORY_TO_PARENT[rawSub] ? rawSub : (LEGACY_TO_SUBCATEGORY[cat] || 'Warehouse');
+  const parent_category = SUBCATEGORY_TO_PARENT[sub_category] || (['FREIGHT_SITE', 'FUEL_PARKING', 'REPAIR_SERVICE', 'SPARES_NETWORK'].includes(rawParent) ? rawParent : 'FREIGHT_SITE');
+  const truck_access_32ft = String(payload.truck_access_32ft ?? existing?.truck_access_32ft ?? 'Full Bay').trim() || 'Full Bay';
+  const is_24x7 = payload.is_24x7 !== undefined ? Boolean(payload.is_24x7) : Boolean(existing?.is_24x7);
+  const rawTags = payload.specialty_tags !== undefined ? payload.specialty_tags : (existing?.specialty_tags ?? []);
+  const specialty_tags = Array.isArray(rawTags)
+    ? rawTags.map((t) => String(t || '').trim()).filter(Boolean)
+    : String(rawTags || '').split(',').map((t) => t.trim()).filter(Boolean);
   const name = String(payload.name ?? existing?.name ?? '').trim();
   let lat = Number(payload.lat ?? existing?.lat);
   let lng = Number(payload.lng ?? existing?.lng);
@@ -93,6 +146,11 @@ function normalizeRecord(payload, existing = null) {
     google_place_id: payload.google_place_id !== undefined ? (payload.google_place_id || null) : (existing?.google_place_id || null),
     name,
     category: cat,
+    parent_category,
+    sub_category,
+    truck_access_32ft,
+    is_24x7,
+    specialty_tags,
     lat,
     lng,
     address: String(payload.address ?? existing?.address ?? '').trim(),
@@ -882,5 +940,69 @@ export async function getDrivingDirections(waypoints = []) {
     durationMins: Math.round((totalKm / 48) * 60),
     geometry: valid.map((w) => [w.lat, w.lng]),
     legs,
+  };
+}
+
+export async function getVendorHistory(locationId) {
+  const allLocs = await listLocations();
+  const loc = allLocs.find((l) => String(l.id) === String(locationId));
+  if (!loc) {
+    const err = new Error('Location not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const nameTokens = [loc.name, loc.contact_name]
+    .map((s) => String(s || '').trim().toLowerCase())
+    .filter((s) => s.length >= 3);
+  const phoneDigits = String(loc.contact_phone || loc.supervisor_phone || '').replace(/\D/g, '').slice(-10);
+
+  const [expenses, maintLogs] = await Promise.all([
+    pb.collection('expenses').getFullList({ sort: '-date', $autoCancel: false }).catch(() => []),
+    pb.collection('maintenance_logs').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []),
+  ]);
+
+  const matchesVendor = (rec) => {
+    if (!rec) return false;
+    if (rec.location_id && String(rec.location_id) === String(loc.id)) return true;
+    if (loc.linked_contact_id && rec.vendor_id && String(rec.vendor_id) === String(loc.linked_contact_id)) return true;
+    const hay = `${rec.vendor_name || ''} ${rec.garage_name || ''} ${rec.workshop_name || ''} ${rec.paid_to || ''} ${rec.description || ''} ${rec.notes || ''}`.toLowerCase();
+    if (phoneDigits && hay.includes(phoneDigits)) return true;
+    return nameTokens.some((tok) => hay.includes(tok));
+  };
+
+  const entries = [];
+  for (const ex of expenses || []) {
+    if (!matchesVendor(ex)) continue;
+    entries.push({
+      id: ex.id,
+      date: ex.date || ex.created || '',
+      source: 'Expense',
+      truck_number: ex.truck_number || ex.vehicle_number || '',
+      description: ex.description || ex.category || 'Vendor Expense',
+      amount: Number(ex.amount) || 0,
+    });
+  }
+  for (const ml of maintLogs || []) {
+    if (!matchesVendor(ml)) continue;
+    entries.push({
+      id: ml.id,
+      date: ml.service_date || ml.date || ml.created || '',
+      source: 'Maintenance',
+      truck_number: ml.truck_number || ml.vehicle_number || '',
+      description: ml.description || ml.issue_title || ml.service_type || 'Repair / Service',
+      amount: Number(ml.total_cost ?? ml.cost ?? ml.amount) || 0,
+    });
+  }
+
+  entries.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+  const totalSpend = entries.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  return {
+    locationId: loc.id,
+    vendorName: loc.name,
+    totalSpend: Math.round(totalSpend),
+    visitCount: entries.length,
+    lastVisitDate: entries[0]?.date || null,
+    recentEntries: entries.slice(0, 5),
   };
 }

@@ -2,6 +2,54 @@ import { r as d } from "./vendor-react-Bs5V2qFE.js";
 
 const h = d.createElement;
 
+const PARENT_CATEGORIES = [
+  { id: "FREIGHT_SITE", label: "Freight Sites", color: "#2563eb" },
+  { id: "FUEL_PARKING", label: "Fuel & Stops", color: "#059669" },
+  { id: "REPAIR_SERVICE", label: "Repair & Service", color: "#dc2626" },
+  { id: "SPARES_NETWORK", label: "Spares & Network", color: "#312e81" },
+  { id: "ALL", label: "All", color: "#1a73e8" }
+];
+
+const SUBCATEGORIES = [
+  { id: "Warehouse", parent: "FREIGHT_SITE", legacy: "WAREHOUSE", icon: "/map-icons/warehouse.png" },
+  { id: "Industry", parent: "FREIGHT_SITE", legacy: "INDUSTRY", icon: "/map-icons/industry.png" },
+  { id: "Transport Hub", parent: "FREIGHT_SITE", legacy: "HUB", icon: "/map-icons/transport-hub.png" },
+  { id: "Fuel Station", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/fuel-station.png" },
+  { id: "Parking Yard", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/parking-yard.png" },
+  { id: "Weighbridge", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/weighbridge.png" },
+  { id: "Washing Bay", parent: "FUEL_PARKING", legacy: "FUEL_PUMP", icon: "/map-icons/washing-bay.png" },
+  { id: "Diesel Mechanic", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/diesel-mechanic.png" },
+  { id: "Auto Electrician", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/auto-electrician.png" },
+  { id: "Tyre Shop", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/tyre-shop.png" },
+  { id: "Puncture Shop", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/puncture-shop.png" },
+  { id: "Truck Body Builder", parent: "REPAIR_SERVICE", legacy: "SERVICE_CENTER", icon: "/map-icons/body-builder.png" },
+  { id: "Mechanical Spares", parent: "SPARES_NETWORK", legacy: "SERVICE_CENTER", icon: "/map-icons/mechanical-spares.png" },
+  { id: "Battery Shop", parent: "SPARES_NETWORK", legacy: "SERVICE_CENTER", icon: "/map-icons/battery-shop.png" },
+  { id: "Lubricants Shop", parent: "SPARES_NETWORK", legacy: "SERVICE_CENTER", icon: "/map-icons/lubricants-shop.png" },
+  { id: "Broker / Transport Office", parent: "SPARES_NETWORK", legacy: "HUB", icon: "/map-icons/broker-office.png" }
+];
+
+const SUB_META = Object.fromEntries(SUBCATEGORIES.map((s) => [s.id, s]));
+const LEGACY_TO_SUB = {
+  WAREHOUSE: "Warehouse",
+  INDUSTRY: "Industry",
+  HUB: "Transport Hub",
+  CLIENT_SITE: "Warehouse",
+  FUEL_PUMP: "Fuel Station",
+  SERVICE_CENTER: "Diesel Mechanic"
+};
+
+function resolveLocMeta(loc) {
+  const subId = SUB_META[loc?.sub_category] ? loc.sub_category : (LEGACY_TO_SUB[String(loc?.category || "").toUpperCase()] || "Warehouse");
+  const sub = SUB_META[subId] || SUBCATEGORIES[0];
+  return {
+    parent_category: loc?.parent_category || sub.parent,
+    sub_category: sub.id,
+    icon: sub.icon,
+    legacy: sub.legacy
+  };
+}
+
 const CATEGORIES = [
   { id: "ALL", label: "All Places", color: "#1a73e8" },
   { id: "WAREHOUSE", label: "Warehouses", color: "#4f46e5" },
@@ -125,20 +173,38 @@ function highlightPrefix(text, query) {
 let leafletPromise = null;
 function loadLeaflet() {
   if (typeof window === "undefined") return Promise.resolve(null);
-  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (window.L && window.L.map && window.L.markerClusterGroup) return Promise.resolve(window.L);
   if (leafletPromise) return leafletPromise;
   leafletPromise = new Promise((resolve, reject) => {
-    if (!document.getElementById("jbc-leaflet-css")) {
-      const link = document.createElement("link");
-      link.id = "jbc-leaflet-css";
-      link.rel = "stylesheet";
-      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-      document.head.appendChild(link);
+    const appendCss = (id, href) => {
+      if (!document.getElementById(id)) {
+        const link = document.createElement("link");
+        link.id = id;
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.appendChild(link);
+      }
+    };
+    appendCss("jbc-leaflet-css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css");
+    appendCss("jbc-mc-css", "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css");
+    appendCss("jbc-mc-def-css", "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css");
+    const loadCluster = () => {
+      if (window.L?.markerClusterGroup) return resolve(window.L);
+      const mc = document.createElement("script");
+      mc.src = "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js";
+      mc.async = true;
+      mc.onload = () => resolve(window.L || null);
+      mc.onerror = () => resolve(window.L || null);
+      document.head.appendChild(mc);
+    };
+    if (window.L && window.L.map) {
+      loadCluster();
+      return;
     }
     const sc = document.createElement("script");
     sc.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
     sc.async = true;
-    sc.onload = () => resolve(window.L || null);
+    sc.onload = loadCluster;
     sc.onerror = () => reject(new Error("Leaflet failed to load"));
     document.head.appendChild(sc);
   }).catch(() => {
@@ -232,26 +298,15 @@ function createSmoothHeatCanvasLayer(L, points = []) {
   return new HeatLayer();
 }
 
-function makeDivPin(L, category, label = "") {
-  const meta = CAT_META[category] || CAT_META.WAREHOUSE;
-  const iconSvg = CAT_ICON_PATHS[category] || CAT_ICON_PATHS.WAREHOUSE;
-  const safeLabel = String(label || "").replace(/</g, "&lt;");
-  const html =
-    `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">` +
-    `<div style="position:relative;width:36px;height:44px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.35));">` +
-    `<svg width="36" height="44" viewBox="0 0 36 44" fill="none">` +
-    `<path d="M18 1C8.611 1 1 8.611 1 18c0 12.2 17 25 17 25s17-12.8 17-25C35 8.611 27.389 1 18 1Z" fill="${meta.color}" stroke="#ffffff" stroke-width="2"/>` +
-    `<circle cx="18" cy="17.5" r="10.5" fill="#ffffff"/>` +
-    `</svg>` +
-    `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${meta.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute;top:10px;left:10.5px;">${iconSvg}</svg>` +
-    `</div>` +
-    (safeLabel ? `<span style="margin-top:2px;padding:2px 7px;border-radius:8px;background:#ffffff;border:1px solid rgba(15,23,42,0.12);box-shadow:0 2px 6px rgba(0,0,0,0.18);color:#1f2937;font-size:11px;font-weight:700;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;">${safeLabel}</span>` : "") +
-    `</div>`;
+function makeDivPin(L, locOrCat, label = "") {
+  const locObj = typeof locOrCat === "object" && locOrCat ? locOrCat : { category: locOrCat };
+  const meta = resolveLocMeta(locObj);
+  const html = `<img src="${meta.icon}" alt="${meta.sub_category}" style="width:34px;height:34px;object-fit:contain;background:transparent;border:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.35));cursor:pointer;" />`;
   return L.divIcon({
-    className: "jbc-custom-pin",
+    className: "",
     html,
-    iconSize: [0, 0],
-    iconAnchor: [0, 0]
+    iconSize: [34, 34],
+    iconAnchor: [17, 17]
   });
 }
 
@@ -278,8 +333,16 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [sidebarOpen, setSidebarOpen] = d.useState(true);
 
   const [locations, setLocations] = d.useState([]);
-  const [categoryFilter, setCategoryFilter] = d.useState("ALL");
+  const [categoryFilter, setCategoryFilter] = d.useState("FREIGHT_SITE");
+  const [subCategoryFilter, setSubCategoryFilter] = d.useState("ALL");
+  const [floatingLoc, setFloatingLoc] = d.useState(null);
   const [selectedLoc, setSelectedLoc] = d.useState(null);
+  const [vendorHistory, setVendorHistory] = d.useState(null);
+  const [vendorLoading, setVendorLoading] = d.useState(false);
+  const [editingNotes, setEditingNotes] = d.useState("");
+  const [savingNotes, setSavingNotes] = d.useState(false);
+  const [missingGpsOpen, setMissingGpsOpen] = d.useState(false);
+  const [pendingContactForPin, setPendingContactForPin] = d.useState(null);
   const [tempPlace, setTempPlace] = d.useState(null);
   const [dropPinMode, setDropPinMode] = d.useState(false);
 
@@ -311,6 +374,11 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [formState, setFormState] = d.useState({
     name: "",
     category: "WAREHOUSE",
+    parent_category: "FREIGHT_SITE",
+    sub_category: "Warehouse",
+    truck_access_32ft: "Full Bay",
+    is_24x7: false,
+    specialty_tags: "",
     google_place_id: "",
     lat: 17.385,
     lng: 78.4867,
@@ -470,28 +538,36 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         }
       } catch (_) {}
     }
+    const pc = pendingContactForPin;
     setEditingLocId(null);
+    const pcMeta = pc ? resolveLocMeta({ sub_category: pc.sub_category, parent_category: pc.parent_category, category: pc.primary_category }) : null;
     setFormState({
-      name: preset.name || "",
-      category: preset.category || "WAREHOUSE",
+      name: preset.name || pc?.company_name || pc?.organisation_name || pc?.contact_person || "",
+      category: preset.category || pcMeta?.legacy || "WAREHOUSE",
+      parent_category: preset.parent_category || pc?.parent_category || pcMeta?.parent_category || "FREIGHT_SITE",
+      sub_category: preset.sub_category || pc?.sub_category || pcMeta?.sub_category || "Warehouse",
+      truck_access_32ft: pc?.truck_access_32ft || "Full Bay",
+      is_24x7: Boolean(pc?.is_24x7),
+      specialty_tags: Array.isArray(pc?.specialty_tags) ? pc.specialty_tags.join(", ") : (pc?.specialty_tags || ""),
       google_place_id: placeId,
       lat: Math.round(lat * 1e6) / 1e6,
       lng: Math.round(lng * 1e6) / 1e6,
-      address: addr,
-      city,
+      address: addr || pc?.physical_address || "",
+      city: city || pc?.city || "",
       state,
       pincode,
-      contact_name: "",
-      contact_phone: "",
+      contact_name: pc?.contact_person || "",
+      contact_phone: pc ? (pc.phone_number || "").split(/[,;\/\n]+/)[0]?.trim() || "" : "",
       supervisor_name: "",
       supervisor_phone: "",
       avg_halting_mins: 60,
       internal_rating: 4.5,
-      gate_notes: "",
+      gate_notes: pc?.notes || "",
       linked_client_id: "",
-      linked_contact_id: "",
+      linked_contact_id: pc?.id || "",
       operating_hours: DEFAULT_HOURS
     });
+    if (pc) setPendingContactForPin(null);
     setFormOpen(true);
   };
 
@@ -519,9 +595,43 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   };
 
   const visibleLocations = d.useMemo(() => {
-    if (categoryFilter === "ALL") return locations;
-    return locations.filter((l) => l.category === categoryFilter);
-  }, [locations, categoryFilter]);
+    return locations.filter((l) => {
+      const m = resolveLocMeta(l);
+      if (categoryFilter !== "ALL" && m.parent_category !== categoryFilter) return false;
+      if (subCategoryFilter !== "ALL" && m.sub_category !== subCategoryFilter) return false;
+      return true;
+    });
+  }, [locations, categoryFilter, subCategoryFilter]);
+
+  const missingGpsContacts = d.useMemo(() => {
+    const linkedIds = new Set(locations.map((l) => l.linked_contact_id).filter(Boolean));
+    return dirContacts.filter((ct) => {
+      if (linkedIds.has(ct.id)) return false;
+      const hasCoords = Number.isFinite(Number(ct.lat)) && Number.isFinite(Number(ct.lng)) && Number(ct.lat) !== 0;
+      const hasMapUrl = /@[-0-9.]+,[-0-9.]+|query=[-0-9.]+,[-0-9.]+|q=[-0-9.]+,[-0-9.]+/.test(String(ct.google_map_link || ct.location_url || ""));
+      return !hasCoords && !hasMapUrl && Boolean(ct.primary_category || ct.sub_category || ct.parent_category || ct.main_group);
+    });
+  }, [dirContacts, locations]);
+
+  d.useEffect(() => {
+    if (!selectedLoc) {
+      setVendorHistory(null);
+      setEditingNotes("");
+      return;
+    }
+    setEditingNotes(selectedLoc.gate_notes || "");
+    const m = resolveLocMeta(selectedLoc);
+    if (m.parent_category === "REPAIR_SERVICE" || m.parent_category === "SPARES_NETWORK") {
+      setVendorLoading(true);
+      fetch(`/api/locations/${encodeURIComponent(selectedLoc.id)}/vendor-history`)
+        .then((r) => r.json())
+        .then((j) => { if (j?.success) setVendorHistory(j.data); else setVendorHistory(null); })
+        .catch(() => setVendorHistory(null))
+        .finally(() => setVendorLoading(false));
+    } else {
+      setVendorHistory(null);
+    }
+  }, [selectedLoc?.id]);
 
   const fitAllPins = () => {
     const map = mapInstanceRef.current;
@@ -530,20 +640,24 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       .map((l) => [Number(l.lat), Number(l.lng)])
       .filter(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln));
     if (pts.length > 0) {
-      map.fitBounds(pts, { padding: [80, 80], maxZoom: 13 });
+      map.fitBounds(pts, { padding: [80, 80], maxZoom: 12 });
     } else {
-      map.setView([17.385, 78.4867], 11);
+      map.setView([17.385, 78.4867], 10);
     }
   };
 
-  // Render saved pins
+  // Render saved pins with clustering + single-click floating card + double-click drawer
   d.useEffect(() => {
     const map = mapInstanceRef.current;
     const L = window.L;
     if (!map || !L || !mapReady) return;
 
-    markersRef.current.forEach((m) => map.removeLayer(m));
+    markersRef.current.forEach((lyr) => { try { map.removeLayer(lyr); } catch (_) {} });
     markersRef.current = [];
+
+    const cluster = typeof L.markerClusterGroup === "function"
+      ? L.markerClusterGroup({ maxClusterRadius: 48, spiderfyOnMaxZoom: true, showCoverageOnHover: false })
+      : L.layerGroup();
 
     const bounds = [];
     visibleLocations.forEach((loc) => {
@@ -551,17 +665,25 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       const lng = Number(loc.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
       bounds.push([lat, lng]);
-      const m = L.marker([lat, lng], { icon: makeDivPin(L, loc.category, loc.name) }).addTo(map);
+      const m = L.marker([lat, lng], { icon: makeDivPin(L, loc, loc.name) });
       m.on("click", () => {
         setTempPlace(null);
-        setSelectedLoc(loc);
-        map.setView([lat, lng], Math.max(map.getZoom(), 13));
+        setSelectedLoc(null);
+        setFloatingLoc(loc);
       });
-      markersRef.current.push(m);
+      m.on("dblclick", () => {
+        setTempPlace(null);
+        setFloatingLoc(null);
+        setSelectedLoc(loc);
+        map.setView([lat, lng], Math.max(map.getZoom(), 14));
+      });
+      cluster.addLayer(m);
     });
+    cluster.addTo(map);
+    markersRef.current.push(cluster);
 
-    if (bounds.length > 0 && !selectedLoc && !heatmapEnabled && !routeResult) {
-      map.fitBounds(bounds, { padding: [80, 80], maxZoom: 13 });
+    if (bounds.length > 0 && !selectedLoc && !floatingLoc && !heatmapEnabled && !routeResult) {
+      map.fitBounds(bounds, { padding: [80, 80], maxZoom: 11 });
     }
   }, [visibleLocations, mapReady]);
 
@@ -764,16 +886,96 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     calculateRoute(next);
   };
 
+  const handleSaveNotes = async () => {
+    if (!selectedLoc) return;
+    setSavingNotes(true);
+    try {
+      const res = await fetch(`/api/locations/${encodeURIComponent(selectedLoc.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ gate_notes: editingNotes })
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Failed to save notes");
+      setSelectedLoc(j.data);
+      await fetchLocations();
+      showNotice("Notes saved!");
+    } catch (err) {
+      showNotice("Error: " + (err.message || "Failed to save notes"));
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
   const handleSaveForm = async (ev) => {
     ev.preventDefault();
     setSaving(true);
     try {
+      const meta = resolveLocMeta(formState);
+      const mapPinUrl = `https://www.google.com/maps/search/?api=1&query=${formState.lat},${formState.lng}`;
+      let linkedCid = formState.linked_contact_id || "";
+      let pbTok = "";
+      try { pbTok = JSON.parse(localStorage.getItem("pocketbase_auth") || "{}")?.token || ""; } catch (_) {}
+      const pbHeaders = { "Content-Type": "application/json", ...(pbTok ? { Authorization: "Bearer " + pbTok } : {}) };
+
+      // Two-way sync: Create or update linked Contact in Contacts Directory
+      if (linkedCid) {
+        await fetch(`/hcgi/platform/api/collections/contacts/records/${encodeURIComponent(linkedCid)}`, {
+          method: "PATCH",
+          headers: pbHeaders,
+          body: JSON.stringify({
+            google_map_link: mapPinUrl,
+            lat: Number(formState.lat),
+            lng: Number(formState.lng),
+            parent_category: meta.parent_category,
+            sub_category: meta.sub_category,
+            truck_access_32ft: formState.truck_access_32ft || "Full Bay",
+            is_24x7: Boolean(formState.is_24x7),
+            specialty_tags: formState.specialty_tags || ""
+          })
+        }).catch(() => {});
+      } else if (pbTok) {
+        const cRes = await fetch("/hcgi/platform/api/collections/contacts/records", {
+          method: "POST",
+          headers: pbHeaders,
+          body: JSON.stringify({
+            company_name: formState.name,
+            contact_person: formState.contact_name || formState.supervisor_name || formState.name,
+            phone_number: formState.contact_phone || formState.supervisor_phone || "",
+            physical_address: formState.address || "",
+            city: formState.city || "",
+            primary_category: meta.sub_category,
+            main_group: meta.parent_category,
+            parent_category: meta.parent_category,
+            sub_category: meta.sub_category,
+            truck_access_32ft: formState.truck_access_32ft || "Full Bay",
+            is_24x7: Boolean(formState.is_24x7),
+            specialty_tags: formState.specialty_tags || "",
+            google_map_link: mapPinUrl,
+            lat: Number(formState.lat),
+            lng: Number(formState.lng),
+            notes: formState.gate_notes || ""
+          })
+        }).catch(() => null);
+        if (cRes && cRes.ok) {
+          const cJson = await cRes.json().catch(() => null);
+          if (cJson?.id) linkedCid = cJson.id;
+        }
+      }
+
+      const payloadToSave = {
+        ...formState,
+        category: meta.legacy,
+        parent_category: meta.parent_category,
+        sub_category: meta.sub_category,
+        linked_contact_id: linkedCid || null
+      };
       const url = editingLocId ? `/api/locations/${encodeURIComponent(editingLocId)}` : "/api/locations";
       const method = editingLocId ? "PATCH" : "POST";
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-        body: JSON.stringify(formState)
+        body: JSON.stringify(payloadToSave)
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Failed to save location");
@@ -784,8 +986,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         tempMarkerRef.current = null;
       }
       await fetchLocations();
-      setSelectedLoc(json.data);
-      showNotice(editingLocId ? "Location updated!" : "Saved to Locations Directory!");
+      setFloatingLoc(json.data);
+      showNotice(editingLocId ? "Location & Contact updated!" : "Saved to Map & Contacts Directory!");
     } catch (err) {
       showNotice("Error: " + (err.message || "Save failed"));
     } finally {
@@ -1335,84 +1537,161 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       // RIGHT TOP HORIZONTAL CATEGORY PILL BAR (INLINE FLEX, NEVER OVERLAPS)
       h(
         "div",
-        {
-          style: {
-            flex: 1,
-            minWidth: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            overflowX: "auto",
-            paddingBottom: "4px",
-            pointerEvents: "auto"
-          }
-        },
-        CATEGORIES.map((c) => {
-          const active = categoryFilter === c.id;
-          return h(
-            "button",
-            {
-              key: c.id,
+        { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "6px", pointerEvents: "auto" } },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: "6px", overflowX: "auto", paddingBottom: "2px" } },
+          PARENT_CATEGORIES.map((c) => {
+            const active = categoryFilter === c.id;
+            return h(
+              "button",
+              {
+                key: c.id,
+                type: "button",
+                onClick: () => { setCategoryFilter(c.id); setSubCategoryFilter("ALL"); },
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "7px 12px",
+                  borderRadius: "9999px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                  backgroundColor: active ? c.color : "#ffffff",
+                  color: active ? "#ffffff" : "#374151",
+                  border: active ? `1px solid ${c.color}` : "1px solid rgba(0,0,0,0.08)",
+                  boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+                }
+              },
+              h("span", null, c.label)
+            );
+          }),
+          h("button", {
+            type: "button",
+            onClick: () => setHeatmapEnabled((v) => !v),
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: heatmapEnabled ? "#ea580c" : "#ffffff",
+              color: heatmapEnabled ? "#ffffff" : "#374151",
+              border: "1px solid rgba(0,0,0,0.08)",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+            }
+          }, "🔥 Route Heatmap"),
+          missingGpsContacts.length > 0 && h("button", {
+            type: "button",
+            onClick: () => setMissingGpsOpen((v) => !v),
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: missingGpsOpen ? "#b91c1c" : "#fef2f2",
+              color: missingGpsOpen ? "#ffffff" : "#b91c1c",
+              border: "1px solid #fecaca",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+            }
+          }, `⚠ Missing GPS (${missingGpsContacts.length})`),
+          h("button", {
+            type: "button",
+            onClick: () => setDropPinMode((v) => !v),
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 14px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: dropPinMode ? "#f59e0b" : "#1a73e8",
+              color: dropPinMode ? "#0f172a" : "#ffffff",
+              border: "none",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.2)"
+            }
+          }, dropPinMode ? "Click Map..." : "📍 Drop Pin")
+        ),
+        categoryFilter !== "ALL" && h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: "6px", overflowX: "auto", paddingBottom: "2px" } },
+          h("button", {
+            type: "button",
+            onClick: () => setSubCategoryFilter("ALL"),
+            style: {
+              padding: "4px 10px",
+              borderRadius: "9999px",
+              fontSize: "11px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: subCategoryFilter === "ALL" ? "#0f172a" : "rgba(255,255,255,0.94)",
+              color: subCategoryFilter === "ALL" ? "#ffffff" : "#334155",
+              border: "1px solid rgba(0,0,0,0.12)",
+              boxShadow: "0 1px 4px rgba(0,0,0,0.12)"
+            }
+          }, "All Sub-Types"),
+          SUBCATEGORIES.filter((s) => s.parent === categoryFilter).map((s) => {
+            const subActive = subCategoryFilter === s.id;
+            return h("button", {
+              key: s.id,
               type: "button",
-              onClick: () => setCategoryFilter(c.id),
+              onClick: () => setSubCategoryFilter(subActive ? "ALL" : s.id),
               style: {
                 display: "flex",
                 alignItems: "center",
-                gap: "6px",
-                padding: "7px 12px",
+                gap: "5px",
+                padding: "4px 10px",
                 borderRadius: "9999px",
-                fontSize: "12px",
+                fontSize: "11px",
                 fontWeight: 600,
                 whiteSpace: "nowrap",
                 cursor: "pointer",
-                backgroundColor: active ? "#e8f0fe" : "#ffffff",
-                color: active ? "#1967d2" : "#374151",
-                border: active ? "1px solid rgba(26,115,232,0.4)" : "1px solid rgba(0,0,0,0.08)",
-                boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+                backgroundColor: subActive ? "#e0f2fe" : "rgba(255,255,255,0.94)",
+                color: subActive ? "#0369a1" : "#1e293b",
+                border: subActive ? "1px solid #0284c7" : "1px solid rgba(0,0,0,0.1)",
+                boxShadow: "0 1px 4px rgba(0,0,0,0.12)"
               }
             },
-            h(CategorySvg, { category: c.id, size: 13, color: active ? "#1967d2" : c.color }),
-            h("span", null, c.label)
-          );
-        }),
-        h("button", {
-          type: "button",
-          onClick: () => setHeatmapEnabled((v) => !v),
-          style: {
-            display: "flex",
-            alignItems: "center",
-            gap: "5px",
-            padding: "7px 12px",
-            borderRadius: "9999px",
-            fontSize: "12px",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-            backgroundColor: heatmapEnabled ? "#ea580c" : "#ffffff",
-            color: heatmapEnabled ? "#ffffff" : "#374151",
-            border: "1px solid rgba(0,0,0,0.08)",
-            boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
-          }
-        }, "🔥 Route Heatmap"),
-        h("button", {
-          type: "button",
-          onClick: () => setDropPinMode((v) => !v),
-          style: {
-            display: "flex",
-            alignItems: "center",
-            gap: "5px",
-            padding: "7px 14px",
-            borderRadius: "9999px",
-            fontSize: "12px",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-            backgroundColor: dropPinMode ? "#f59e0b" : "#1a73e8",
-            color: dropPinMode ? "#0f172a" : "#ffffff",
-            border: "none",
-            boxShadow: "0 1px 6px rgba(0,0,0,0.2)"
-          }
-        }, dropPinMode ? "Click Map..." : "📍 Drop Pin")
+            h("img", { src: s.icon, alt: s.id, style: { width: "16px", height: "16px", objectFit: "contain" } }),
+            h("span", null, s.id));
+          })
+        ),
+        missingGpsOpen && missingGpsContacts.length > 0 && h(
+          "div",
+          { style: { maxWidth: "360px", maxHeight: "240px", overflowY: "auto", backgroundColor: "#ffffff", color: "#0f172a", borderRadius: "14px", border: "1px solid #fecaca", boxShadow: "0 10px 25px rgba(0,0,0,0.22)", padding: "10px", fontSize: "12px" } },
+          h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" } },
+            h("strong", { style: { fontSize: "11px", color: "#b91c1c" } }, "Contacts Missing GPS — Click to Pin on Map"),
+            h("button", { type: "button", onClick: () => setMissingGpsOpen(false), style: { border: "none", background: "transparent", cursor: "pointer", color: "#64748b" } }, "✕")
+          ),
+          missingGpsContacts.map((ct) => h("button", {
+            key: ct.id,
+            type: "button",
+            onClick: () => {
+              setPendingContactForPin(ct);
+              setMissingGpsOpen(false);
+              setDropPinMode(true);
+              showNotice(`Click anywhere on the map to pin "${ct.company_name || ct.contact_person}"`);
+            },
+            style: { width: "100%", textAlign: "left", padding: "6px 8px", borderRadius: "8px", border: "1px solid #f1f5f9", backgroundColor: "#f8fafc", marginBottom: "4px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }
+          },
+          h("span", { style: { fontWeight: 700, color: "#0f172a" } }, ct.company_name || ct.contact_person || "Contact"),
+          h("span", { style: { fontSize: "10px", color: "#64748b" } }, ct.sub_category || ct.primary_category || "Unpinned")))
+        )
       )
     ),
 
@@ -1527,7 +1806,34 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         )
       ),
 
-    // Right Floating Details Card when a saved location is clicked
+    // Single-Click Compact Floating Card
+    floatingLoc && !selectedLoc && (() => {
+      const fMeta = resolveLocMeta(floatingLoc);
+      const phone = floatingLoc.contact_phone || floatingLoc.supervisor_phone || "";
+      return h(
+        "div",
+        { style: { position: "absolute", bottom: "22px", left: "50%", transform: "translateX(-50%)", zIndex: 420, width: "350px", maxWidth: "calc(100vw - 32px)", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 32px rgba(0,0,0,0.25)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" } },
+        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
+          h("div", null,
+            h("div", { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
+              h("img", { src: fMeta.icon, alt: fMeta.sub_category, style: { width: "16px", height: "16px", objectFit: "contain" } }),
+              h("span", { style: { fontSize: "11px", fontWeight: 700, color: "#334155" } }, fMeta.sub_category),
+              h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" } }, floatingLoc.truck_access_32ft || "Full Bay"),
+              floatingLoc.is_24x7 && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" } }, "24/7")
+            ),
+            h("div", { style: { fontSize: "15px", fontWeight: 800, color: "#0f172a", marginTop: "4px" } }, floatingLoc.name)
+          ),
+          h("button", { type: "button", onClick: () => setFloatingLoc(null), style: { border: "none", background: "transparent", color: "#64748b", cursor: "pointer", fontSize: "14px" } }, "✕")
+        ),
+        h("div", { style: { display: "flex", gap: "6px" } },
+          phone && h("a", { href: `tel:${phone}`, style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "📞 Call"),
+          h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, textAlign: "center", padding: "7px 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700 } }, "💬 WhatsApp"),
+          h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); }, style: { flex: 1, padding: "7px 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "View Details →")
+        )
+      );
+    })(),
+
+    // Right Slide-Over Drawer when a saved location is double-clicked or View Details clicked
     selectedLoc &&
       h(
         "div",
@@ -1631,11 +1937,53 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             )
           ),
 
-          selectedLoc.gate_notes &&
-            h("div", { style: { borderRadius: "12px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px" } },
-              h("div", { style: { fontSize: "10px", fontWeight: 700, textTransform: "uppercase", color: "#64748b", marginBottom: "4px" } }, "Gate Notes"),
-              h("div", { style: { color: "#334155", whiteSpace: "pre-line" } }, selectedLoc.gate_notes)
+          h("div", { style: { borderRadius: "12px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "10px", display: "flex", flexDirection: "column", gap: "6px" } },
+            h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+              h("span", { style: { fontSize: "10px", fontWeight: 700, textTransform: "uppercase", color: "#64748b" } }, "Operational Notes"),
+              h("button", { type: "button", onClick: handleSaveNotes, disabled: savingNotes, style: { padding: "3px 8px", borderRadius: "6px", border: "none", backgroundColor: "#1a73e8", color: "#ffffff", fontSize: "10px", fontWeight: 700, cursor: "pointer" } }, savingNotes ? "Saving..." : "Save Notes")
             ),
+            h("textarea", { rows: 2, value: editingNotes, onChange: (ev) => setEditingNotes(ev.target.value), placeholder: "Add gate instructions, landmark, or vendor notes...", style: { width: "100%", padding: "6px 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", fontSize: "12px" } }),
+            Array.isArray(selectedLoc.specialty_tags) && selectedLoc.specialty_tags.length > 0 && h("div", { style: { display: "flex", gap: "4px", flexWrap: "wrap" } },
+              selectedLoc.specialty_tags.map((tg, idx) => h("span", { key: idx, style: { padding: "2px 6px", borderRadius: "6px", backgroundColor: "#eef2ff", color: "#4338ca", fontSize: "10px", fontWeight: 700 } }, tg))
+            )
+          ),
+
+          (() => {
+            const sMeta = resolveLocMeta(selectedLoc);
+            if (sMeta.parent_category !== "REPAIR_SERVICE" && sMeta.parent_category !== "SPARES_NETWORK") return null;
+            return h("div", { style: { borderRadius: "12px", backgroundColor: "#fff7ed", border: "1px solid #fed7aa", padding: "10px", display: "flex", flexDirection: "column", gap: "6px" } },
+              h("div", { style: { fontSize: "10px", fontWeight: 800, textTransform: "uppercase", color: "#9a3412" } }, "🔧 Vendor Spend History (Expenses & Maintenance)"),
+              vendorLoading
+                ? h("div", { style: { fontSize: "11px", color: "#9a3412" } }, "Loading spend history...")
+                : vendorHistory
+                  ? h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+                      h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "6px", textAlign: "center" } },
+                        h("div", { style: { backgroundColor: "#ffffff", borderRadius: "8px", padding: "6px", border: "1px solid #ffedd5" } },
+                          h("div", { style: { fontSize: "9px", color: "#9a3412", fontWeight: 700 } }, "LIFETIME SPEND"),
+                          h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#0f172a" } }, `₹${Number(vendorHistory.totalSpend || 0).toLocaleString("en-IN")}`)
+                        ),
+                        h("div", { style: { backgroundColor: "#ffffff", borderRadius: "8px", padding: "6px", border: "1px solid #ffedd5" } },
+                          h("div", { style: { fontSize: "9px", color: "#9a3412", fontWeight: 700 } }, "VISITS"),
+                          h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#0f172a" } }, String(vendorHistory.visitCount || 0))
+                        ),
+                        h("div", { style: { backgroundColor: "#ffffff", borderRadius: "8px", padding: "6px", border: "1px solid #ffedd5" } },
+                          h("div", { style: { fontSize: "9px", color: "#9a3412", fontWeight: 700 } }, "LAST VISIT"),
+                          h("div", { style: { fontSize: "11px", fontWeight: 800, color: "#0f172a" } }, vendorHistory.lastVisitDate ? String(vendorHistory.lastVisitDate).slice(0, 10) : "None")
+                        )
+                      ),
+                      Array.isArray(vendorHistory.recentEntries) && vendorHistory.recentEntries.length > 0 && h("div", { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+                        vendorHistory.recentEntries.map((ent) => h("div", { key: ent.id, style: { display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#ffffff", padding: "5px 8px", borderRadius: "6px", border: "1px solid #ffedd5", fontSize: "11px" } },
+                          h("div", { style: { minWidth: 0, flex: 1 } },
+                            h("div", { style: { fontWeight: 700, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, ent.description),
+                            h("div", { style: { fontSize: "10px", color: "#64748b" } }, `${String(ent.date || "").slice(0, 10)} · ${ent.source}${ent.truck_number ? " · " + ent.truck_number : ""}`)
+                          ),
+                          h("strong", { style: { color: "#c2410c", marginLeft: "6px" } }, `₹${Number(ent.amount || 0).toLocaleString("en-IN")}`)
+                        ))
+                      )
+                    )
+                  : h("div", { style: { fontSize: "11px", color: "#9a3412" } }, "No expense or repair logs matched yet.")
+            );
+          })(),
 
           h("div", { style: { display: "flex", gap: "8px", paddingTop: "4px" } },
             h("button", { type: "button", onClick: () => handleUseInRoute(selectedLoc), style: { flex: 1, padding: "8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, "🛣️ Use in Route"),
@@ -1695,14 +2043,44 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           ),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" } },
             h("div", null,
-              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" } }, "Facility Name*"),
-              h("input", { required: true, value: formState.name, onChange: (ev) => setFormState({ ...formState, name: ev.target.value }), style: { width: "100%", height: "36px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a" } })
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "4px" } }, "Facility / Vendor Name*"),
+              h("input", { required: true, value: formState.name, onChange: (ev) => setFormState({ ...formState, name: ev.target.value }), style: { width: "100%", height: "36px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a" } })
             ),
             h("div", null,
-              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 600, color: "#64748b", marginBottom: "4px" } }, "Category*"),
-              h("select", { value: formState.category, onChange: (ev) => setFormState({ ...formState, category: ev.target.value }), style: { width: "100%", height: "36px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a" } },
-                CATEGORIES.filter((c) => c.id !== "ALL").map((c) => h("option", { key: c.id, value: c.id }, c.label))
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "4px" } }, "Category / Sub-Type*"),
+              h("select", {
+                value: formState.sub_category || resolveLocMeta(formState).sub_category,
+                onChange: (ev) => {
+                  const subId = ev.target.value;
+                  const sub = SUB_META[subId] || SUBCATEGORIES[0];
+                  setFormState({ ...formState, sub_category: sub.id, parent_category: sub.parent, category: sub.legacy });
+                },
+                style: { width: "100%", height: "36px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a" }
+              },
+                PARENT_CATEGORIES.filter((p) => p.id !== "ALL").map((p) =>
+                  h("optgroup", { key: p.id, label: p.label },
+                    SUBCATEGORIES.filter((s) => s.parent === p.id).map((s) => h("option", { key: s.id, value: s.id }, s.id))
+                  )
+                )
               )
+            )
+          ),
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", alignItems: "end" } },
+            h("div", null,
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "4px" } }, "32ft Truck Access"),
+              h("select", { value: formState.truck_access_32ft || "Full Bay", onChange: (ev) => setFormState({ ...formState, truck_access_32ft: ev.target.value }), style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a" } },
+                h("option", { value: "Full Bay" }, "Full Bay"),
+                h("option", { value: "Highway Shoulder" }, "Highway Shoulder"),
+                h("option", { value: "Two-Wheeler Pickup Only" }, "Two-Wheeler Pickup Only")
+              )
+            ),
+            h("div", null,
+              h("label", { style: { display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", marginBottom: "4px" } }, "Specialty Tags"),
+              h("input", { value: Array.isArray(formState.specialty_tags) ? formState.specialty_tags.join(", ") : (formState.specialty_tags || ""), onChange: (ev) => setFormState({ ...formState, specialty_tags: ev.target.value }), placeholder: "e.g. BharatBenz, Air Brake", style: { width: "100%", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a" } })
+            ),
+            h("label", { style: { display: "flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", cursor: "pointer", fontWeight: 700, color: "#0f172a" } },
+              h("input", { type: "checkbox", checked: Boolean(formState.is_24x7), onChange: (ev) => setFormState({ ...formState, is_24x7: ev.target.checked }) }),
+              "24/7 Open"
             )
           ),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" } },
