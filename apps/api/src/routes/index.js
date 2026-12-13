@@ -38,6 +38,7 @@ import automationRulesRouter from './automationRules.js';
 import fleetCustodyRouter from './fleetCustody.js';
 import bankReconciliationRouter from './bankReconciliation.js';
 import mapsRouter from './maps.js';
+import routesRouter from './routes.js';
 
 const router = Router();
 
@@ -55,6 +56,8 @@ export default () => {
     router.use('/api/bank-reconciliation', bankReconciliationRouter);
     router.use('/maps', mapsRouter);
     router.use('/api/maps', mapsRouter);
+    router.use('/routes', routesRouter);
+    router.use('/api/routes', routesRouter);
     router.use('/owner-inbox', ownerInboxRouter);
     router.use('/api/owner-inbox', ownerInboxRouter);
     router.use('/tickets', ticketsRouter);
