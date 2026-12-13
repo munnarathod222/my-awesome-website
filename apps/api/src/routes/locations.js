@@ -19,6 +19,7 @@ router.get('/', async (req, res) => {
   try {
     const data = await listLocations({
       category: req.query.category || '',
+      parent_category: req.query.parent_category || '',
       q: req.query.q || '',
     });
     return res.json({ success: true, data });
@@ -40,7 +41,8 @@ router.get('/search', async (req, res) => {
   try {
     const q = String(req.query.q || '');
     const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 6));
-    const data = await searchLocations(q, limit);
+    const parentCategory = String(req.query.parent_category || '');
+    const data = await searchLocations(q, limit, parentCategory);
     return res.json({ success: true, data });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });

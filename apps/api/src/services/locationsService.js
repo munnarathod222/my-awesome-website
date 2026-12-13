@@ -364,7 +364,7 @@ async function deleteFromPb(id) {
   }
 }
 
-export async function listLocations({ category = '', q = '' } = {}) {
+export async function listLocations({ category = '', parent_category = '', q = '' } = {}) {
   const rows = await withTtlCache('locations:all', 60_000, async () => {
     let list = await readFromSupabaseStorage();
     if (!list || list.length === 0) {
@@ -391,22 +391,28 @@ export async function listLocations({ category = '', q = '' } = {}) {
   });
 
   const catFilter = String(category || '').trim().toUpperCase();
+  const parentFilter = String(parent_category || '').trim().toUpperCase();
   const qNorm = String(q || '').trim().toLowerCase();
 
   return rows.filter((r) => {
     if (catFilter && catFilter !== 'ALL' && String(r.category).toUpperCase() !== catFilter) return false;
+    if (parentFilter && parentFilter !== 'ALL') {
+      const sub = r.sub_category || LEGACY_TO_SUBCATEGORY[String(r.category || '').toUpperCase()] || '';
+      const resolvedParent = String(r.parent_category || SUBCATEGORY_TO_PARENT[sub] || '').toUpperCase();
+      if (resolvedParent !== parentFilter) return false;
+    }
     if (qNorm) {
-      const hay = `${r.name || ''} ${r.city || ''} ${r.address || ''} ${r.state || ''} ${r.pincode || ''} ${r.category || ''}`.toLowerCase();
+      const hay = `${r.name || ''} ${r.city || ''} ${r.address || ''} ${r.state || ''} ${r.pincode || ''} ${r.category || ''} ${r.sub_category || ''}`.toLowerCase();
       if (!hay.includes(qNorm)) return false;
     }
     return true;
   });
 }
 
-export async function searchLocations(q = '', limit = 6) {
+export async function searchLocations(q = '', limit = 6, parent_category = '') {
   const trimmed = String(q || '').trim();
   if (trimmed.length < 2) return [];
-  const all = await listLocations({ q: trimmed });
+  const all = await listLocations({ q: trimmed, parent_category });
   return all.slice(0, limit);
 }
 
