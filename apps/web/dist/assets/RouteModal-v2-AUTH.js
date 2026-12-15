@@ -1,1 +1,882 @@
-import{r as T,j as e,ak as oe}from"./vendor-react-Bs5V2qFE.js";import{GoogleMapsPinPickerModal}from"./locationUtils-CJF9iFYv.js";import{D as ie,a as re,b as le,c as de,d as ce,L as r,B as N,I as l,T as pe,j as _e,p as h,t as w}from"./index-F7L3R9.js";const C=j=>{if(!j)return"";const y=[{pattern:/\s*->\s*/,joiner:" -> "},{pattern:/\s*➔\s*/,joiner:" ➔ "},{pattern:/\s*-\s*/,joiner:" - "},{pattern:/\s+to\s+/i,joiner:" to "},{pattern:/\s*>\s*/,joiner:" > "}];for(const a of y)if(a.pattern.test(j)){const D=j.split(a.pattern);if(D.length>1)return D.reverse().map(b=>b.trim()).join(a.joiner)}return j};function ge({isOpen:j,onClose:y,route:a,onSuccess:D}){const b=Boolean(a&&!a.isNew&&(a.id||a.up_route?.id)),[P,E]=T.useState(!1),[t,m]=T.useState({route_name:"",route_code:"",amount_per_trip:"",fastag_charge:"",distance_km:"",description:"",is_round_trip_rate:!1,google_map_link:"",start_location_map_link:"",end_location_map_link:"",stops:[],is_split_round_trip:!1,up_code:"",down_code:"",up_origin:"",up_destination:"",down_origin:"",down_destination:""});const[pinTarget,setPinTarget]=T.useState(null),[dirLocations,setDirLocations]=T.useState([]);T.useEffect(()=>{if(!j)return;fetch("/api/locations?parent_category=FREIGHT_SITE").then(r=>r.json()).then(d=>{if(d&&d.success&&Array.isArray(d.data))setDirLocations(d.data.filter(l=>{const p=String(l.parent_category||"").toUpperCase();const c=String(l.category||"").toUpperCase();return p==="FREIGHT_SITE"||(!p&&["WAREHOUSE","INDUSTRY","HUB","CLIENT_SITE"].includes(c))}))}).catch(()=>{})},[j]);const buildLocPinUrl=loc=>{if(!loc)return"";const la=Number(loc.lat),lo=Number(loc.lng);if(!Number.isFinite(la)||!Number.isFinite(lo))return"";const base=`https://www.google.com/maps/search/?api=1&query=${la.toFixed(6)},${lo.toFixed(6)}`;return loc.google_place_id?`${base}&query_place_id=${encodeURIComponent(loc.google_place_id)}`:base};const applyDirLoc=(prefix,loc,afterFn)=>{if(!loc)return;const phone=loc.contact_phone||loc.supervisor_phone||"";const url=buildLocPinUrl(loc);m(prev=>({...prev,[prefix+"_village"]:loc.name,[prefix+"_map_link"]:url||prev[prefix+"_map_link"],...(phone?{[prefix+"_contact_phone"]:phone}:{})}));afterFn&&afterFn(loc.name)};T.useEffect(()=>{if(j)if(a&&!a.isNew&&(a.id||a.up_route?.id)){const s=Boolean(a.is_combined_round_trip||(a.up_route&&a.down_route)),n=a.up_route?.route_code||a.route_code||"",o=a.down_route?.route_code||a.down_route_code||(n?C(n):""),i=a.start_location||a.up_origin||(a.route_name?a.route_name.split(" - ")[0]:"TUKKUGUDA"),d=a.end_location||a.up_destination||(a.route_name?a.route_name.split(" - ")[1]:"WARANGAL"),p=a.up_route||a,_=a.down_route||{},L=a.down_start_location||a.down_origin||_.start_location||d,R=a.down_end_location||a.down_destination||_.end_location||i,v=u=>{if(!u)return[];if(Array.isArray(u))return u;if(typeof u=="string")try{const F=JSON.parse(u);return Array.isArray(F)?F:[]}catch{return[]}return[]},x=v(p.stops),g=v(_.stops),f=p.start_location_map_link||p.google_map_link||x[0]?.map_link||"",q=p.loading_supervisor_phone||x[0]?.contact_phone||"7794072244",k=x.length>0?x.length-1:0,X=p.end_location_map_link||x[k]?.map_link||"",Z=p.unloading_supervisor_phone||x[k]?.contact_phone||"7794072244",ee=_.start_location_map_link||g[0]?.map_link||"",te=_.loading_supervisor_phone||g[0]?.contact_phone||"",G=g.length>0?g.length-1:0,ne=_.end_location_map_link||g[G]?.map_link||"",ae=_.unloading_supervisor_phone||g[G]?.contact_phone||"",I=u=>!Array.isArray(u)||u.length===0?[]:u.length>=2&&u[0]?.type==="loading_dock"&&u[u.length-1]?.type==="delivery_dock"?u.slice(1,-1):u;let U=v(p.up_stops);U.length===0&&(U=I(x));let A=v(_.down_stops);A.length===0&&(A=I(g));const se=[{type:"loading_dock",stop_name:`${i} Warehouse Gate 1`,map_link:"",contact_phone:"9876543210",sequence:1},{type:"intermediate_drop",stop_name:`${d} Delivery Bay 1`,map_link:"",contact_phone:"9876543211",sequence:2}];m({route_name:a.route_name||`${i} - ${d}`,route_code:n||a.route_code||"",amount_per_trip:a.amount_per_trip||p.amount_per_trip||"7100",fastag_charge:a.fastag_charge||"930",distance_km:a.distance_km||"205",description:a.description||"",is_round_trip_rate:Boolean(a.is_round_trip_rate),stops:Array.isArray(a.stops)&&a.stops.length>0?a.stops:se,is_split_round_trip:s,up_code:n,down_code:o,up_origin:i,up_destination:d,up_origin_village:p.origin_village||p.start_location||a.origin_village||a.start_location||i,up_destination_village:p.destination_village||p.end_location||a.destination_village||a.end_location||d,up_rate:p.amount_per_trip||a.amount_per_trip||"7100",up_toll:p.fastag_charge||a.fastag_charge||"930",up_distance:p.distance_km||a.distance_km||"205",up_origin_map_link:f,up_origin_contact_phone:q,up_destination_map_link:X,up_destination_contact_phone:Z,up_stops:U,down_origin:L,down_destination:R,down_origin_village:_.origin_village||_.start_location||a.down_origin_village||a.down_start_location||L,down_destination_village:_.destination_village||_.end_location||a.down_destination_village||a.down_end_location||R,down_rate:_.amount_per_trip||a.amount_per_trip||"7100",down_toll:_.fastag_charge||a.fastag_charge||"930",down_distance:_.distance_km||a.distance_km||"205",down_origin_map_link:ee,down_origin_contact_phone:te,down_destination_map_link:ne,down_destination_contact_phone:ae,down_stops:A})}else m({route_name:"",route_code:"",amount_per_trip:"",fastag_charge:"",distance_km:"",description:"",is_round_trip_rate:!1,stops:[{type:"loading_dock",stop_name:"Origin Loading Gate 1",map_link:"",contact_phone:"",sequence:1},{type:"delivery_dock",stop_name:"Destination Unloading Bay 1",map_link:"",contact_phone:"",sequence:2}],is_split_round_trip:!0,up_code:"",down_code:"",up_origin:"",up_destination:"",up_origin_village:"",up_destination_village:"",up_rate:"7100",up_toll:"930",up_distance:"205",up_origin_map_link:"",up_origin_contact_phone:"",up_destination_map_link:"",up_destination_contact_phone:"",down_origin:"",down_destination:"",down_origin_village:"",down_destination_village:"",down_rate:"7100",down_toll:"930",down_distance:"205",down_origin_map_link:"",down_origin_contact_phone:"",down_destination_map_link:"",down_destination_contact_phone:""})},[j,a]);const O=()=>{m(s=>({...s,up_stops:[...s.up_stops||[],{type:"delivery_dock",stop_name:`Up Extra Delivery Dock ${(s.up_stops?.length||0)+1}`,map_link:"",contact_phone:"",sequence:(s.up_stops?.length||0)+2}]}))},M=(s,n,o)=>{m(i=>{const d=[...i.up_stops||[]];return d[s]={...d[s],[n]:o},{...i,up_stops:d}})},W=s=>{m(n=>({...n,up_stops:(n.up_stops||[]).filter((o,i)=>i!==s)}))},V=()=>{m(s=>({...s,down_stops:[...s.down_stops||[],{type:"delivery_dock",stop_name:`Down Extra Delivery Dock ${(s.down_stops?.length||0)+1}`,map_link:"",contact_phone:"",sequence:(s.down_stops?.length||0)+2}]}))},$=(s,n,o)=>{m(i=>{const d=[...i.down_stops||[]];return d[s]={...d[s],[n]:o},{...i,down_stops:d}})},z=s=>{m(n=>({...n,down_stops:(n.down_stops||[]).filter((o,i)=>i!==s)}))},B=()=>{m(s=>({...s,stops:[...s.stops,{stop_name:"",map_link:"",sequence:s.stops.length+1}]}))},K=s=>{m(n=>{const o=n.stops.filter((i,d)=>d!==s).map((i,d)=>({...i,sequence:d+1}));return{...n,stops:o}})},S=(s,n,o)=>{m(i=>{const d=i.stops.map((p,_)=>_===s?{...p,[n]:o}:p);return{...i,stops:d}})},c=s=>{const{name:n,value:o}=s.target;m(i=>({...i,[n]:o}))},H=s=>{m(n=>{if(s){const o=a?.start_location||a?.route_name?.split(" - ")[0]||"",i=a?.end_location||a?.route_name?.split(" - ")[1]||"";let d=n.amount_per_trip||"";return b&&a&&!a.is_round_trip_rate&&d&&(d=(parseFloat(d)*2).toString()),{...n,is_split_round_trip:!0,up_code:n.up_code||a?.route_code||n.route_code||"",up_origin:n.up_origin||o||"",up_destination:n.up_destination||i||"",down_origin:n.down_origin||i||"",down_destination:n.down_destination||o||"",amount_per_trip:d}}else{let o=n.amount_per_trip||"";return b&&a&&!a.is_round_trip_rate&&o&&(o=(parseFloat(o)/2).toString()),{...n,is_split_round_trip:!1,amount_per_trip:o}}})},J=s=>{m(n=>{const o={up_origin:s},i=C(s);return(!n.down_destination||n.down_destination===C(n.up_origin))&&(o.down_destination=i),{...n,...o}})},Y=s=>{m(n=>{const o={up_destination:s},i=C(s);return(!n.down_origin||n.down_origin===C(n.up_destination))&&(o.down_origin=i),{...n,...o}})},Q=async s=>{s.preventDefault(),E(!0);try{if(t.is_split_round_trip){const n=parseFloat(t.fastag_charge)||0,o=parseFloat(t.distance_km)||0,i=t.up_origin_village||t.up_origin||"Origin",d=t.up_destination_village||t.up_destination||"Destination",p=t.down_origin_village||t.down_origin||"Origin",_=t.down_destination_village||t.down_destination||"Destination",L=[{type:"loading_dock",stop_name:`${i} Loading Dock`,village_name:t.up_origin_village||i,map_link:t.up_origin_map_link||"",contact_phone:t.up_origin_contact_phone||"",sequence:1},...(t.up_stops||[]).map((g,f)=>({...g,sequence:f+2})),{type:"delivery_dock",stop_name:`${d} Delivery Dock`,village_name:t.up_destination_village||d,map_link:t.up_destination_map_link||"",contact_phone:t.up_destination_contact_phone||"",sequence:(t.up_stops?.length||0)+2}],R=[{type:"loading_dock",stop_name:`${p} Loading Dock`,village_name:t.down_origin_village||p,map_link:t.down_origin_map_link||"",contact_phone:t.down_origin_contact_phone||"",sequence:1},...(t.down_stops||[]).map((g,f)=>({...g,sequence:f+2})),{type:"delivery_dock",stop_name:`${_} Delivery Dock`,village_name:t.down_destination_village||_,map_link:t.down_destination_map_link||"",contact_phone:t.down_destination_contact_phone||"",sequence:(t.down_stops?.length||0)+2}],v={route_name:`${i} - ${d}`,route_code:t.up_code.toUpperCase(),amount_per_trip:parseFloat(t.up_rate)||parseFloat(t.amount_per_trip)||7100,fastag_charge:parseFloat(t.up_toll)||n,distance_km:parseFloat(t.up_distance)||o,description:t.description?`${t.description} (Up Leg)`:"Up Leg of Round-Trip",is_round_trip_rate:!1,start_location:i,end_location:d,origin_village:t.up_origin_village||i,destination_village:t.up_destination_village||d,start_location_map_link:t.up_origin_map_link||"",loading_supervisor_phone:t.up_origin_contact_phone||"",end_location_map_link:t.up_destination_map_link||"",unloading_supervisor_phone:t.up_destination_contact_phone||"",up_stops:t.up_stops||[],stops:L,distance:parseFloat(t.up_distance)||o},x={route_name:`${p} - ${_}`,route_code:t.down_code.toUpperCase(),amount_per_trip:parseFloat(t.down_rate)||parseFloat(t.amount_per_trip)||7100,fastag_charge:parseFloat(t.down_toll)||n,distance_km:parseFloat(t.down_distance)||o,description:t.description?`${t.description} (Down Leg)`:"Down Leg of Round-Trip",is_round_trip_rate:!1,start_location:p,end_location:_,origin_village:t.down_origin_village||p,destination_village:t.down_destination_village||_,start_location_map_link:t.down_origin_map_link||"",loading_supervisor_phone:t.down_origin_contact_phone||"",end_location_map_link:t.down_destination_map_link||"",unloading_supervisor_phone:t.down_destination_contact_phone||"",down_stops:t.down_stops||[],stops:R,distance:parseFloat(t.down_distance)||o};if(b){const g=String(a.id).startsWith("combined-"),f=a.up_route?.id||(g?null:a.id),q=a.down_route?.id;if(f)await h.collection("routes").update(f,v,{$autoCancel:!1});else{const k=await h.collection("routes").getList(1,1,{filter:`route_code = "${t.up_code.toUpperCase()}"`,$autoCancel:!1}).catch(()=>({items:[]}));k.items&&k.items.length>0?await h.collection("routes").update(k.items[0].id,v,{$autoCancel:!1}):await h.collection("routes").create(v,{$autoCancel:!1})}if(q)await h.collection("routes").update(q,x,{$autoCancel:!1});else{const k=await h.collection("routes").getList(1,1,{filter:`route_code = "${t.down_code.toUpperCase()}"`,$autoCancel:!1}).catch(()=>({items:[]}));k.items&&k.items.length>0?await h.collection("routes").update(k.items[0].id,x,{$autoCancel:!1}):await h.collection("routes").create(x,{$autoCancel:!1})}w.success("Round-trip legs saved successfully!")}else await h.collection("routes").create(v,{$autoCancel:!1}),await h.collection("routes").create(x,{$autoCancel:!1}),w.success("Round-trip legs created successfully")}else{const _st=t.stops||[],_ld=_st.find(x=>(x.type==="loading_dock"||x.stop_type==="loading_dock")&&x.map_link)||_st.find(x=>x.map_link)||_st[0],_dd=[..._st].reverse().find(x=>(x.type==="delivery_dock"||x.stop_type==="delivery_dock")&&x.map_link)||_st[_st.length-1],_origL=t.start_location_map_link||_ld?.map_link||"",_destL=t.end_location_map_link||_dd?.map_link||"",_primL=t.google_map_link||_destL||_origL||"",_sp=(t.route_name||"").split(/(?:\s+to\s+|\s*-\s*|\s*➔\s*|\s*->\s*)/i),_stLoc=_sp.length>=2?_sp[0].trim():t.route_name,_endLoc=_sp.length>=2?_sp[_sp.length-1].trim():t.route_name;const n={route_name:t.route_name,route_code:t.route_code,amount_per_trip:parseFloat(t.amount_per_trip)||0,fastag_charge:parseFloat(t.fastag_charge)||0,distance_km:parseFloat(t.distance_km)||0,description:t.description,is_round_trip:Boolean(t.is_split_round_trip||t.is_round_trip_rate),is_round_trip_rate:Boolean(t.is_round_trip_rate),start_location:_stLoc,end_location:_endLoc,distance:parseFloat(t.distance_km)||0,google_map_link:_primL,start_location_map_link:_origL,end_location_map_link:_destL,loading_supervisor_phone:_ld?.contact_phone||"",unloading_supervisor_phone:_dd?.contact_phone||"",stops:_st};b?(await h.collection("routes").update(a.id,n,{$autoCancel:!1}),w.success("Route updated successfully")):(await h.collection("routes").create(n,{$autoCancel:!1}),w.success("Route created successfully"))}D(),y()}catch(n){console.error("[RouteModal] Error:",n),w.error(n.message||"Failed to save route. Check if Route Code is unique.")}finally{E(!1)}};return e.jsx(ie,{open:j,onOpenChange:s=>!s&&y(),children:e.jsxs(re,{className:"sm:max-w-[550px] bg-card text-card-foreground",children:[e.jsxs(le,{children:[e.jsx(de,{children:b?"Edit Route":"Create New Route"}),e.jsx(ce,{children:b?"Update the details for this route template.":"Define a standard route to easily reuse when creating trips."})]}),e.jsxs("form",{onSubmit:Q,className:"space-y-4 py-4 max-h-[80vh] overflow-y-auto px-1",children:[e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/40",children:[e.jsxs("div",{className:"flex items-center space-x-2",children:[e.jsx("input",{type:"checkbox",id:"is_split_round_trip",name:"is_split_round_trip",checked:t.is_split_round_trip,onChange:s=>H(s.target.checked),className:"h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"}),e.jsx(r,{htmlFor:"is_split_round_trip",className:"text-xs font-semibold leading-none cursor-pointer text-primary",children:b?"Round-Trip Contract (Up + Down Legs)":"Create as Round-Trip Contract (Up + Down Legs)"})]}),b&&!t.is_split_round_trip&&Array.isArray(a?.allRoutes)&&a.allRoutes.length>1&&e.jsxs("div",{className:"flex items-center gap-2",children:[e.jsx("span",{className:"text-[11px] text-muted-foreground font-medium",children:"Link Return Leg:"}),e.jsxs("select",{defaultValue:"",onChange:async ev=>{const pid=ev.target.value;if(!pid||!a?.id)return;try{const res=await fetch(`/api/routes/${encodeURIComponent(a.id)}/pair`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({partnerId:pid})});if(!res.ok)throw new Error("Pair failed");w.success("Linked Up & Down legs into a Round-Trip pair!");D&&D();y&&y()}catch(err){w.error("Failed to pair routes")}},className:"h-7 text-[11px] rounded-lg border border-border/60 bg-background px-2 text-foreground max-w-[200px]",children:[e.jsx("option",{value:"",children:"Select Return / Down Route..."}),a.allRoutes.filter(rt=>rt.id!==a.id&&!/\[ARCHIVED\]/i.test(rt.description||"")).map(rt=>e.jsxs("option",{value:rt.id,children:[rt.route_code," — ",rt.start_location||""," → ",rt.end_location||""]},rt.id))]})]})]}),t.is_split_round_trip?e.jsxs("div",{className:"space-y-4 animate-in fade-in duration-300",children:[e.jsxs("div",{className:"p-3.5 bg-sky-500/10 border border-sky-500/30 rounded-2xl space-y-3",children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsx("span",{className:"text-xs font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5",children:"🛫 Up Leg Parameters"}),e.jsxs("div",{className:"flex items-center gap-2",children:[e.jsx(N,{type:"button",size:"sm",variant:"outline",onClick:O,className:"h-6 text-[10px] font-bold text-sky-300 border-sky-500/40 hover:bg-sky-500/20 px-2 rounded-lg",children:"+ Add Multi-Stop Dock"}),e.jsxs("span",{className:"text-[10px] bg-sky-500/20 text-sky-300 font-mono font-bold px-2 py-0.5 rounded",children:["Leg Rate: ₹",parseFloat(t.amount_per_trip||0).toLocaleString("en-IN")]})]})]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsxs(r,{htmlFor:"up_code",className:"text-xs font-semibold text-sky-300",children:["Up Leg Code ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{id:"up_code",name:"up_code",placeholder:"e.g. MHYD->WARK->WARG",value:t.up_code,onChange:c,required:t.is_split_round_trip,className:"bg-background uppercase font-mono font-bold text-sky-400"})]}),e.jsxs("div",{className:"p-2.5 bg-background/60 rounded-xl border border-sky-500/20 space-y-2",children:[e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[e.jsx("span",{className:"text-[11px] font-bold text-sky-300 flex items-center gap-1",children:"🏭 Origin Loading Dock (Start Point)"}),e.jsxs("select",{value:"",onChange:ev=>{const loc=dirLocations.find(x=>x.id===ev.target.value);applyDirLoc("up_origin",loc,J)},className:"h-7 px-2 rounded-lg border border-cyan-500/30 bg-slate-950 text-[10px] text-cyan-300 max-w-[220px]",children:[e.jsx("option",{value:"",children:dirLocations.length>0?`📍 Pick from Locations Directory (${dirLocations.length})...`:"📍 Locations Directory (0 saved)"}),dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))]})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-2",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[10px] font-semibold text-sky-300",children:["Village / Place Name ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"up_origin_village",placeholder:"e.g. Tukkuguda",value:t.up_origin_village||"",onChange:s=>{c(s),J(s.target.value)},required:t.is_split_round_trip,className:"h-8 text-xs bg-background font-semibold text-sky-200"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-sky-300",children:"Supervisor Phone"}),e.jsx(l,{name:"up_origin_contact_phone",placeholder:"e.g. 9876543210",value:t.up_origin_contact_phone||"",onChange:c,className:"h-8 text-xs bg-background font-mono"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-sky-300",children:"Map Pin"}),e.jsxs("div",{className:"flex items-center gap-1.5",children:[t.up_origin_map_link?e.jsx("a",{href:t.up_origin_map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 truncate flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"field",key:"up_origin_map_link",label:"Pin Up Origin on Map"}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]})]})]})]}),t.up_stops&&t.up_stops.length>0&&e.jsxs("div",{className:"space-y-2",children:[e.jsx("p",{className:"text-[11px] font-bold text-sky-400",children:"📦 Intermediate Drops (Multi-Stop)"}),t.up_stops.map((s,n)=>e.jsxs("div",{className:"p-2.5 bg-background/80 rounded-xl border border-sky-500/30 space-y-2 relative group",children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsxs("span",{className:"text-[10px] font-bold text-sky-300",children:["Drop ",n+1," (Multi-Stop)"]}),e.jsx("button",{type:"button",onClick:()=>W(n),className:"text-xs text-red-400 hover:text-red-300 font-bold px-1.5 py-0.5 rounded bg-red-500/10",children:"✕ Remove"})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-2",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] text-muted-foreground",children:"Village / Place Name"}),e.jsx(l,{placeholder:"e.g. Warangal",value:s.village_name||"",onChange:o=>M(n,"village_name",o.target.value),className:"h-8 text-xs bg-background font-semibold text-sky-200"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] text-muted-foreground",children:"Supervisor Phone"}),e.jsx(l,{placeholder:"9876543210",value:s.contact_phone||"",onChange:o=>M(n,"contact_phone",o.target.value),className:"h-8 text-xs bg-background font-mono"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] text-muted-foreground",children:"Map Pin"}),e.jsxs("div",{className:"flex items-center gap-1.5",children:[s.map_link?e.jsx("a",{href:s.map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"stop",setter:"up",index:n,label:`Pin Up Stop #${n+1}`}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]})]})]})]},n))]}),e.jsxs("div",{className:"p-2.5 bg-background/60 rounded-xl border border-sky-500/20 space-y-2",children:[e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[e.jsx("span",{className:"text-[11px] font-bold text-sky-300 flex items-center gap-1",children:"📦 Destination Delivery Dock (End Point)"}),e.jsxs("select",{value:"",onChange:ev=>{const loc=dirLocations.find(x=>x.id===ev.target.value);applyDirLoc("up_destination",loc,Y)},className:"h-7 px-2 rounded-lg border border-cyan-500/30 bg-slate-950 text-[10px] text-cyan-300 max-w-[220px]",children:[e.jsx("option",{value:"",children:dirLocations.length>0?`📍 Pick from Locations Directory (${dirLocations.length})...`:"📍 Locations Directory (0 saved)"}),dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))]})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-2",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[10px] font-semibold text-sky-300",children:["Village / Place Name ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"up_destination_village",placeholder:"e.g. Huzurabad",value:t.up_destination_village||"",onChange:s=>{c(s),Y(s.target.value)},required:t.is_split_round_trip,className:"h-8 text-xs bg-background font-semibold text-sky-200"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-sky-300",children:"Supervisor Phone"}),e.jsx(l,{name:"up_destination_contact_phone",placeholder:"e.g. 9876543211",value:t.up_destination_contact_phone||"",onChange:c,className:"h-8 text-xs bg-background font-mono"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-sky-300",children:"Map Pin"}),e.jsxs("div",{className:"flex items-center gap-1.5",children:[t.up_destination_map_link?e.jsx("a",{href:t.up_destination_map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 truncate flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"field",key:"up_destination_map_link",label:"Pin Up Destination on Map"}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]})]})]})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-3 pt-2 border-t border-sky-500/20",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[11px] font-semibold text-sky-300",children:["Up Leg Rate (₹) ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"up_rate",type:"number",placeholder:"7100",value:t.up_rate||"",onChange:c,className:"h-8 text-xs bg-background font-mono font-bold text-sky-300",required:t.is_split_round_trip})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[11px] font-semibold text-sky-300",children:"Up FASTag Toll (₹)"}),e.jsx(l,{name:"up_toll",type:"number",placeholder:"930",value:t.up_toll||"",onChange:c,className:"h-8 text-xs bg-background font-mono text-sky-300"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[11px] font-semibold text-sky-300",children:["Up Distance (KM) ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"up_distance",type:"number",placeholder:"205",value:t.up_distance||"",onChange:c,className:"h-8 text-xs bg-background font-mono text-sky-300",required:t.is_split_round_trip})]})]})]}),e.jsxs("div",{className:"p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl space-y-3",children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsx("span",{className:"text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5",children:"🛬 Down Leg Parameters"}),e.jsxs("div",{className:"flex items-center gap-2",children:[e.jsx(N,{type:"button",size:"sm",variant:"outline",onClick:V,className:"h-6 text-[10px] font-bold text-amber-300 border-amber-500/40 hover:bg-amber-500/20 px-2 rounded-lg",children:"+ Add Multi-Stop Dock"}),e.jsxs("span",{className:"text-[10px] bg-amber-500/20 text-amber-300 font-mono font-bold px-2 py-0.5 rounded",children:["Leg Rate: ₹",parseFloat(t.down_rate||t.amount_per_trip||0).toLocaleString("en-IN")]})]})]}),e.jsxs("div",{className:"space-y-1.5",children:[e.jsxs(r,{htmlFor:"down_code",className:"text-xs font-semibold text-amber-300",children:["Down Leg Code ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{id:"down_code",name:"down_code",placeholder:"e.g. WARK->WARG->MHYD",value:t.down_code,onChange:c,required:t.is_split_round_trip,className:"bg-background uppercase font-mono font-bold text-amber-400"})]}),e.jsxs("div",{className:"p-2.5 bg-background/60 rounded-xl border border-amber-500/20 space-y-2",children:[e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[e.jsx("span",{className:"text-[11px] font-bold text-amber-300 flex items-center gap-1",children:"🏭 Origin Loading Dock (Start Point)"}),e.jsxs("select",{value:"",onChange:ev=>{const loc=dirLocations.find(x=>x.id===ev.target.value);applyDirLoc("down_origin",loc)},className:"h-7 px-2 rounded-lg border border-cyan-500/30 bg-slate-950 text-[10px] text-cyan-300 max-w-[220px]",children:[e.jsx("option",{value:"",children:dirLocations.length>0?`📍 Pick from Locations Directory (${dirLocations.length})...`:"📍 Locations Directory (0 saved)"}),dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))]})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-2",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[10px] font-semibold text-amber-300",children:["Village / Place Name ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"down_origin_village",placeholder:"e.g. Huzurabad",value:t.down_origin_village||"",onChange:c,required:t.is_split_round_trip,className:"h-8 text-xs bg-background font-semibold text-amber-200"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-amber-300",children:"Supervisor Phone"}),e.jsx(l,{name:"down_origin_contact_phone",placeholder:"e.g. 9876543211",value:t.down_origin_contact_phone||"",onChange:c,className:"h-8 text-xs bg-background font-mono"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-amber-300",children:"Map Pin"}),e.jsxs("div",{className:"flex items-center gap-1.5",children:[t.down_origin_map_link?e.jsx("a",{href:t.down_origin_map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 truncate flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"field",key:"down_origin_map_link",label:"Pin Down Origin on Map"}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]})]})]})]}),t.down_stops&&t.down_stops.length>0&&e.jsxs("div",{className:"space-y-2",children:[e.jsx("p",{className:"text-[11px] font-bold text-amber-400",children:"📦 Intermediate Drops (Multi-Stop)"}),t.down_stops.map((s,n)=>e.jsxs("div",{className:"p-2.5 bg-background/80 rounded-xl border border-amber-500/30 space-y-2 relative group",children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsxs("span",{className:"text-[10px] font-bold text-amber-300",children:["Drop ",n+1," (Multi-Stop)"]}),e.jsx("button",{type:"button",onClick:()=>z(n),className:"text-xs text-red-400 hover:text-red-300 font-bold px-1.5 py-0.5 rounded bg-red-500/10",children:"✕ Remove"})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-2",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] text-muted-foreground",children:"Village / Place Name"}),e.jsx(l,{placeholder:"e.g. Warangal",value:s.village_name||"",onChange:o=>$(n,"village_name",o.target.value),className:"h-8 text-xs bg-background font-semibold text-amber-200"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] text-muted-foreground",children:"Supervisor Phone"}),e.jsx(l,{placeholder:"9876543210",value:s.contact_phone||"",onChange:o=>$(n,"contact_phone",o.target.value),className:"h-8 text-xs bg-background font-mono"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] text-muted-foreground",children:"Map Pin"}),e.jsxs("div",{className:"flex items-center gap-1.5",children:[s.map_link?e.jsx("a",{href:s.map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"stop",setter:"down",index:n,label:`Pin Down Stop #${n+1}`}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]})]})]})]},n))]}),e.jsxs("div",{className:"p-2.5 bg-background/60 rounded-xl border border-amber-500/20 space-y-2",children:[e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[e.jsx("span",{className:"text-[11px] font-bold text-amber-300 flex items-center gap-1",children:"📦 Destination Delivery Dock (End Point)"}),e.jsxs("select",{value:"",onChange:ev=>{const loc=dirLocations.find(x=>x.id===ev.target.value);applyDirLoc("down_destination",loc)},className:"h-7 px-2 rounded-lg border border-cyan-500/30 bg-slate-950 text-[10px] text-cyan-300 max-w-[220px]",children:[e.jsx("option",{value:"",children:dirLocations.length>0?`📍 Pick from Locations Directory (${dirLocations.length})...`:"📍 Locations Directory (0 saved)"}),dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"},loc.id))]})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-2",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[10px] font-semibold text-amber-300",children:["Village / Place Name ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"down_destination_village",placeholder:"e.g. Tukkuguda",value:t.down_destination_village||"",onChange:c,required:t.is_split_round_trip,className:"h-8 text-xs bg-background font-semibold text-amber-200"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-amber-300",children:"Supervisor Phone"}),e.jsx(l,{name:"down_destination_contact_phone",placeholder:"e.g. 9876543210",value:t.down_destination_contact_phone||"",onChange:c,className:"h-8 text-xs bg-background font-mono"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[10px] font-semibold text-amber-300",children:"Map Pin"}),e.jsxs("div",{className:"flex items-center gap-1.5",children:[t.down_destination_map_link?e.jsx("a",{href:t.down_destination_map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 truncate flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"field",key:"down_destination_map_link",label:"Pin Down Destination on Map"}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]})]})]})]}),e.jsxs("div",{className:"grid grid-cols-3 gap-3 pt-2 border-t border-amber-500/20",children:[e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[11px] font-semibold text-amber-300",children:["Down Leg Rate (₹) ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"down_rate",type:"number",placeholder:"7100",value:t.down_rate||"",onChange:c,className:"h-8 text-xs bg-background font-mono font-bold text-amber-300",required:t.is_split_round_trip})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsx(r,{className:"text-[11px] font-semibold text-amber-300",children:"Down FASTag Toll (₹)"}),e.jsx(l,{name:"down_toll",type:"number",placeholder:"930",value:t.down_toll||"",onChange:c,className:"h-8 text-xs bg-background font-mono text-amber-300"})]}),e.jsxs("div",{className:"space-y-1",children:[e.jsxs(r,{className:"text-[11px] font-semibold text-amber-300",children:["Down Distance (KM) ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{name:"down_distance",type:"number",placeholder:"205",value:t.down_distance||"",onChange:c,className:"h-8 text-xs bg-background font-mono text-amber-300",required:t.is_split_round_trip})]})]})]})]}):e.jsxs("div",{className:"space-y-4 animate-in fade-in duration-300",children:[e.jsxs("div",{className:"space-y-2",children:[e.jsxs(r,{htmlFor:"route_name",children:["Route Name ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{id:"route_name",name:"route_name",placeholder:"e.g. Mumbai - Delhi",value:t.route_name,onChange:c,required:!t.is_split_round_trip,className:"bg-background"})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsxs(r,{htmlFor:"route_code",children:["Route Code ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{id:"route_code",name:"route_code",placeholder:"e.g. BOM-DEL-01",value:t.route_code,onChange:c,required:!t.is_split_round_trip,className:"bg-background uppercase"}),e.jsx("p",{className:"text-[10px] text-muted-foreground",children:"Must be unique across all routes."})]})]}),!t.is_split_round_trip&&e.jsxs("div",{className:"grid grid-cols-3 gap-3",children:[e.jsxs("div",{className:"space-y-2 col-span-1",children:[e.jsxs(r,{htmlFor:"amount_per_trip",children:["Rate (₹) ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{id:"amount_per_trip",name:"amount_per_trip",type:"number",min:"0",step:"0.01",placeholder:"0.00",value:t.amount_per_trip,onChange:c,required:!t.is_split_round_trip,className:"bg-background"})]}),e.jsxs("div",{className:"space-y-2 col-span-1",children:[e.jsx(r,{htmlFor:"fastag_charge",children:"FASTag Toll (₹)"}),e.jsx(l,{id:"fastag_charge",name:"fastag_charge",type:"number",min:"0",step:"0.01",placeholder:"0.00",value:t.fastag_charge,onChange:c,className:"bg-background"})]}),e.jsxs("div",{className:"space-y-2 col-span-1",children:[e.jsxs(r,{htmlFor:"distance_km",children:["Distance (KM) ",e.jsx("span",{className:"text-destructive",children:"*"})]}),e.jsx(l,{id:"distance_km",name:"distance_km",type:"number",min:"0",step:"0.1",placeholder:"0.0",value:t.distance_km,onChange:c,required:!t.is_split_round_trip,className:"bg-background"})]})]}),!t.is_split_round_trip&&e.jsxs("div",{className:"space-y-3 pt-2",children:[e.jsxs("div",{className:"flex items-center justify-between",children:[e.jsx(r,{className:"text-sm font-semibold text-primary flex items-center gap-1.5",children:"🏭 Loading & Delivery Docks (Multi-Stop Docks)"}),e.jsxs("div",{className:"flex items-center gap-2",children:[e.jsxs("select",{value:"",onChange:ev=>{const loc=dirLocations.find(x=>x.id===ev.target.value);if(!loc)return;const url=buildLocPinUrl(loc);m(prev=>({...prev,stops:[...(prev.stops||[]),{type:(prev.stops?.length||0)===0?"loading_dock":"delivery_dock",stop_name:loc.name,map_link:url,contact_phone:loc.contact_phone||loc.supervisor_phone||"",sequence:(prev.stops?.length||0)+1}]}))},className:"h-8 px-2 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300 max-w-[200px]",children:[e.jsx("option",{value:"",children:dirLocations.length>0?`📍 + Directory Dock (${dirLocations.length})`:"📍 + Directory Dock (0)"}),dirLocations.map(loc=>e.jsx("option",{value:loc.id,children:loc.name+(loc.city?" — "+loc.city:"")},loc.id))]}),e.jsx(N,{type:"button",size:"sm",variant:"outline",onClick:B,className:"h-8 text-xs font-bold text-emerald-400 border-emerald-500/30",children:"+ Add Dock Stop"})]})]}),t.stops.length===0?e.jsx("p",{className:"text-xs text-muted-foreground italic bg-background/50 p-3 rounded-xl border border-dashed border-border text-center",children:"No extra delivery docks defined. (Default: 1 Loading Dock + 1 Final Delivery Dock)"}):e.jsx("div",{className:"space-y-3 max-h-[260px] overflow-y-auto pr-1",children:t.stops.map((s,n)=>e.jsxs("div",{className:"flex gap-2 items-start bg-background/50 p-3 rounded-xl border border-border/60 relative group",children:[e.jsx("span",{className:"text-[10px] font-bold text-muted-foreground bg-border w-5 h-5 rounded-full flex items-center justify-center mt-2.5 shrink-0",children:s.sequence||n+1}),e.jsxs("div",{className:"flex-1 space-y-2",children:[e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[e.jsxs("select",{value:s.type||(n===0?"loading_dock":"delivery_dock"),onChange:o=>S(n,"type",o.target.value),className:"h-8 text-xs bg-background border border-border rounded-lg px-2 font-bold text-primary",children:[e.jsx("option",{value:"loading_dock",children:"🏭 Loading Dock (Origin)"}),e.jsx("option",{value:"delivery_dock",children:"📦 Delivery Dock (Unloading)"})]}),e.jsx(l,{placeholder:"Dock Name & Gate #",value:s.stop_name||"",onChange:o=>S(n,"stop_name",o.target.value),className:"h-8 text-xs bg-background",required:!0})]}),e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[e.jsxs("div",{className:"flex items-center gap-1.5",children:[s.map_link?e.jsx("a",{href:s.map_link,target:"_blank",rel:"noopener noreferrer",className:"h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-emerald-500/25 flex-1 justify-center",children:"🗺️ View Pin"}):e.jsx("span",{className:"h-8 px-2 rounded-lg border border-dashed border-border/60 text-muted-foreground text-[10px] inline-flex items-center justify-center flex-1",children:"No Map Pin"}),e.jsx("button",{type:"button",onClick:()=>setPinTarget({type:"stop",setter:"single",index:n,label:`Pin Stop #${n+1}`}),className:"h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold shrink-0 cursor-pointer"},"📍 Pin")]}),e.jsx(l,{placeholder:"Supervisor Phone (e.g. 9876543210)",value:s.contact_phone||"",onChange:o=>S(n,"contact_phone",o.target.value),className:"h-8 text-xs bg-background font-mono"})]})]}),e.jsx(N,{type:"button",size:"icon",variant:"ghost",onClick:()=>K(n),className:"h-8 w-8 text-destructive hover:bg-destructive/10 mt-1 shrink-0",children:"✕"})]},n))})]}),e.jsxs("div",{className:"space-y-2",children:[e.jsx(r,{htmlFor:"description",children:"Description"}),e.jsx(pe,{id:"description",name:"description",placeholder:"Optional route notes, checkpoints, or specific instructions...",value:t.description,onChange:c,className:"bg-background resize-none h-20"})]}),e.jsxs(_e,{className:"pt-4 border-t border-border/40",children:[e.jsx(N,{type:"button",variant:"outline",onClick:y,disabled:P,children:"Cancel"}),e.jsxs(N,{type:"submit",disabled:P,children:[P&&e.jsx(oe,{className:"w-4 h-4 mr-2 animate-spin"}),b?t.is_split_round_trip?"Convert and Save Legs":"Save Changes":t.is_split_round_trip?"Create Leg Routes":"Create Route"]})]})]}),e.jsx(GoogleMapsPinPickerModal,{isOpen:!!pinTarget,onClose:()=>setPinTarget(null),title:pinTarget?.label||"Pin Location on Google Maps",onConfirm:res=>{if(!pinTarget)return;if(pinTarget.type==="field"){m(prev=>({...prev,[pinTarget.key]:res.google_maps_url}));}else if(pinTarget.type==="stop"){const fn=pinTarget.setter==="up"?M:pinTarget.setter==="down"?$:S;fn(pinTarget.index,"map_link",res.google_maps_url);fn(pinTarget.index,"lat",res.lat);fn(pinTarget.index,"lng",res.lng);if(res.place_id)fn(pinTarget.index,"place_id",res.place_id);}}})]})})}export{ge as R};
+import { r as T, j as e, ak as oe } from "./vendor-react-Bs5V2qFE.js";
+import { GoogleMapsPinPickerModal } from "./locationUtils-CJF9iFYv.js";
+import {
+  D as ie,
+  a as re,
+  b as le,
+  c as de,
+  d as ce,
+  L as r,
+  B as N,
+  I as l,
+  T as pe,
+  j as _e,
+  p as h,
+  t as w
+} from "./index-F7L3R9.js";
+
+const makeShortCode = (name) => {
+  const clean = String(name || "").trim().toUpperCase().replace(/[^A-Z0-9\s]/g, " ");
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  if (words.length === 1) return words[0].slice(0, 4);
+  if (words[0].length <= 4 && words.length >= 2) {
+    return `${words[0].slice(0, 3)}${words[words.length - 1].slice(0, 3)}`.slice(0, 5);
+  }
+  return words.slice(0, 3).map((x) => x[0]).join("");
+};
+
+const reverseCode = (code) => {
+  if (!code) return "";
+  for (const sep of ["->", "➔", "-", ">"]) {
+    if (code.includes(sep)) {
+      return code.split(sep).map((s) => s.trim()).filter(Boolean).reverse().join(sep);
+    }
+  }
+  return code;
+};
+
+const buildLocPinUrl = (loc) => {
+  if (!loc) return "";
+  const la = Number(loc.lat), lo = Number(loc.lng);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return "";
+  const base = `https://www.google.com/maps/search/?api=1&query=${la.toFixed(6)},${lo.toFixed(6)}`;
+  return loc.google_place_id ? `${base}&query_place_id=${encodeURIComponent(loc.google_place_id)}` : base;
+};
+
+function LocationPicker({ label, value, phone, mapLink, dirLocations, onSelectLoc, onChangeName, onChangePhone, onOpenPin, accent = "sky", required = false }) {
+  const [open, setOpen] = T.useState(false);
+  const [q, setQ] = T.useState("");
+  const filtered = T.useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = !s
+      ? dirLocations
+      : dirLocations.filter((x) =>
+          `${x.name || ""} ${x.city || ""} ${x.sub_category || x.category || ""}`.toLowerCase().includes(s)
+        );
+    return list.slice(0, 40);
+  }, [dirLocations, q]);
+
+  const borderCls = accent === "amber" ? "border-amber-500/30 bg-amber-500/5" : "border-slate-800 bg-slate-900/60";
+
+  return e.jsxs("div", {
+    className: `p-3.5 rounded-2xl border ${borderCls} space-y-2.5`,
+    children: [
+      e.jsxs("div", {
+        className: "flex flex-wrap items-center justify-between gap-2",
+        children: [
+          e.jsxs(r, {
+            className: "text-xs font-bold text-slate-200 flex items-center gap-1.5",
+            children: [label, required && e.jsx("span", { className: "text-rose-400", children: "*" })]
+          }),
+          e.jsxs("div", {
+            className: "flex items-center gap-1.5",
+            children: [
+              mapLink ? e.jsx("a", {
+                href: mapLink,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                className: "px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500/25",
+                children: "📍 GPS Linked"
+              }) : null,
+              e.jsx("button", {
+                type: "button",
+                onClick: onOpenPin,
+                className: "px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer",
+                children: mapLink ? "Change Pin" : "📍 Pin Map"
+              }),
+              e.jsx("button", {
+                type: "button",
+                onClick: () => { setOpen((v) => !v); setQ(""); },
+                className: "px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold cursor-pointer",
+                children: open ? "Close Directory" : `📍 Pick from Directory (${dirLocations.length})`
+              })
+            ]
+          })
+        ]
+      }),
+      open && e.jsxs("div", {
+        className: "rounded-xl border border-cyan-500/30 bg-slate-950 p-2.5 space-y-2",
+        children: [
+          e.jsx(l, {
+            value: q,
+            onChange: (ev) => setQ(ev.target.value),
+            placeholder: "Search warehouse, factory, city...",
+            className: "h-8 text-xs bg-slate-900 border-slate-800"
+          }),
+          e.jsx("div", {
+            className: "max-h-40 overflow-y-auto space-y-1 pr-1",
+            children: filtered.length === 0
+              ? e.jsx("p", { className: "text-[11px] text-slate-500 text-center py-3", children: "No Freight Sites matched." })
+              : filtered.map((loc) =>
+                  e.jsxs("button", {
+                    type: "button",
+                    onClick: () => { onSelectLoc(loc); setOpen(false); },
+                    className: "w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-cyan-500/15 border border-transparent hover:border-cyan-500/30 flex items-center justify-between gap-2 text-xs cursor-pointer",
+                    children: [
+                      e.jsxs("div", {
+                        className: "min-w-0",
+                        children: [
+                          e.jsx("div", { className: "font-bold text-white truncate", children: loc.name }),
+                          e.jsx("div", { className: "text-[10px] text-slate-400 truncate", children: [loc.city, loc.sub_category || loc.category].filter(Boolean).join(" • ") })
+                        ]
+                      }),
+                      e.jsx("span", { className: "text-[10px] font-mono text-cyan-400 shrink-0", children: loc.contact_phone || loc.supervisor_phone || "Select" })
+                    ]
+                  }, loc.id)
+                )
+          })
+        ]
+      }),
+      e.jsxs("div", {
+        className: "grid grid-cols-1 sm:grid-cols-3 gap-2",
+        children: [
+          e.jsx("div", {
+            className: "sm:col-span-2",
+            children: e.jsx(l, {
+              value: value || "",
+              onChange: (ev) => onChangeName(ev.target.value),
+              placeholder: "Place / Warehouse name (or pick above)",
+              required,
+              className: "h-9 text-xs bg-slate-950 border-slate-800 font-semibold text-white"
+            })
+          }),
+          e.jsx(l, {
+            value: phone || "",
+            onChange: (ev) => onChangePhone(ev.target.value),
+            placeholder: "Gate / Supervisor Phone",
+            className: "h-9 text-xs bg-slate-950 border-slate-800 font-mono text-slate-200"
+          })
+        ]
+      })
+    ]
+  });
+}
+
+function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
+  const isEdit = Boolean(a && !a.isNew && (a.id || a.up_route?.id));
+  const [saving, setSaving] = T.useState(false);
+  const [estimating, setEstimating] = T.useState(false);
+  const [pinTarget, setPinTarget] = T.useState(null);
+  const [dirLocations, setDirLocations] = T.useState([]);
+  const [mirrorReturn, setMirrorReturn] = T.useState(true);
+
+  const [form, setForm] = T.useState({
+    isRoundTrip: false,
+    route_name: "",
+    route_code: "",
+    originName: "",
+    originPhone: "",
+    originMapLink: "",
+    destName: "",
+    destPhone: "",
+    destMapLink: "",
+    viaStops: [],
+    rate: "",
+    toll: "",
+    distance: "",
+    description: "",
+    down_code: "",
+    down_rate: "",
+    down_toll: "",
+    down_distance: "",
+    downOriginName: "",
+    downOriginPhone: "",
+    downOriginMapLink: "",
+    downDestName: "",
+    downDestPhone: "",
+    downDestMapLink: ""
+  });
+
+  T.useEffect(() => {
+    if (!j) return;
+    fetch("/api/locations?parent_category=FREIGHT_SITE")
+      .then((res) => res.json())
+      .then((d) => {
+        if (d && d.success && Array.isArray(d.data)) {
+          setDirLocations(
+            d.data.filter((loc) => {
+              const p = String(loc.parent_category || "").toUpperCase();
+              const c = String(loc.category || "").toUpperCase();
+              return p === "FREIGHT_SITE" || (!p && ["WAREHOUSE", "INDUSTRY", "HUB", "CLIENT_SITE"].includes(c));
+            })
+          );
+        }
+      })
+      .catch(() => {});
+  }, [j]);
+
+  T.useEffect(() => {
+    if (!j) return;
+    const parseArr = (u) => {
+      if (Array.isArray(u)) return u;
+      if (typeof u === "string") {
+        try {
+          const p = JSON.parse(u);
+          return Array.isArray(p) ? p : [];
+        } catch { return []; }
+      }
+      return [];
+    };
+
+    if (isEdit) {
+      const isRT = Boolean(a.is_combined_round_trip || (a.up_route && a.down_route));
+      const p = a.up_route || a;
+      const dn = a.down_route || {};
+      const orig = p.origin_village || p.start_location || a.start_location || (a.route_name ? a.route_name.split(/->|→|-/)[0]?.trim() : "") || "";
+      const dest = p.destination_village || p.end_location || a.end_location || (a.route_name ? a.route_name.split(/->|→|-/).slice(-1)[0]?.trim() : "") || "";
+      const rawStops = parseArr(p.up_stops).length > 0 ? parseArr(p.up_stops) : parseArr(p.stops);
+      const via = rawStops.filter((s) => s.type !== "loading_dock" && s.type !== "delivery_dock");
+
+      setMirrorReturn(false);
+      setForm({
+        isRoundTrip: isRT,
+        route_name: a.route_name || `${orig} - ${dest}`,
+        route_code: p.route_code || a.route_code || "",
+        originName: orig,
+        originPhone: p.loading_supervisor_phone || "",
+        originMapLink: p.start_location_map_link || p.google_map_link || "",
+        destName: dest,
+        destPhone: p.unloading_supervisor_phone || "",
+        destMapLink: p.end_location_map_link || "",
+        viaStops: via,
+        rate: String(p.amount_per_trip ?? a.amount_per_trip ?? ""),
+        toll: String(p.fastag_charge ?? a.fastag_charge ?? ""),
+        distance: String(p.distance_km ?? a.distance_km ?? ""),
+        description: a.description || "",
+        down_code: dn.route_code || a.down_route_code || reverseCode(p.route_code || a.route_code || ""),
+        down_rate: String(dn.amount_per_trip ?? a.amount_per_trip ?? ""),
+        down_toll: String(dn.fastag_charge ?? a.fastag_charge ?? ""),
+        down_distance: String(dn.distance_km ?? a.distance_km ?? ""),
+        downOriginName: dn.origin_village || dn.start_location || dest,
+        downOriginPhone: dn.loading_supervisor_phone || "",
+        downOriginMapLink: dn.start_location_map_link || "",
+        downDestName: dn.destination_village || dn.end_location || orig,
+        downDestPhone: dn.unloading_supervisor_phone || "",
+        downDestMapLink: dn.end_location_map_link || ""
+      });
+    } else {
+      setMirrorReturn(true);
+      setForm({
+        isRoundTrip: false,
+        route_name: "",
+        route_code: "",
+        originName: "",
+        originPhone: "",
+        originMapLink: "",
+        destName: "",
+        destPhone: "",
+        destMapLink: "",
+        viaStops: [],
+        rate: "",
+        toll: "",
+        distance: "",
+        description: "",
+        down_code: "",
+        down_rate: "",
+        down_toll: "",
+        down_distance: "",
+        downOriginName: "",
+        downOriginPhone: "",
+        downOriginMapLink: "",
+        downDestName: "",
+        downDestPhone: "",
+        downDestMapLink: ""
+      });
+    }
+  }, [j, a, isEdit]);
+
+  // Auto-sync route name & short code for new routes
+  const syncCodeAndName = (next) => {
+    const o = (next.originName || "").trim();
+    const d = (next.destName || "").trim();
+    if (!o && !d) return next;
+    const viaNames = (next.viaStops || []).map((s) => s.village_name || s.stop_name).filter(Boolean);
+    const parts = [o, ...viaNames, d].filter(Boolean);
+    const autoName = parts.join(" → ");
+    const autoCode = parts.map(makeShortCode).filter(Boolean).join("-");
+    return {
+      ...next,
+      route_name: (!isEdit || !next.route_name) ? autoName : next.route_name,
+      route_code: (!isEdit || !next.route_code) ? autoCode : next.route_code,
+      down_code: (!isEdit || !next.down_code) ? reverseCode(autoCode) : next.down_code,
+      ...(mirrorReturn ? {
+        downOriginName: d,
+        downOriginPhone: next.destPhone,
+        downOriginMapLink: next.destMapLink,
+        downDestName: o,
+        downDestPhone: next.originPhone,
+        downDestMapLink: next.originMapLink
+      } : {})
+    };
+  };
+
+  const updateForm = (patchFn) => {
+    setForm((prev) => {
+      const next = typeof patchFn === "function" ? patchFn(prev) : { ...prev, ...patchFn };
+      return syncCodeAndName(next);
+    });
+  };
+
+  const handleAutoKmToll = async () => {
+    if (!form.originName.trim() || !form.destName.trim()) {
+      w.error("Select Origin and Destination first.");
+      return;
+    }
+    setEstimating(true);
+    try {
+      const intermediates = (form.viaStops || []).map((s) => s.village_name || s.stop_name).filter(Boolean);
+      const res = await fetch("/hcgi/api/maps/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          origin: form.originName.trim(),
+          destination: form.destName.trim(),
+          intermediates
+        })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) {
+        w.error(d.error || "Could not estimate route KM/Toll.");
+        return;
+      }
+      const km = Math.round(Number(d.distanceKm) || 0);
+      const toll = Math.round(Number(d.estimatedTollInr) || 0);
+      setForm((prev) => ({
+        ...prev,
+        distance: km > 0 ? String(km) : prev.distance,
+        toll: toll > 0 ? String(toll) : prev.toll,
+        down_distance: prev.down_distance || (km > 0 ? String(km) : ""),
+        down_toll: prev.down_toll || (toll > 0 ? String(toll) : "")
+      }));
+      w.success(`Auto-filled ${km} km • Est. Toll ₹${toll}`);
+    } catch {
+      w.error("Google Maps lookup failed.");
+    } finally {
+      setEstimating(false);
+    }
+  };
+
+  const handleSubmit = async (ev) => {
+    ev.preventDefault();
+    if (!form.originName.trim() || !form.destName.trim()) {
+      w.error("Origin and Destination are required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const o = form.originName.trim();
+      const d = form.destName.trim();
+      const upStopsClean = (form.viaStops || []).map((s, idx) => ({
+        type: "delivery_dock",
+        stop_name: s.stop_name || s.village_name || `Stop ${idx + 1}`,
+        village_name: s.village_name || s.stop_name || "",
+        contact_phone: s.contact_phone || "",
+        map_link: s.map_link || "",
+        sequence: idx + 2
+      }));
+      const fullUpStops = [
+        { type: "loading_dock", stop_name: o, village_name: o, map_link: form.originMapLink || "", contact_phone: form.originPhone || "", sequence: 1 },
+        ...upStopsClean,
+        { type: "delivery_dock", stop_name: d, village_name: d, map_link: form.destMapLink || "", contact_phone: form.destPhone || "", sequence: upStopsClean.length + 2 }
+      ];
+
+      const upPayload = {
+        route_name: form.route_name.trim() || `${o} → ${d}`,
+        route_code: (form.route_code || `${makeShortCode(o)}-${makeShortCode(d)}`).toUpperCase(),
+        amount_per_trip: parseFloat(form.rate) || 0,
+        fastag_charge: parseFloat(form.toll) || 0,
+        distance_km: parseFloat(form.distance) || 0,
+        distance: parseFloat(form.distance) || 0,
+        description: form.description || (form.isRoundTrip ? "Up Leg of Round-Trip" : ""),
+        is_round_trip: Boolean(form.isRoundTrip),
+        is_round_trip_rate: false,
+        start_location: o,
+        end_location: d,
+        origin_village: o,
+        destination_village: d,
+        start_location_map_link: form.originMapLink || "",
+        end_location_map_link: form.destMapLink || "",
+        google_map_link: form.destMapLink || form.originMapLink || "",
+        loading_supervisor_phone: form.originPhone || "",
+        unloading_supervisor_phone: form.destPhone || "",
+        up_stops: upStopsClean,
+        stops: fullUpStops
+      };
+
+      if (form.isRoundTrip) {
+        const doName = (mirrorReturn ? d : form.downOriginName || d).trim();
+        const ddName = (mirrorReturn ? o : form.downDestName || o).trim();
+        const doPhone = mirrorReturn ? form.destPhone : form.downOriginPhone;
+        const ddPhone = mirrorReturn ? form.originPhone : form.downDestPhone;
+        const doMap = mirrorReturn ? form.destMapLink : form.downOriginMapLink;
+        const ddMap = mirrorReturn ? form.originMapLink : form.downDestMapLink;
+        const dnStops = [...upStopsClean].reverse().map((s, idx) => ({ ...s, sequence: idx + 2 }));
+        const fullDnStops = [
+          { type: "loading_dock", stop_name: doName, village_name: doName, map_link: doMap || "", contact_phone: doPhone || "", sequence: 1 },
+          ...dnStops,
+          { type: "delivery_dock", stop_name: ddName, village_name: ddName, map_link: ddMap || "", contact_phone: ddPhone || "", sequence: dnStops.length + 2 }
+        ];
+
+        const dnPayload = {
+          route_name: `${doName} → ${ddName}`,
+          route_code: (form.down_code || reverseCode(upPayload.route_code)).toUpperCase(),
+          amount_per_trip: parseFloat(form.down_rate) || parseFloat(form.rate) || 0,
+          fastag_charge: parseFloat(form.down_toll) || parseFloat(form.toll) || 0,
+          distance_km: parseFloat(form.down_distance) || parseFloat(form.distance) || 0,
+          distance: parseFloat(form.down_distance) || parseFloat(form.distance) || 0,
+          description: form.description ? `${form.description} (Down Leg)` : "Down Leg of Round-Trip",
+          is_round_trip: false,
+          is_round_trip_rate: false,
+          start_location: doName,
+          end_location: ddName,
+          origin_village: doName,
+          destination_village: ddName,
+          start_location_map_link: doMap || "",
+          end_location_map_link: ddMap || "",
+          google_map_link: ddMap || doMap || "",
+          loading_supervisor_phone: doPhone || "",
+          unloading_supervisor_phone: ddPhone || "",
+          down_stops: dnStops,
+          stops: fullDnStops
+        };
+
+        if (isEdit) {
+          const isComb = String(a.id).startsWith("combined-");
+          const upId = a.up_route?.id || (isComb ? null : a.id);
+          const dnId = a.down_route?.id;
+          if (upId) await h.collection("routes").update(upId, upPayload, { $autoCancel: false });
+          else await h.collection("routes").create(upPayload, { $autoCancel: false });
+          if (dnId) await h.collection("routes").update(dnId, dnPayload, { $autoCancel: false });
+          else await h.collection("routes").create(dnPayload, { $autoCancel: false });
+          w.success("Round-trip route updated!");
+        } else {
+          await h.collection("routes").create(upPayload, { $autoCancel: false });
+          await h.collection("routes").create(dnPayload, { $autoCancel: false });
+          w.success("Round-trip route created!");
+        }
+      } else {
+        if (isEdit) {
+          await h.collection("routes").update(a.id, upPayload, { $autoCancel: false });
+          w.success("Route updated!");
+        } else {
+          await h.collection("routes").create(upPayload, { $autoCancel: false });
+          w.success("Route created!");
+        }
+      }
+      D && D();
+      y && y();
+    } catch (err) {
+      console.error("[RouteModal] Error:", err);
+      w.error(err?.message || "Failed to save route. Check if Route Code is unique.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return e.jsx(ie, {
+    open: j,
+    onOpenChange: (open) => !open && y(),
+    children: e.jsxs(re, {
+      className: "w-[95vw] sm:max-w-[780px] bg-slate-950 border border-slate-800 text-slate-100 rounded-3xl p-5 sm:p-6 shadow-2xl",
+      children: [
+        e.jsxs(le, {
+          className: "pb-3 border-b border-slate-800",
+          children: [
+            e.jsx(de, { className: "text-xl font-extrabold text-white", children: isEdit ? "Edit Route" : "Route Maker" }),
+            e.jsx(ce, { className: "text-xs text-slate-400", children: "Pick Freight Sites from Locations Directory to auto-fill pins, phones, and route codes." })
+          ]
+        }),
+        e.jsxs("form", {
+          onSubmit: handleSubmit,
+          className: "space-y-4 pt-3 max-h-[78vh] overflow-y-auto pr-1",
+          children: [
+            // Mode Switch: One-Way vs Round-Trip
+            e.jsxs("div", {
+              className: "flex flex-wrap items-center justify-between gap-3",
+              children: [
+                e.jsxs("div", {
+                  className: "inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800",
+                  children: [
+                    e.jsx("button", {
+                      type: "button",
+                      onClick: () => updateForm({ isRoundTrip: false }),
+                      className: `px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${!form.isRoundTrip ? "bg-sky-500 text-slate-950 shadow" : "text-slate-400 hover:text-white"}`,
+                      children: "🚚 One-Way Route"
+                    }),
+                    e.jsx("button", {
+                      type: "button",
+                      onClick: () => updateForm({ isRoundTrip: true }),
+                      className: `px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${form.isRoundTrip ? "bg-amber-500 text-slate-950 shadow" : "text-slate-400 hover:text-white"}`,
+                      children: "🔄 Round-Trip Contract (Up + Return)"
+                    })
+                  ]
+                }),
+                e.jsx(N, {
+                  type: "button",
+                  size: "sm",
+                  variant: "outline",
+                  disabled: estimating,
+                  onClick: handleAutoKmToll,
+                  className: "h-8 rounded-xl border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-bold cursor-pointer",
+                  children: estimating ? "Calculating..." : "✨ Auto-Fill KM & Toll"
+                })
+              ]
+            }),
+
+            // Origin Picker
+            e.jsx(LocationPicker, {
+              label: "🏭 Origin (Loading Point)",
+              required: true,
+              value: form.originName,
+              phone: form.originPhone,
+              mapLink: form.originMapLink,
+              dirLocations,
+              onSelectLoc: (loc) =>
+                updateForm({
+                  originName: loc.name,
+                  originPhone: loc.contact_phone || loc.supervisor_phone || "",
+                  originMapLink: buildLocPinUrl(loc)
+                }),
+              onChangeName: (v) => updateForm({ originName: v }),
+              onChangePhone: (v) => updateForm({ originPhone: v }),
+              onOpenPin: () => setPinTarget({ target: "origin", label: "Pin Origin on Google Maps" })
+            }),
+
+            // Via Stops (Optional)
+            e.jsxs("div", {
+              className: "space-y-2",
+              children: [
+                e.jsxs("div", {
+                  className: "flex items-center justify-between",
+                  children: [
+                    e.jsx("span", { className: "text-[11px] font-bold uppercase tracking-wider text-slate-400", children: `Via / Intermediate Stops (${form.viaStops.length})` }),
+                    e.jsx("button", {
+                      type: "button",
+                      onClick: () =>
+                        updateForm((prev) => ({
+                          ...prev,
+                          viaStops: [...prev.viaStops, { stop_name: "", village_name: "", contact_phone: "", map_link: "" }]
+                        })),
+                      className: "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-cyan-300 cursor-pointer",
+                      children: "+ Add Via Stop"
+                    })
+                  ]
+                }),
+                form.viaStops.map((st, idx) =>
+                  e.jsxs("div", {
+                    className: "p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2",
+                    children: [
+                      e.jsxs("div", {
+                        className: "flex items-center justify-between gap-2",
+                        children: [
+                          e.jsx("span", { className: "text-[11px] font-bold text-cyan-300", children: `Via Stop #${idx + 1}` }),
+                          e.jsxs("div", {
+                            className: "flex items-center gap-1.5",
+                            children: [
+                              e.jsxs("select", {
+                                value: "",
+                                onChange: (ev) => {
+                                  const loc = dirLocations.find((x) => x.id === ev.target.value);
+                                  if (!loc) return;
+                                  updateForm((prev) => {
+                                    const arr = [...prev.viaStops];
+                                    arr[idx] = {
+                                      ...arr[idx],
+                                      stop_name: loc.name,
+                                      village_name: loc.name,
+                                      contact_phone: loc.contact_phone || loc.supervisor_phone || arr[idx].contact_phone || "",
+                                      map_link: buildLocPinUrl(loc) || arr[idx].map_link || ""
+                                    };
+                                    return { ...prev, viaStops: arr };
+                                  });
+                                },
+                                className: "h-7 px-2 rounded-lg bg-slate-950 border border-cyan-500/30 text-[10px] text-cyan-300 max-w-[200px]",
+                                children: [
+                                  e.jsx("option", { value: "", children: `📍 Pick from Directory (${dirLocations.length})...` }),
+                                  dirLocations.map((loc) => e.jsx("option", { value: loc.id, children: `${loc.name}${loc.city ? " — " + loc.city : ""}` }, loc.id))
+                                ]
+                              }),
+                              e.jsx("button", {
+                                type: "button",
+                                onClick: () => updateForm((prev) => ({ ...prev, viaStops: prev.viaStops.filter((_, i) => i !== idx) })),
+                                className: "px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 text-xs font-bold cursor-pointer",
+                                children: "✕"
+                              })
+                            ]
+                          })
+                        ]
+                      }),
+                      e.jsxs("div", {
+                        className: "grid grid-cols-1 sm:grid-cols-3 gap-2",
+                        children: [
+                          e.jsx("div", {
+                            className: "sm:col-span-2",
+                            children: e.jsx(l, {
+                              value: st.village_name || st.stop_name || "",
+                              onChange: (ev) =>
+                                updateForm((prev) => {
+                                  const arr = [...prev.viaStops];
+                                  arr[idx] = { ...arr[idx], village_name: ev.target.value, stop_name: ev.target.value };
+                                  return { ...prev, viaStops: arr };
+                                }),
+                              placeholder: "Stop / Warehouse name",
+                              className: "h-8 text-xs bg-slate-950 border-slate-800"
+                            })
+                          }),
+                          e.jsx(l, {
+                            value: st.contact_phone || "",
+                            onChange: (ev) =>
+                              updateForm((prev) => {
+                                const arr = [...prev.viaStops];
+                                arr[idx] = { ...arr[idx], contact_phone: ev.target.value };
+                                return { ...prev, viaStops: arr };
+                              }),
+                            placeholder: "Phone (optional)",
+                            className: "h-8 text-xs bg-slate-950 border-slate-800 font-mono"
+                          })
+                        ]
+                      })
+                    ]
+                  }, idx)
+                )
+              ]
+            }),
+
+            // Destination Picker
+            e.jsx(LocationPicker, {
+              label: "📦 Destination (Unloading Point)",
+              required: true,
+              value: form.destName,
+              phone: form.destPhone,
+              mapLink: form.destMapLink,
+              dirLocations,
+              onSelectLoc: (loc) =>
+                updateForm({
+                  destName: loc.name,
+                  destPhone: loc.contact_phone || loc.supervisor_phone || "",
+                  destMapLink: buildLocPinUrl(loc)
+                }),
+              onChangeName: (v) => updateForm({ destName: v }),
+              onChangePhone: (v) => updateForm({ destPhone: v }),
+              onOpenPin: () => setPinTarget({ target: "dest", label: "Pin Destination on Google Maps" })
+            }),
+
+            // Auto-Generated Route Name & Code + Pricing Row
+            e.jsxs("div", {
+              className: "p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-3",
+              children: [
+                e.jsxs("div", {
+                  className: "grid grid-cols-1 sm:grid-cols-3 gap-3",
+                  children: [
+                    e.jsxs("div", {
+                      className: "sm:col-span-2 space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-slate-300", children: "Route Name (Auto-filled)" }),
+                        e.jsx(l, {
+                          value: form.route_name,
+                          onChange: (ev) => setForm({ ...form, route_name: ev.target.value }),
+                          placeholder: "e.g. PARLE - Gulbarga → ITC - Medchal",
+                          required: true,
+                          className: "h-9 text-xs bg-slate-950 border-slate-800 font-semibold"
+                        })
+                      ]
+                    }),
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-sky-300", children: "Route Code *" }),
+                        e.jsx(l, {
+                          value: form.route_code,
+                          onChange: (ev) => setForm({ ...form, route_code: ev.target.value.toUpperCase() }),
+                          placeholder: "e.g. GBR-MED",
+                          required: true,
+                          className: "h-9 text-xs bg-slate-950 border-slate-800 font-mono font-bold uppercase text-sky-300"
+                        })
+                      ]
+                    })
+                  ]
+                }),
+                e.jsxs("div", {
+                  className: "grid grid-cols-3 gap-3",
+                  children: [
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsxs(r, { className: "text-[11px] font-bold text-emerald-300", children: [form.isRoundTrip ? "Up Freight Rate (₹) " : "Freight Rate (₹) ", e.jsx("span", { className: "text-rose-400", children: "*" })] }),
+                        e.jsx(l, {
+                          type: "number",
+                          min: "0",
+                          step: "1",
+                          value: form.rate,
+                          onChange: (ev) => setForm({ ...form, rate: ev.target.value }),
+                          placeholder: "e.g. 18000",
+                          required: true,
+                          className: "h-9 text-xs bg-slate-950 border-slate-800 font-mono font-bold text-emerald-300"
+                        })
+                      ]
+                    }),
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-slate-300", children: "FASTag Toll (₹)" }),
+                        e.jsx(l, {
+                          type: "number",
+                          min: "0",
+                          step: "1",
+                          value: form.toll,
+                          onChange: (ev) => setForm({ ...form, toll: ev.target.value }),
+                          placeholder: "e.g. 930",
+                          className: "h-9 text-xs bg-slate-950 border-slate-800 font-mono"
+                        })
+                      ]
+                    }),
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsxs(r, { className: "text-[11px] font-bold text-slate-300", children: ["Distance (KM) ", e.jsx("span", { className: "text-rose-400", children: "*" })] }),
+                        e.jsx(l, {
+                          type: "number",
+                          min: "0",
+                          step: "0.1",
+                          value: form.distance,
+                          onChange: (ev) => setForm({ ...form, distance: ev.target.value }),
+                          placeholder: "e.g. 240",
+                          required: true,
+                          className: "h-9 text-xs bg-slate-950 border-slate-800 font-mono"
+                        })
+                      ]
+                    })
+                  ]
+                })
+              ]
+            }),
+
+            // Round-Trip Return Leg (Simple Mirror)
+            form.isRoundTrip && e.jsxs("div", {
+              className: "p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3",
+              children: [
+                e.jsxs("div", {
+                  className: "flex flex-wrap items-center justify-between gap-2",
+                  children: [
+                    e.jsx("span", { className: "text-xs font-bold uppercase tracking-wider text-amber-300", children: "🛬 Return Leg (Down)" }),
+                    e.jsxs("label", {
+                      className: "flex items-center gap-2 text-xs text-amber-200 cursor-pointer",
+                      children: [
+                        e.jsx("input", {
+                          type: "checkbox",
+                          checked: mirrorReturn,
+                          onChange: (ev) => setMirrorReturn(ev.target.checked),
+                          className: "rounded border-amber-500/40"
+                        }),
+                        "Auto-mirror reverse route (Destination → Origin)"
+                      ]
+                    })
+                  ]
+                }),
+                e.jsxs("div", {
+                  className: "grid grid-cols-2 sm:grid-cols-4 gap-3",
+                  children: [
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-amber-200", children: "Return Code *" }),
+                        e.jsx(l, {
+                          value: form.down_code,
+                          onChange: (ev) => setForm({ ...form, down_code: ev.target.value.toUpperCase() }),
+                          placeholder: "e.g. MED-GBR",
+                          required: form.isRoundTrip,
+                          className: "h-9 text-xs bg-slate-950 border-amber-500/30 font-mono font-bold uppercase text-amber-300"
+                        })
+                      ]
+                    }),
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-amber-200", children: "Return Rate (₹) *" }),
+                        e.jsx(l, {
+                          type: "number",
+                          value: form.down_rate,
+                          onChange: (ev) => setForm({ ...form, down_rate: ev.target.value }),
+                          placeholder: form.rate || "e.g. 16000",
+                          className: "h-9 text-xs bg-slate-950 border-amber-500/30 font-mono font-bold text-amber-300"
+                        })
+                      ]
+                    }),
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-amber-200", children: "Return Toll (₹)" }),
+                        e.jsx(l, {
+                          type: "number",
+                          value: form.down_toll,
+                          onChange: (ev) => setForm({ ...form, down_toll: ev.target.value }),
+                          placeholder: form.toll || "930",
+                          className: "h-9 text-xs bg-slate-950 border-amber-500/30 font-mono"
+                        })
+                      ]
+                    }),
+                    e.jsxs("div", {
+                      className: "space-y-1",
+                      children: [
+                        e.jsx(r, { className: "text-[11px] font-bold text-amber-200", children: "Return KM" }),
+                        e.jsx(l, {
+                          type: "number",
+                          value: form.down_distance,
+                          onChange: (ev) => setForm({ ...form, down_distance: ev.target.value }),
+                          placeholder: form.distance || "240",
+                          className: "h-9 text-xs bg-slate-950 border-amber-500/30 font-mono"
+                        })
+                      ]
+                    })
+                  ]
+                })
+              ]
+            }),
+
+            e.jsxs("div", {
+              className: "space-y-1",
+              children: [
+                e.jsx(r, { className: "text-[11px] font-bold text-slate-400", children: "Notes (Optional)" }),
+                e.jsx(pe, {
+                  value: form.description,
+                  onChange: (ev) => setForm({ ...form, description: ev.target.value }),
+                  placeholder: "Optional route notes, checkpoints, or instructions...",
+                  className: "bg-slate-900 border-slate-800 resize-none h-16 text-xs"
+                })
+              ]
+            }),
+
+            e.jsxs(_e, {
+              className: "pt-3 border-t border-slate-800 flex items-center justify-end gap-2",
+              children: [
+                e.jsx(N, { type: "button", variant: "outline", onClick: y, disabled: saving, className: "rounded-xl border-slate-700", children: "Cancel" }),
+                e.jsxs(N, {
+                  type: "submit",
+                  disabled: saving,
+                  className: "rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold px-5",
+                  children: [
+                    saving && e.jsx(oe, { className: "w-4 h-4 mr-2 animate-spin" }),
+                    isEdit ? "Save Changes" : form.isRoundTrip ? "Create Round-Trip Route" : "Create Route"
+                  ]
+                })
+              ]
+            })
+          ]
+        }),
+        e.jsx(GoogleMapsPinPickerModal, {
+          isOpen: !!pinTarget,
+          onClose: () => setPinTarget(null),
+          title: pinTarget?.label || "Pin Location on Google Maps",
+          onConfirm: (res) => {
+            if (!pinTarget) return;
+            if (pinTarget.target === "origin") updateForm({ originMapLink: res.google_maps_url });
+            else if (pinTarget.target === "dest") updateForm({ destMapLink: res.google_maps_url });
+          }
+        })
+      ]
+    })
+  });
+}
+
+export { ge as R };
