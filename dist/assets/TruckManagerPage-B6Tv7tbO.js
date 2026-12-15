@@ -1267,11 +1267,11 @@ function TruckContributionRankingView({
     try {
       setLoading(true);
       const [tripsRes, expRes, fuelRes, maintRes, docsRes, loansRes] = await Promise.all([
-        v.collection("trip_logs").getFullList({ sort: "-created", $autoCancel: false }).catch(() => []),
-        v.collection("expenses").getFullList({ sort: "-bill_date", $autoCancel: false }).catch(() => []),
-        v.collection("fuel_tracker").getFullList({ sort: "-date", $autoCancel: false }).catch(() => []),
-        v.collection("maintenance_problems").getFullList({ sort: "-date_reported", $autoCancel: false }).catch(() => []),
-        v.collection("truck_documents").getFullList({ $autoCancel: false }).catch(() => []),
+        v.collection("trip_logs").getList(1, 350, { sort: "-created", $autoCancel: false }).then(r => r.items || []).catch(() => []),
+        v.collection("expenses").getList(1, 350, { sort: "-date", $autoCancel: false }).then(r => r.items || []).catch(() => []),
+        v.collection("fuel_tracker").getList(1, 350, { sort: "-date", $autoCancel: false }).then(r => r.items || []).catch(() => []),
+        v.collection("maintenance_problems").getList(1, 250, { sort: "-date_reported", $autoCancel: false }).then(r => r.items || []).catch(() => []),
+        v.collection("truck_documents").getList(1, 350, { $autoCancel: false }).then(r => r.items || []).catch(() => []),
         v.collection("loan_profiles").getFullList({ $autoCancel: false }).catch(() => [])
       ]);
       let resolvedTrips = tripsRes || [];
