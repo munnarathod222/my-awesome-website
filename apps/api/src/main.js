@@ -5461,10 +5461,30 @@ app.post('/api/admin/users/create-or-approve', async (req, res) => {
 });
 
 // Express Direct File Serving Route Handler (handles both collection name & collection ID with multi-path fallback & Supabase lazy-download)
+const _colIdCache = new Map();
+const _fileLookupCache = new Map(); // key -> { path: string|null, exp: number }
 const handleDirectFileServe = async (req, res, next) => {
   const collectionNameOrId = req.params.collection;
   const recordId = req.params.recordId;
   const filename = req.params.filename;
+  const cacheKey = `${collectionNameOrId}/${recordId}/${filename}`;
+  const now = Date.now();
+  const cachedEntry = _fileLookupCache.get(cacheKey);
+  if (cachedEntry && cachedEntry.exp > now) {
+    if (req.query && (req.query.thumb || req.query.thumbnail)) {
+      return next();
+    }
+    if (cachedEntry.path && fs.existsSync(cachedEntry.path)) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.sendFile(cachedEntry.path);
+    }
+    if (cachedEntry.path === null) {
+      return next();
+    }
+  }
 
   const storageBase = global.storageDir || (global.dbFilePath ? path.join(path.dirname(global.dbFilePath), 'storage') : path.resolve(__dirname, '../../pocketbase/pb_data/storage'));
   const candidateBases = [
@@ -5478,21 +5498,24 @@ const handleDirectFileServe = async (req, res, next) => {
   ];
 
   let targetPath = null;
-  let resolvedColId = collectionNameOrId;
+  let resolvedColId = _colIdCache.get(collectionNameOrId) || collectionNameOrId;
 
-  // Resolve collectionName to collectionId from SQLite if possible
-  try {
-    const { DatabaseSync } = require('node:sqlite');
-    const dbPath = global.dbFilePath || path.resolve(__dirname, '../../pocketbase/pb_data/data.db');
-    if (fs.existsSync(dbPath)) {
-      const db = new DatabaseSync(dbPath);
-      const row = db.prepare("SELECT id FROM _collections WHERE name = ? OR id = ?").get(collectionNameOrId, collectionNameOrId);
-      db.close();
-      if (row && row.id) {
-        resolvedColId = row.id;
+  // Resolve collectionName to collectionId from SQLite (cached in memory)
+  if (!_colIdCache.has(collectionNameOrId)) {
+    try {
+      const { DatabaseSync } = require('node:sqlite');
+      const dbPath = global.dbFilePath || path.resolve(__dirname, '../../pocketbase/pb_data/data.db');
+      if (fs.existsSync(dbPath)) {
+        const db = new DatabaseSync(dbPath);
+        const row = db.prepare("SELECT id FROM _collections WHERE name = ? OR id = ?").get(collectionNameOrId, collectionNameOrId);
+        db.close();
+        if (row && row.id) {
+          resolvedColId = row.id;
+        }
+        _colIdCache.set(collectionNameOrId, resolvedColId);
       }
-    }
-  } catch(e) {}
+    } catch(e) {}
+  }
 
   // Check across all candidate base storage directories
   for (const base of candidateBases) {
@@ -5538,6 +5561,12 @@ const handleDirectFileServe = async (req, res, next) => {
       }
     } catch (_) {}
   }
+
+  if (_fileLookupCache.size > 2000) _fileLookupCache.clear();
+  _fileLookupCache.set(cacheKey, {
+    path: targetPath || null,
+    exp: now + (targetPath ? 300000 : 60000),
+  });
 
   // If a thumbnail is requested (?thumb=100x100), pass to PocketBase image processor to serve the lightweight thumbnail instead of the 25MB raw image
   if (req.query && (req.query.thumb || req.query.thumbnail)) {
