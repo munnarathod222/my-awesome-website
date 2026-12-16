@@ -6993,6 +6993,47 @@ app.get('/hcgi/api/quotation/rates', handleGetQuotationRates);
 app.post('/api/quotation/rates', handleSaveQuotationRates);
 app.post('/hcgi/api/quotation/rates', handleSaveQuotationRates);
 
+const handleGetPublicRoutes = async (_req, res) => {
+  try {
+    const records = await pb.collection('routes').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []);
+    const publicRoutes = [];
+    for (const r of records) {
+      const rawDesc = String(r.description || '').trim();
+      let meta = {};
+      if (rawDesc.startsWith('{') && rawDesc.endsWith('}')) {
+        try { meta = JSON.parse(rawDesc); } catch (_) {}
+      }
+      const isArchived = Boolean(r.is_archived || meta.is_archived || /\[ARCHIVED\]/i.test(rawDesc));
+      if (isArchived) continue;
+      const isPublic = Boolean(r.is_public_corridor || meta.is_public_corridor || meta.route_kind === 'market_corridor');
+      if (!isPublic) continue;
+      publicRoutes.push({
+        id: r.id,
+        route_code: r.route_code || '',
+        route_name: r.route_name || '',
+        start_location: r.start_location || '',
+        end_location: r.end_location || '',
+        distance_km: Number(r.distance_km || 0),
+        fastag_charge: Number(r.fastag_charge || 0),
+        amount_per_trip: Number(r.amount_per_trip || 0),
+        is_round_trip: Boolean(r.is_round_trip),
+        down_amount_per_trip: Number(r.down_amount_per_trip || 0),
+        description: JSON.stringify({
+          route_kind: 'market_corridor',
+          is_public_corridor: true,
+          vehicle_rates: meta.vehicle_rates || {},
+        }),
+      });
+    }
+    return res.json({ success: true, routes: publicRoutes });
+  } catch (err) {
+    logger.error('GET /api/public/routes error:', err);
+    return res.status(500).json({ success: false, routes: [] });
+  }
+};
+app.get('/api/public/routes', handleGetPublicRoutes);
+app.get('/hcgi/api/public/routes', handleGetPublicRoutes);
+
 // Middleware to trigger debounced cloud sync when custom Express mutation endpoints succeed
 app.use(['/api', '/hcgi/api'], (req, res, next) => {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {

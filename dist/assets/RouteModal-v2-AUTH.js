@@ -1,6 +1,12 @@
 import { r as T, j as e, ak as oe } from "./vendor-react-Bs5V2qFE.js";
 import { GoogleMapsPinPickerModal } from "./locationUtils-CJF9iFYv.js";
 import {
+  CORRIDOR_VEHICLE_TIERS,
+  parseRouteMeta,
+  serializeRouteMeta,
+  calculateSlabPrice
+} from "./RoutePricingBrain.js?v=20261216_brain1";
+import {
   D as ie,
   a as re,
   b as le,
@@ -159,10 +165,20 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
   const [estimating, setEstimating] = T.useState(false);
   const [pinTarget, setPinTarget] = T.useState(null);
   const [dirLocations, setDirLocations] = T.useState([]);
+  const [rateSlabs, setRateSlabs] = T.useState(() => {
+    try {
+      const s = localStorage.getItem("jbc_quotation_rate_slabs");
+      return s ? JSON.parse(s) : null;
+    } catch { return null; }
+  });
   const [mirrorReturn, setMirrorReturn] = T.useState(true);
 
   const [form, setForm] = T.useState({
     isRoundTrip: false,
+    route_kind: "custom_frequent",
+    is_frequent: true,
+    is_public_corridor: false,
+    vehicle_rates: {},
     route_name: "",
     route_code: "",
     originName: "",
@@ -190,6 +206,13 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
 
   T.useEffect(() => {
     if (!j) return;
+    fetch("/api/quotation/rates?t=" + Date.now())
+      .then((res) => res.json())
+      .then((d) => {
+        const pl = d?.rates || d;
+        if (pl && Array.isArray(pl.vehicles)) setRateSlabs(pl);
+      })
+      .catch(() => {});
     fetch("/api/locations?parent_category=FREIGHT_SITE")
       .then((res) => res.json())
       .then((d) => {
@@ -223,6 +246,7 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
       const isRT = Boolean(a.is_combined_round_trip || (a.up_route && a.down_route));
       const p = a.up_route || a;
       const dn = a.down_route || {};
+      const meta = parseRouteMeta(p);
       const orig = p.origin_village || p.start_location || a.start_location || (a.route_name ? a.route_name.split(/->|→|-/)[0]?.trim() : "") || "";
       const dest = p.destination_village || p.end_location || a.end_location || (a.route_name ? a.route_name.split(/->|→|-/).slice(-1)[0]?.trim() : "") || "";
       const rawStops = parseArr(p.up_stops).length > 0 ? parseArr(p.up_stops) : parseArr(p.stops);
@@ -231,6 +255,10 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
       setMirrorReturn(false);
       setForm({
         isRoundTrip: isRT,
+        route_kind: meta.route_kind || "custom_frequent",
+        is_frequent: Boolean(meta.is_frequent),
+        is_public_corridor: Boolean(meta.is_public_corridor),
+        vehicle_rates: meta.vehicle_rates || {},
         route_name: a.route_name || `${orig} - ${dest}`,
         route_code: p.route_code || a.route_code || "",
         originName: orig,
@@ -243,7 +271,7 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
         rate: String(p.amount_per_trip ?? a.amount_per_trip ?? ""),
         toll: String(p.fastag_charge ?? a.fastag_charge ?? ""),
         distance: String(p.distance_km ?? a.distance_km ?? ""),
-        description: a.description || "",
+        description: meta.notes || "",
         down_code: dn.route_code || a.down_route_code || reverseCode(p.route_code || a.route_code || ""),
         down_rate: String(dn.amount_per_trip ?? a.amount_per_trip ?? ""),
         down_toll: String(dn.fastag_charge ?? a.fastag_charge ?? ""),
@@ -259,6 +287,10 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
       setMirrorReturn(true);
       setForm({
         isRoundTrip: false,
+        route_kind: "custom_frequent",
+        is_frequent: true,
+        is_public_corridor: false,
+        vehicle_rates: {},
         route_name: "",
         route_code: "",
         originName: "",
@@ -381,14 +413,28 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
         { type: "delivery_dock", stop_name: d, village_name: d, map_link: form.destMapLink || "", contact_phone: form.destPhone || "", sequence: upStopsClean.length + 2 }
       ];
 
+      const cleanVR = {};
+      Object.entries(form.vehicle_rates || {}).forEach(([k, val]) => {
+        const num = parseFloat(val);
+        if (num > 0) cleanVR[k] = num;
+      });
+      const primaryRate = parseFloat(form.rate) || cleanVR["32FTSXL"] || Object.values(cleanVR)[0] || 0;
+      const serializedDesc = serializeRouteMeta({
+        route_kind: form.route_kind || "custom_frequent",
+        is_frequent: Boolean(form.is_frequent),
+        is_public_corridor: form.route_kind === "market_corridor",
+        vehicle_rates: cleanVR,
+        notes: form.description || (form.isRoundTrip ? "Up Leg of Round-Trip" : ""),
+      }, a?.up_route?.description || a?.description || "");
+
       const upPayload = {
         route_name: form.route_name.trim() || `${o} → ${d}`,
         route_code: (form.route_code || `${makeShortCode(o)}-${makeShortCode(d)}`).toUpperCase(),
-        amount_per_trip: parseFloat(form.rate) || 0,
+        amount_per_trip: primaryRate,
         fastag_charge: parseFloat(form.toll) || 0,
         distance_km: parseFloat(form.distance) || 0,
         distance: parseFloat(form.distance) || 0,
-        description: form.description || (form.isRoundTrip ? "Up Leg of Round-Trip" : ""),
+        description: serializedDesc,
         is_round_trip: Boolean(form.isRoundTrip),
         is_round_trip_rate: false,
         start_location: o,
@@ -491,6 +537,53 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
           onSubmit: handleSubmit,
           className: "space-y-4 pt-3 max-h-[78vh] overflow-y-auto pr-1",
           children: [
+            // Route Kind Switch: Custom Frequent Route vs Public Market Corridor
+            e.jsxs("div", {
+              className: "p-3 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2.5",
+              children: [
+                e.jsxs("div", {
+                  className: "flex flex-wrap items-center justify-between gap-2",
+                  children: [
+                    e.jsxs("div", {
+                      className: "inline-flex p-1 rounded-xl bg-slate-950 border border-slate-800",
+                      children: [
+                        e.jsx("button", {
+                          type: "button",
+                          onClick: () => setForm((f) => ({ ...f, route_kind: "custom_frequent", is_public_corridor: false })),
+                          className: `px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${form.route_kind !== "market_corridor" ? "bg-indigo-500 text-white shadow" : "text-slate-400 hover:text-white"}`,
+                          children: "🏢 Custom Frequent Route (Trip Template)"
+                        }),
+                        e.jsx("button", {
+                          type: "button",
+                          onClick: () => setForm((f) => ({ ...f, route_kind: "market_corridor", is_public_corridor: true })),
+                          className: `px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${form.route_kind === "market_corridor" ? "bg-emerald-500 text-slate-950 shadow" : "text-slate-400 hover:text-white"}`,
+                          children: "🌐 Market Corridor (Client & Walk-In Rates)"
+                        })
+                      ]
+                    }),
+                    form.route_kind !== "market_corridor" && e.jsxs("label", {
+                      className: "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold cursor-pointer",
+                      children: [
+                        e.jsx("input", {
+                          type: "checkbox",
+                          checked: Boolean(form.is_frequent),
+                          onChange: (ev) => setForm((f) => ({ ...f, is_frequent: ev.target.checked })),
+                          className: "rounded accent-amber-500"
+                        }),
+                        "⭐ Pin in Trip Logs"
+                      ]
+                    })
+                  ]
+                }),
+                e.jsx("p", {
+                  className: "text-[11px] text-slate-400",
+                  children: form.route_kind === "market_corridor"
+                    ? "Public city-to-city corridor with per-vehicle rates shown on your Front-Page Walk-In Calculator & Trip Logs."
+                    : "Internal warehouse-to-warehouse template (like BTA-BD, ITCJE-ITCHU) for 1-click Trip Logs entry."
+                })
+              ]
+            }),
+
             // Mode Switch: One-Way vs Round-Trip
             e.jsxs("div", {
               className: "flex flex-wrap items-center justify-between gap-3",
@@ -523,6 +616,8 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                 })
               ]
             }),
+
+
 
             // Origin Picker
             e.jsx(LocationPicker, {
@@ -558,19 +653,19 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                           ...prev,
                           viaStops: [...prev.viaStops, { stop_name: "", village_name: "", contact_phone: "", map_link: "" }]
                         })),
-                      className: "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-cyan-300 cursor-pointer",
+                      className: "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-indigo-300 cursor-pointer",
                       children: "+ Add Via Stop"
                     })
                   ]
                 }),
                 form.viaStops.map((st, idx) =>
                   e.jsxs("div", {
-                    className: "p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2",
+                    className: "p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2",
                     children: [
                       e.jsxs("div", {
                         className: "flex items-center justify-between gap-2",
                         children: [
-                          e.jsx("span", { className: "text-[11px] font-bold text-cyan-300", children: `Via Stop #${idx + 1}` }),
+                          e.jsx("span", { className: "text-[10px] font-bold text-indigo-300", children: `Stop #${idx + 1}` }),
                           e.jsxs("div", {
                             className: "flex items-center gap-1.5",
                             children: [
@@ -581,21 +676,21 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                                   if (!loc) return;
                                   updateForm((prev) => {
                                     const arr = [...prev.viaStops];
-                                    arr[idx] = {
-                                      ...arr[idx],
-                                      stop_name: loc.name,
-                                      village_name: loc.name,
-                                      contact_phone: loc.contact_phone || loc.supervisor_phone || arr[idx].contact_phone || "",
-                                      map_link: buildLocPinUrl(loc) || arr[idx].map_link || ""
-                                    };
+                                    arr[idx] = { ...arr[idx], stop_name: loc.name, village_name: loc.name, contact_phone: loc.contact_phone || loc.supervisor_phone || "", map_link: buildLocPinUrl(loc) };
                                     return { ...prev, viaStops: arr };
                                   });
                                 },
-                                className: "h-7 px-2 rounded-lg bg-slate-950 border border-cyan-500/30 text-[10px] text-cyan-300 max-w-[200px]",
+                                className: "h-7 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 max-w-[180px]",
                                 children: [
-                                  e.jsx("option", { value: "", children: `📍 Pick from Directory (${dirLocations.length})...` }),
-                                  dirLocations.map((loc) => e.jsx("option", { value: loc.id, children: `${loc.name}${loc.city ? " — " + loc.city : ""}` }, loc.id))
+                                  e.jsx("option", { value: "", children: "Pick from Directory..." }),
+                                  dirLocations.map((loc) => e.jsx("option", { value: loc.id, children: loc.name }, loc.id))
                                 ]
+                              }),
+                              e.jsx("button", {
+                                type: "button",
+                                onClick: () => setPinTarget({ target: `via:${idx}`, label: `Pin Stop #${idx + 1}` }),
+                                className: `px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${st.map_link ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-300"}`,
+                                children: st.map_link ? "📍 Pinned" : "📍 Pin"
                               }),
                               e.jsx("button", {
                                 type: "button",
@@ -703,7 +798,31 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                     e.jsxs("div", {
                       className: "space-y-1",
                       children: [
-                        e.jsxs(r, { className: "text-[11px] font-bold text-emerald-300", children: [form.isRoundTrip ? "Up Freight Rate (₹) " : "Freight Rate (₹) ", e.jsx("span", { className: "text-rose-400", children: "*" })] }),
+                        e.jsxs("div", {
+                          className: "flex items-center justify-between gap-1",
+                          children: [
+                            e.jsxs(r, { className: "text-[11px] font-bold text-emerald-300", children: [form.isRoundTrip ? "Up Freight Rate (₹) " : "Default Rate (₹) ", e.jsx("span", { className: "text-rose-400", children: "*" })] }),
+                            e.jsx("button", {
+                              type: "button",
+                              onClick: () => {
+                                const km = parseFloat(form.distance) || 0;
+                                if (!km) { w.error("Enter distance (KM) or click Auto-Fill KM first"); return; }
+                                const nextVR = {};
+                                CORRIDOR_VEHICLE_TIERS.forEach((t) => {
+                                  nextVR[t.id] = calculateSlabPrice({ distanceKm: km, vehicleId: t.id, rateSlabs });
+                                });
+                                setForm((prev) => ({
+                                  ...prev,
+                                  rate: String(nextVR["32FTSXL"] || prev.rate || 0),
+                                  vehicle_rates: nextVR,
+                                }));
+                                w.success("Auto-filled rates from Distance & Rate Slabs!");
+                              },
+                              className: "text-[10px] font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer",
+                              children: "⚡ From Slabs"
+                            })
+                          ]
+                        }),
                         e.jsx(l, {
                           type: "number",
                           min: "0",
@@ -711,7 +830,7 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                           value: form.rate,
                           onChange: (ev) => setForm({ ...form, rate: ev.target.value }),
                           placeholder: "e.g. 18000",
-                          required: true,
+                          required: form.route_kind !== "market_corridor",
                           className: "h-9 text-xs bg-slate-950 border-slate-800 font-mono font-bold text-emerald-300"
                         })
                       ]
@@ -748,6 +867,70 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                       ]
                     })
                   ]
+                })
+              ]
+            }),
+
+            // Per-Vehicle Corridor Rate Matrix (FR8-style)
+            e.jsxs("div", {
+              className: `p-3.5 rounded-2xl border space-y-2.5 ${form.route_kind === "market_corridor" ? "bg-emerald-500/5 border-emerald-500/30" : "bg-slate-900/40 border-slate-800/80"}`,
+              children: [
+                e.jsxs("div", {
+                  className: "flex flex-wrap items-center justify-between gap-2",
+                  children: [
+                    e.jsxs("div", {
+                      children: [
+                        e.jsx("span", { className: "text-xs font-bold text-emerald-300", children: "🚛 Per-Vehicle Corridor Rates (₹)" }),
+                        e.jsx("span", { className: "text-[10px] text-slate-400 ml-2", children: form.route_kind === "market_corridor" ? "Shown directly to Walk-In Customers & Clients" : "Optional truck-specific rates for Trip Logs" })
+                      ]
+                    }),
+                    e.jsx("button", {
+                      type: "button",
+                      onClick: () => {
+                        const km = parseFloat(form.distance) || 0;
+                        if (!km) { w.error("Enter Distance (KM) first"); return; }
+                        const nextVR = {};
+                        CORRIDOR_VEHICLE_TIERS.forEach((t) => {
+                          nextVR[t.id] = calculateSlabPrice({ distanceKm: km, vehicleId: t.id, rateSlabs });
+                        });
+                        setForm((prev) => ({
+                          ...prev,
+                          rate: prev.rate || String(nextVR["32FTSXL"] || ""),
+                          vehicle_rates: nextVR,
+                        }));
+                        w.success("Populated all truck types from Distance Slabs!");
+                      },
+                      className: "px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[10px] font-bold text-amber-300 cursor-pointer",
+                      children: "⚡ Auto-Fill All from Slabs"
+                    })
+                  ]
+                }),
+                e.jsx("div", {
+                  className: "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2",
+                  children: CORRIDOR_VEHICLE_TIERS.map((tier) =>
+                    e.jsxs("div", {
+                      className: "p-2 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1",
+                      children: [
+                        e.jsx("div", { className: "text-[11px] font-bold text-slate-200 truncate", children: tier.label }),
+                        e.jsx("div", { className: "text-[9px] text-slate-500", children: tier.sub }),
+                        e.jsx(l, {
+                          type: "number",
+                          min: "0",
+                          step: "50",
+                          value: form.vehicle_rates?.[tier.id] ?? "",
+                          onChange: (ev) => {
+                            const val = ev.target.value;
+                            setForm((prev) => ({
+                              ...prev,
+                              vehicle_rates: { ...(prev.vehicle_rates || {}), [tier.id]: val }
+                            }));
+                          },
+                          placeholder: form.distance ? `Est. ₹${calculateSlabPrice({ distanceKm: parseFloat(form.distance), vehicleId: tier.id, rateSlabs }).toLocaleString("en-IN")}` : "₹ Rate",
+                          className: "h-8 text-xs bg-slate-900 border-slate-700 font-mono font-bold text-emerald-300"
+                        })
+                      ]
+                    }, tier.id)
+                  )
                 })
               ]
             }),
@@ -833,45 +1016,45 @@ function ge({ isOpen: j, onClose: y, route: a, onSuccess: D }) {
                 })
               ]
             }),
-
             e.jsxs("div", {
               className: "space-y-1",
               children: [
-                e.jsx(r, { className: "text-[11px] font-bold text-slate-400", children: "Notes (Optional)" }),
+                e.jsx(r, { className: "text-[11px] font-bold text-slate-300", children: "Notes / Contract Terms (Optional)" }),
                 e.jsx(pe, {
                   value: form.description,
                   onChange: (ev) => setForm({ ...form, description: ev.target.value }),
-                  placeholder: "Optional route notes, checkpoints, or instructions...",
-                  className: "bg-slate-900 border-slate-800 resize-none h-16 text-xs"
+                  placeholder: "e.g. Gate timings, unloading detention terms, or return load instructions...",
+                  className: "min-h-[64px] text-xs bg-slate-950 border-slate-800"
                 })
               ]
             }),
-
             e.jsxs(_e, {
-              className: "pt-3 border-t border-slate-800 flex items-center justify-end gap-2",
+              className: "pt-3 border-t border-slate-800 flex flex-col sm:flex-row gap-2 justify-end",
               children: [
-                e.jsx(N, { type: "button", variant: "outline", onClick: y, disabled: saving, className: "rounded-xl border-slate-700", children: "Cancel" }),
-                e.jsxs(N, {
-                  type: "submit",
-                  disabled: saving,
-                  className: "rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold px-5",
-                  children: [
-                    saving && e.jsx(oe, { className: "w-4 h-4 mr-2 animate-spin" }),
-                    isEdit ? "Save Changes" : form.isRoundTrip ? "Create Round-Trip Route" : "Create Route"
-                  ]
-                })
+                e.jsx(N, { type: "button", variant: "outline", onClick: y, disabled: saving, className: "rounded-xl text-xs border-slate-700 text-slate-300", children: "Cancel" }),
+                e.jsx(N, { type: "submit", disabled: saving, className: "rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white px-5", children: saving ? "Saving..." : (isEdit ? "Save Route Changes" : "Create Route") })
               ]
             })
           ]
         }),
-        e.jsx(GoogleMapsPinPickerModal, {
-          isOpen: !!pinTarget,
+        pinTarget && e.jsx(GoogleMapsPinPickerModal, {
+          isOpen: Boolean(pinTarget),
           onClose: () => setPinTarget(null),
-          title: pinTarget?.label || "Pin Location on Google Maps",
-          onConfirm: (res) => {
-            if (!pinTarget) return;
-            if (pinTarget.target === "origin") updateForm({ originMapLink: res.google_maps_url });
-            else if (pinTarget.target === "dest") updateForm({ destMapLink: res.google_maps_url });
+          title: pinTarget.label,
+          onSelectPin: (pin) => {
+            const url = pin?.google_maps_url || (pin?.lat && pin?.lng ? `https://www.google.com/maps?q=${pin.lat},${pin.lng}` : "");
+            if (!url) return;
+            if (pinTarget.target === "origin") updateForm({ originMapLink: url });
+            else if (pinTarget.target === "dest") updateForm({ destMapLink: url });
+            else if (String(pinTarget.target).startsWith("via:")) {
+              const idx = Number(pinTarget.target.split(":")[1]);
+              updateForm((prev) => {
+                const arr = [...prev.viaStops];
+                if (arr[idx]) arr[idx] = { ...arr[idx], map_link: url };
+                return { ...prev, viaStops: arr };
+              });
+            }
+            setPinTarget(null);
           }
         })
       ]

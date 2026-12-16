@@ -1719,4 +1719,4 @@ function NewVehicleModal({ onClose, onAdd }) {
   )))), /* @__PURE__ */ c.createElement("div", { className: "flex justify-end gap-2 border-t border-slate-800 pt-3" }, /* @__PURE__ */ c.createElement("button", { type: "button", onClick: onClose, className: "px-4 py-2 rounded-lg bg-slate-800 text-slate-300 font-bold" }, "Cancel"), /* @__PURE__ */ c.createElement("button", { type: "submit", className: "px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black" }, "Add Vehicle")))));
 }
 
-export{Gt as default};
+export{Gt as default,RateSlabsManagerTab as PricingEngine};
