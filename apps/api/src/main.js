@@ -6995,6 +6995,7 @@ app.post('/hcgi/api/quotation/rates', handleSaveQuotationRates);
 
 const handleGetPublicRoutes = async (_req, res) => {
   try {
+    const { default: pb } = await import('./utils/pocketbaseClient.js');
     const records = await pb.collection('routes').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []);
     const publicRoutes = [];
     for (const r of records) {
