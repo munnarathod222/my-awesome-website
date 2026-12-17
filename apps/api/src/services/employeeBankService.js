@@ -174,10 +174,58 @@ async function syncToSqlite(employeeId, details) {
   } catch (_) {}
 }
 
+async function readFromPocketBase() {
+  try {
+    const { default: pb } = await import('../utils/pocketbaseClient.js');
+    let rec = null;
+    try {
+      rec = await pb.collection('company_settings').getOne('empbankregistry', { $autoCancel: false });
+    } catch (_) {
+      rec = await pb.collection('company_settings').getFirstListItem('company_name="EMPLOYEE_BANK_REGISTRY"', { $autoCancel: false }).catch(() => null);
+    }
+    if (rec && rec.company_docs_json) {
+      const parsed = JSON.parse(rec.company_docs_json);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return {};
+}
+
+async function writeToPocketBase(all) {
+  try {
+    const { default: pb } = await import('../utils/pocketbaseClient.js');
+    const jsonStr = JSON.stringify(all || {});
+    try {
+      await pb.collection('company_settings').update('empbankregistry', {
+        company_name: 'EMPLOYEE_BANK_REGISTRY',
+        company_docs_json: jsonStr,
+      }, { $autoCancel: false });
+      return true;
+    } catch (_) {
+      const existing = await pb.collection('company_settings').getFirstListItem('company_name="EMPLOYEE_BANK_REGISTRY"', { $autoCancel: false }).catch(() => null);
+      if (existing) {
+        await pb.collection('company_settings').update(existing.id, { company_docs_json: jsonStr }, { $autoCancel: false });
+        return true;
+      }
+      await pb.collection('company_settings').create({
+        id: 'empbankregistry',
+        company_name: 'EMPLOYEE_BANK_REGISTRY',
+        company_docs_json: jsonStr,
+      }, { $autoCancel: false });
+      return true;
+    }
+  } catch (err) {
+    console.warn('[EmployeeBankService] PocketBase sync warning:', err?.message);
+    return false;
+  }
+}
+
 export async function getAllBankDetails() {
   const merged = { ...readBankFile() };
   const sqliteMap = await readFromSqliteEmployees();
   Object.assign(merged, sqliteMap);
+  const pbMap = await readFromPocketBase();
+  Object.assign(merged, pbMap);
 
   try {
     const db = getWorkforceDb();
@@ -233,6 +281,7 @@ export async function saveBankDetails(employeeId, data, actor = {}) {
   all[employeeId] = record;
   writeBankFile(all);
   await syncToSqlite(employeeId, record);
+  await writeToPocketBase(all);
 
   try {
     const db = getWorkforceDb();
