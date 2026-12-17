@@ -380,6 +380,7 @@ function BankDetailsModal({ isOpen, onClose, employee, initialBank, onSaved }) {
   const [ifscStatus, setIfscStatus] = d.useState('');
   const [saving, setSaving] = d.useState(false);
   const [showMasked, setShowMasked] = d.useState(false);
+  const [isEditing, setIsEditing] = d.useState(false);
 
   d.useEffect(() => {
     if (employee && isOpen) {
@@ -394,6 +395,7 @@ function BankDetailsModal({ isOpen, onClose, employee, initialBank, onSaved }) {
       setPassbookDocUrl(initialBank?.passbook_doc_url || '');
       setIfscStatus('');
       setShowMasked(false);
+      setIsEditing(!initialBank?.account_number);
     }
   }, [employee, initialBank, isOpen]);
 
@@ -656,8 +658,61 @@ function BankDetailsModal({ isOpen, onClose, employee, initialBank, onSaved }) {
           ]
         }),
 
-        // Form fields
-        e.jsxs("form", {
+        // Read-Only View Mode vs Edit Mode
+        (!isEditing && initialBank?.account_number) ? e.jsxs("div", {
+          className: "space-y-4",
+          children: [
+            initialBank.account_holder_name && e.jsxs("div", {
+              className: "px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-border/50 flex items-center justify-between text-xs",
+              children: [
+                e.jsx("span", { className: "text-muted-foreground font-medium", children: "Account Holder / Beneficiary" }),
+                e.jsx("span", { className: "font-bold text-foreground", children: initialBank.account_holder_name })
+              ]
+            }),
+            initialBank.passbook_doc_url ? e.jsxs("div", {
+              className: "p-3 rounded-2xl bg-slate-950/60 border border-emerald-500/30 flex items-center gap-3",
+              children: [
+                /\.pdf($|\?)/i.test(initialBank.passbook_doc_url)
+                  ? e.jsx("div", { className: "w-12 h-12 rounded-lg bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-xs font-bold text-rose-300 shrink-0", children: "PDF" })
+                  : e.jsx("img", { src: initialBank.passbook_doc_url, alt: "Passbook / Cancelled Cheque", className: "w-16 h-16 rounded-xl object-cover border border-border shrink-0" }),
+                e.jsxs("div", {
+                  className: "min-w-0 flex-1 space-y-1",
+                  children: [
+                    e.jsx("div", { className: "text-xs font-bold text-emerald-400", children: "✓ Passbook / Cancelled Cheque Attached" }),
+                    e.jsx("a", {
+                      href: initialBank.passbook_doc_url,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                      className: "inline-flex items-center gap-1 text-xs font-bold text-sky-400 hover:underline",
+                      children: "View Full Image / PDF ↗"
+                    })
+                  ]
+                })
+              ]
+            }) : e.jsx("div", {
+              className: "px-3.5 py-2.5 rounded-xl bg-slate-950/40 border border-dashed border-border/60 text-xs text-muted-foreground",
+              children: "No passbook or cancelled cheque image attached yet. Click Edit Bank Details to upload one."
+            }),
+            e.jsxs($s, {
+              className: "pt-4 border-t border-border/50 flex justify-between items-center gap-2",
+              children: [
+                e.jsx(b, {
+                  type: "button",
+                  variant: "outline",
+                  onClick: onClose,
+                  className: "rounded-xl text-xs",
+                  children: "Close"
+                }),
+                e.jsx(b, {
+                  type: "button",
+                  onClick: () => setIsEditing(true),
+                  className: "rounded-xl text-xs font-bold bg-primary text-primary-foreground shadow-sm",
+                  children: "✏️ Edit Bank Details"
+                })
+              ]
+            })
+          ]
+        }) : e.jsxs("form", {
           onSubmit: handleSave,
           className: "space-y-4",
           children: [
@@ -878,7 +933,10 @@ function BankDetailsModal({ isOpen, onClose, employee, initialBank, onSaved }) {
                 e.jsx(b, {
                   type: "button",
                   variant: "outline",
-                  onClick: onClose,
+                  onClick: () => {
+                    if (initialBank?.account_number) setIsEditing(false);
+                    else onClose();
+                  },
                   disabled: saving,
                   className: "rounded-xl text-xs",
                   children: "Cancel"
