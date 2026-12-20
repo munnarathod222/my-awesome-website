@@ -10,12 +10,12 @@ const CITY_GROUPS = [
 ];
 
 const VEHICLE_TIERS = [
-  { key: "mxl_32", name: "32 ft Container Truck (MXL)", spec: "Closed body · 15 Ton · 32×8×8.5 ft", badge: "MXL" },
-  { key: "sxl_32", name: "32 ft Container Truck (SXL)", spec: "Closed body · 7–9 Ton · 32×8×8.5 ft", badge: "SXL" },
-  { key: "c_20_24", name: "20ft / 22ft / 24ft Container", spec: "Closed body · 6–8 Ton", badge: "20–24FT" },
-  { key: "open_19", name: "17ft / 19ft Open Truck", spec: "Open body · 6–7 Ton", badge: "19FT" },
-  { key: "tyre_10", name: "10 Tyre Open Truck", spec: "Open body · 16–18 Ton", badge: "10 TYRE" },
-  { key: "tyre_12", name: "12 Tyre Open Truck", spec: "Open body · 22–25 Ton", badge: "12 TYRE" },
+  { key: "mxl_32", name: "32 ft Container Truck (MXL)", spec: "Closed body · 15 Ton · 32×8×8.5 ft", bodyType: "container" },
+  { key: "sxl_32", name: "32 ft Container Truck (SXL)", spec: "Closed body · 7–9 Ton · 32×8×8.5 ft", bodyType: "container" },
+  { key: "c_20_24", name: "20ft / 22ft / 24ft Container", spec: "Closed body · 6–8 Ton", bodyType: "container" },
+  { key: "open_19", name: "17ft / 19ft Open Truck", spec: "Open body · 6–7 Ton", bodyType: "open" },
+  { key: "tyre_10", name: "10 Tyre Open Truck", spec: "Open body · 16–18 Ton", bodyType: "heavy" },
+  { key: "tyre_12", name: "12 Tyre Open Truck", spec: "Open body · 22–25 Ton", bodyType: "heavy" },
 ];
 
 const FLEET_CHIPS = ["32 FT SXL", "32 FT MXL", "24 FT SXL", "20 FT Container", "17/19 FT Open", "10/12 Tyre"];
@@ -24,25 +24,40 @@ const ENGAGEMENT_OPTIONS = ["Empanelled B2B Vendor", "Dedicated Monthly Contract
 
 const normCity = (s) => String(s || "").trim().toLowerCase();
 
+function TruckVectorSvg({ bodyType }) {
+  const accent = bodyType === "container" ? "#3b82f6" : bodyType === "open" ? "#f59e0b" : "#10b981";
+  const bodyFill = bodyType === "container" ? "#1e3a8a" : bodyType === "open" ? "#78350f" : "#064e3b";
+  return h(
+    "svg",
+    { width: "64", height: "36", viewBox: "0 0 64 36", fill: "none" },
+    bodyType === "container"
+      ? h("rect", { x: "3", y: "6", width: "39", height: "20", rx: "2.5", fill: bodyFill, stroke: accent, strokeWidth: "1.6" })
+      : h("path", { d: "M3 14 H42 V26 H3 Z", fill: bodyFill, stroke: accent, strokeWidth: "1.6" }),
+    h("path", { d: "M44 12 H55 L60 18 V26 H44 Z", fill: "#1e293b", stroke: "#94a3b8", strokeWidth: "1.5" }),
+    h("path", { d: "M47 14 H53.5 L57 18 H47 Z", fill: "#38bdf8", opacity: "0.75" }),
+    h("circle", { cx: "12", cy: "28.5", r: "4", fill: "#0f172a", stroke: "#cbd5e1", strokeWidth: "1.8" }),
+    bodyType === "heavy" && h("circle", { cx: "22", cy: "28.5", r: "4", fill: "#0f172a", stroke: "#cbd5e1", strokeWidth: "1.8" }),
+    h("circle", { cx: "35", cy: "28.5", r: "4", fill: "#0f172a", stroke: "#cbd5e1", strokeWidth: "1.8" }),
+    h("circle", { cx: "53", cy: "28.5", r: "4", fill: "#0f172a", stroke: "#cbd5e1", strokeWidth: "1.8" })
+  );
+}
+
 export default function PublicQuotePortal() {
-  const [mode, setMode] = d.useState("spot"); // "spot" | "vendorship"
+  const [mode, setMode] = d.useState("spot");
   const [corridors, setCorridors] = d.useState([]);
   const [origin, setOrigin] = d.useState("");
   const [destination, setDestination] = d.useState("");
   const [searched, setSearched] = d.useState(false);
 
-  // City Picker Modal
-  const [cityPickerFor, setCityPickerFor] = d.useState(null); // "origin" | "destination" | null
+  const [cityPickerFor, setCityPickerFor] = d.useState(null);
   const [citySearch, setCitySearch] = d.useState("");
 
-  // Lead Capture / Contact Desk Modal (required before revealing Call button)
-  const [leadModal, setLeadModal] = d.useState(null); // { tier, price, intent: "book" | "contact" } | null
+  const [leadModal, setLeadModal] = d.useState(null);
   const [leadForm, setLeadForm] = d.useState({ customer_name: "", customer_phone: "", customer_email: "", loading_date: "", notes: "" });
   const [leadSaving, setLeadSaving] = d.useState(false);
   const [leadError, setLeadError] = d.useState("");
-  const [leadSaved, setLeadSaved] = d.useState(null); // saved quote object -> unlocks Call +91 7794072244
+  const [leadSaved, setLeadSaved] = d.useState(null);
 
-  // Vendorship Form
   const [vndForm, setVndForm] = d.useState({
     company_name: "",
     customer_name: "",
@@ -60,6 +75,13 @@ export default function PublicQuotePortal() {
   const [vndSubmitted, setVndSubmitted] = d.useState(null);
 
   d.useEffect(() => {
+    if (!document.getElementById("jbc-quote-portal-css")) {
+      const link = document.createElement("link");
+      link.id = "jbc-quote-portal-css";
+      link.rel = "stylesheet";
+      link.href = "/assets/quotePortal.css?v=20261220_qpolish1";
+      document.head.appendChild(link);
+    }
     fetch("/api/quotes/public-corridor-rates?t=" + Date.now())
       .then((r) => r.json())
       .then((j) => {
@@ -204,221 +226,129 @@ export default function PublicQuotePortal() {
 
   return h(
     "div",
-    { className: "space-y-8 max-w-6xl mx-auto" },
+    { className: "jbc-qp-wrap" },
 
-    // Top Brand & Mode Switcher Bar
+    // Header + Mode Switcher + Contact Desk
     h(
       "div",
-      { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2" },
+      { className: "jbc-qp-header" },
       h(
         "div",
         null,
         h(
           "div",
-          { className: "inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold mb-2" },
-          h("span", { className: "w-2 h-2 rounded-full bg-emerald-400 animate-pulse" }),
+          { className: "jbc-qp-pill" },
+          h("span", { style: { width: "7px", height: "7px", borderRadius: "9999px", backgroundColor: "#34d399" } }),
           "JAI BHAVANI CARGO · DIRECT FLEET & CORRIDOR DESK"
         ),
-        h("h1", { className: "text-2xl sm:text-3xl font-black tracking-tight text-white" }, "Check Fleet Rates & Book Trucks")
+        h("h1", { className: "jbc-qp-title" }, "Check Fleet Rates & Book Trucks"),
+        h("p", { className: "jbc-qp-subtitle" }, "Owner-operated 14ft–32ft fleet · Live GPS tracking · Digital e-POD & GST billing")
       ),
       h(
         "div",
-        { className: "flex items-center gap-2 flex-wrap" },
+        { className: "jbc-qp-controls" },
         h(
           "div",
-          { className: "inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800 gap-1" },
-          h(
-            "button",
-            {
-              type: "button",
-              onClick: () => setMode("spot"),
-              className: `px-3.5 py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${mode === "spot" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"}`
-            },
-            "🚛 Book Truck"
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              onClick: () => setMode("vendorship"),
-              className: `px-3.5 py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${mode === "vendorship" ? "bg-amber-500 text-slate-950" : "text-slate-400 hover:text-white"}`
-            },
-            "🤝 B2B Vendorship"
-          )
+          { className: "jbc-qp-tabs" },
+          h("button", { type: "button", onClick: () => setMode("spot"), className: `jbc-qp-tab ${mode === "spot" ? "active-spot" : ""}` }, "🚛 Book Truck"),
+          h("button", { type: "button", onClick: () => setMode("vendorship"), className: `jbc-qp-tab ${mode === "vendorship" ? "active-vnd" : ""}` }, "🤝 B2B Vendorship")
         ),
-        h(
-          "button",
-          {
-            type: "button",
-            onClick: () => openLeadModal(null, 0, "contact"),
-            className: "px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg transition cursor-pointer"
-          },
-          "📞 Contact Desk"
-        )
+        h("button", { type: "button", onClick: () => openLeadModal(null, 0, "contact"), className: "jbc-qp-contact-top" }, "📞 Contact Desk")
       )
     ),
 
     mode === "spot" &&
       h(
         "div",
-        { className: "space-y-8" },
-
-        // Clean Search-First FROM <-> TO Bar
+        null,
+        // Single-Row Pill Search Bar
         h(
           "form",
-          {
-            onSubmit: handleSearchSubmit,
-            className: "rounded-2xl border border-slate-700/80 bg-slate-900/95 p-3 sm:p-4 shadow-2xl"
-          },
+          { onSubmit: handleSearchSubmit, className: "jbc-qp-searchbar" },
           h(
             "div",
-            { className: "grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center" },
+            { className: "jbc-qp-search-grid" },
             h(
               "button",
-              {
-                type: "button",
-                onClick: () => { setCitySearch(""); setCityPickerFor("origin"); },
-                className: "md:col-span-4 text-left px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-blue-500/50 transition cursor-pointer"
-              },
-              h("div", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-400" }, "FROM (LOADING HUB)"),
-              h("div", { className: `text-sm font-extrabold mt-0.5 truncate ${origin ? "text-white" : "text-slate-500"}` }, origin ? `📍 ${origin}` : "Select Loading City...")
+              { type: "button", onClick: () => { setCitySearch(""); setCityPickerFor("origin"); }, className: "jbc-qp-loc-btn" },
+              h("div", { className: "jbc-qp-loc-kicker" }, "FROM (LOADING HUB)"),
+              h("div", { className: `jbc-qp-loc-val ${origin ? "" : "empty"}` }, origin ? `📍 ${origin}` : "Select Loading City...")
             ),
-            h(
-              "div",
-              { className: "md:col-span-1 flex justify-center" },
-              h(
-                "button",
-                {
-                  type: "button",
-                  onClick: handleSwap,
-                  title: "Swap Origin & Destination",
-                  className: "w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center text-sm font-bold cursor-pointer"
-                },
-                "⇄"
-              )
-            ),
+            h("button", { type: "button", onClick: handleSwap, title: "Swap Origin & Destination", className: "jbc-qp-swap" }, "⇄"),
             h(
               "button",
-              {
-                type: "button",
-                onClick: () => { setCitySearch(""); setCityPickerFor("destination"); },
-                className: "md:col-span-4 text-left px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500/50 transition cursor-pointer"
-              },
-              h("div", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-400" }, "TO (UNLOADING HUB)"),
-              h("div", { className: `text-sm font-extrabold mt-0.5 truncate ${destination ? "text-white" : "text-slate-500"}` }, destination ? `📍 ${destination}` : "Select Unloading City...")
+              { type: "button", onClick: () => { setCitySearch(""); setCityPickerFor("destination"); }, className: "jbc-qp-loc-btn" },
+              h("div", { className: "jbc-qp-loc-kicker" }, "TO (UNLOADING HUB)"),
+              h("div", { className: `jbc-qp-loc-val ${destination ? "" : "empty"}` }, destination ? `📍 ${destination}` : "Select Unloading City...")
             ),
-            h(
-              "div",
-              { className: "md:col-span-3" },
-              h(
-                "button",
-                {
-                  type: "submit",
-                  className: "w-full h-[54px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-sm shadow-lg transition cursor-pointer"
-                },
-                "🔍 Get Rates & Book"
-              )
-            )
+            h("button", { type: "submit", className: "jbc-qp-submit-btn" }, "Get Rates & Book →")
           )
         ),
 
-        // Instant Horizontal Vehicle Fleet Cards (shown when route is searched)
+        // Instant Vehicle Fleet Cards
         showResults &&
           h(
             "div",
-            { className: "space-y-4" },
+            null,
             h(
               "div",
-              { className: "flex flex-wrap items-center justify-between gap-3 px-1" },
+              { className: "jbc-qp-results-head" },
               h(
                 "div",
                 null,
-                h("h2", { className: "text-lg sm:text-xl font-black text-white" }, `${origin} → ${destination} Transportation Service`),
-                h("p", { className: "text-xs text-slate-400" }, matchedCorridor ? "Verified Jai Bhavani Cargo Corridor · Direct Owner-Operated Fleet" : "Custom Corridor · Request instant dispatch rate from our desk")
+                h("h2", { className: "jbc-qp-results-title" }, `${origin} → ${destination} Transportation Service`),
+                h("p", { className: "jbc-qp-results-sub" }, matchedCorridor ? "Verified Jai Bhavani Cargo Corridor · Direct Owner-Operated Fleet" : "Custom Corridor · Request instant dispatch rate from our desk")
               ),
               h(
                 "div",
-                { className: "flex items-center gap-2" },
+                { style: { display: "flex", alignItems: "center", gap: "8px" } },
                 matchedCorridor?.distance_km > 0 &&
-                  h("span", { className: "px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-slate-200" }, `~${matchedCorridor.distance_km} km`),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    onClick: () => openLeadModal(null, 0, "contact"),
-                    className: "px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer"
-                  },
-                  "📞 Contact Desk"
-                )
+                  h("span", { style: { padding: "5px 12px", borderRadius: "9999px", backgroundColor: "#0f172a", border: "1px solid #334155", fontSize: "12px", fontWeight: 600, color: "#cbd5e1", fontVariantNumeric: "tabular-nums" } }, `~${matchedCorridor.distance_km} km`),
+                h("button", { type: "button", onClick: () => openLeadModal(null, 0, "contact"), className: "jbc-qp-btn-ghost" }, "📞 Contact Desk")
               )
             ),
-
             h(
               "div",
-              { className: "space-y-3" },
+              { className: "jbc-qp-truck-list" },
               VEHICLE_TIERS.map((tier) => {
                 const rateObj = matchedCorridor?.rates?.[tier.key];
                 const price = Number(rateObj?.price || 0);
                 const rangeText = rateObj?.range_text || "";
                 return h(
                   "div",
-                  {
-                    key: tier.key,
-                    className: "rounded-2xl border border-slate-800 bg-slate-900/90 hover:border-slate-700 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg transition"
-                  },
+                  { key: tier.key, className: "jbc-qp-truck-card" },
                   h(
                     "div",
-                    { className: "flex items-center gap-4 min-w-0" },
+                    { className: "jbc-qp-truck-left" },
+                    h("div", { className: "jbc-qp-svg-box" }, h(TruckVectorSvg, { bodyType: tier.bodyType })),
                     h(
                       "div",
-                      { className: "w-16 h-12 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center shrink-0" },
-                      h("span", { className: "text-base leading-none" }, "🚛"),
-                      h("span", { className: "text-[9px] font-black text-amber-400 mt-1" }, tier.badge)
-                    ),
-                    h(
-                      "div",
-                      { className: "min-w-0" },
-                      h("div", { className: "text-sm sm:text-base font-extrabold text-white truncate" }, tier.name),
-                      h("div", { className: "text-xs text-slate-400 mt-0.5" }, tier.spec)
+                      { style: { minWidth: 0 } },
+                      h("div", { className: "jbc-qp-truck-name" }, tier.name),
+                      h("div", { className: "jbc-qp-truck-spec" }, tier.spec)
                     )
                   ),
                   h(
                     "div",
-                    { className: "flex items-center justify-between sm:justify-end gap-4 shrink-0 border-t sm:border-t-0 border-slate-800 pt-3 sm:pt-0" },
+                    { className: "jbc-qp-truck-right" },
                     price > 0
                       ? h(
                           "div",
-                          { className: "text-left sm:text-right" },
-                          h("div", { className: "text-xl sm:text-2xl font-black font-mono text-emerald-400" }, `₹${price.toLocaleString("en-IN")}`),
-                          rangeText && h("div", { className: "text-[11px] text-slate-400 font-mono" }, rangeText)
+                          { style: { textAlign: "right" } },
+                          h("div", { className: "jbc-qp-price" }, `₹${price.toLocaleString("en-IN")}`),
+                          rangeText && h("div", { className: "jbc-qp-range" }, rangeText)
                         )
                       : h(
                           "div",
-                          { className: "text-left sm:text-right" },
-                          h("div", { className: "text-xs font-bold text-amber-400" }, "Custom Lane Rate"),
-                          h("div", { className: "text-[10px] text-slate-400" }, "Instant Desk Quote")
+                          { style: { textAlign: "right" } },
+                          h("div", { style: { fontSize: "12.5px", fontWeight: 600, color: "#fbbf24" } }, "Custom Lane Rate"),
+                          h("div", { style: { fontSize: "11px", color: "#64748b" } }, "Instant Desk Quote")
                         ),
                     h(
                       "div",
-                      { className: "flex items-center gap-2" },
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          onClick: () => openLeadModal(tier, price, "contact"),
-                          className: "px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer"
-                        },
-                        "📞 Contact Desk"
-                      ),
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          onClick: () => openLeadModal(tier, price, price > 0 ? "book" : "contact"),
-                          className: "px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow cursor-pointer"
-                        },
-                        price > 0 ? "Book Truck →" : "Get Rates & Book →"
-                      )
+                      { style: { display: "flex", alignItems: "center", gap: "8px" } },
+                      h("button", { type: "button", onClick: () => openLeadModal(tier, price, "contact"), className: "jbc-qp-btn-ghost" }, "📞 Contact Desk"),
+                      h("button", { type: "button", onClick: () => openLeadModal(tier, price, price > 0 ? "book" : "contact"), className: "jbc-qp-btn-primary" }, price > 0 ? "Book Truck →" : "Get Rates & Book →")
                     )
                   )
                 );
@@ -426,10 +356,10 @@ export default function PublicQuotePortal() {
             )
           ),
 
-        // JBC Capabilities Strip
+        // Authentic JBC Trust Bar
         h(
           "div",
-          { className: "rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4" },
+          { className: "jbc-qp-trust-bar" },
           [
             { icon: "🚛", k: "14ft – 32ft Fleet", v: "SXL, MXL & Open Trucks" },
             { icon: "📡", k: "24×7 Live GPS", v: "Real-Time Tracking Links" },
@@ -438,13 +368,13 @@ export default function PublicQuotePortal() {
           ].map((item) =>
             h(
               "div",
-              { key: item.k, className: "flex items-center gap-3" },
-              h("div", { className: "text-2xl shrink-0" }, item.icon),
+              { key: item.k, className: "jbc-qp-trust-item" },
+              h("div", { className: "jbc-qp-trust-icon" }, item.icon),
               h(
                 "div",
                 null,
-                h("div", { className: "text-xs sm:text-sm font-extrabold text-white" }, item.k),
-                h("div", { className: "text-[11px] text-slate-400" }, item.v)
+                h("div", { style: { fontSize: "13px", fontWeight: 600, color: "#f8fafc" } }, item.k),
+                h("div", { style: { fontSize: "11.5px", color: "#94a3b8" } }, item.v)
               )
             )
           )
@@ -453,32 +383,24 @@ export default function PublicQuotePortal() {
         // Featured Admin-Managed Corridor Rate Cards
         h(
           "div",
-          { className: "space-y-4" },
+          { style: { marginBottom: "16px" } },
           h(
             "div",
-            { className: "text-center space-y-1" },
-            h("span", { className: "inline-block px-3 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold uppercase tracking-wider" }, "DIRECT CORRIDOR RATES"),
-            h("h2", { className: "text-xl sm:text-2xl font-black text-white" }, "Truck Rates & Transport Charges"),
-            h("p", { className: "text-xs text-slate-400" }, "Click any corridor card to view full fleet availability & book.")
+            { style: { textAlign: "center", marginBottom: "18px" } },
+            h("span", { className: "jbc-qp-pill", style: { marginBottom: "6px" } }, "DIRECT CORRIDOR RATES"),
+            h("h2", { style: { fontSize: "22px", fontWeight: 700, color: "#ffffff", margin: "4px 0", letterSpacing: "-0.02em" } }, "Truck Rates & Transport Charges"),
+            h("p", { style: { fontSize: "13px", color: "#94a3b8", margin: 0 } }, "Click any verified corridor card below to view full fleet availability & book.")
           ),
           featuredCorridors.length === 0
             ? h(
                 "div",
-                { className: "rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-8 text-center space-y-3" },
-                h("p", { className: "text-sm text-slate-300 font-semibold" }, "Search any Origin → Destination above to check truck availability & request an instant quote from our dispatch desk."),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    onClick: () => openLeadModal(null, 0, "contact"),
-                    className: "px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
-                  },
-                  "📞 Contact Dispatch Desk"
-                )
+                { style: { borderRadius: "16px", border: "1px dashed rgba(148,163,184,0.22)", backgroundColor: "rgba(15,23,42,0.45)", padding: "28px", textAlign: "center" } },
+                h("p", { style: { fontSize: "13.5px", color: "#cbd5e1", margin: "0 0 12px" } }, "Search any Origin → Destination above to check truck availability & request an instant quote from our dispatch desk."),
+                h("button", { type: "button", onClick: () => openLeadModal(null, 0, "contact"), className: "jbc-qp-contact-top" }, "📞 Contact Dispatch Desk")
               )
             : h(
                 "div",
-                { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" },
+                { className: "jbc-qp-corridor-grid" },
                 featuredCorridors.map((cItem) =>
                   h(
                     "button",
@@ -491,26 +413,26 @@ export default function PublicQuotePortal() {
                         setSearched(true);
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       },
-                      className: "text-left rounded-2xl border border-slate-800 bg-slate-900/90 hover:border-blue-500/60 p-4 space-y-3 transition shadow-lg cursor-pointer"
+                      className: "jbc-qp-corridor-card"
                     },
                     h(
                       "div",
-                      { className: "flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5" },
-                      h("div", { className: "text-xs font-black text-white truncate" }, `${cItem.origin} → ${cItem.destination}`),
-                      cItem.distance_km > 0 && h("span", { className: "px-2 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-[10px] font-mono text-slate-300 shrink-0" }, `${cItem.distance_km} km`)
+                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", borderBottom: "1px solid rgba(148,163,184,0.14)", paddingBottom: "10px", marginBottom: "10px" } },
+                      h("div", { style: { fontSize: "13px", fontWeight: 600, color: "#ffffff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, `${cItem.origin} → ${cItem.destination}`),
+                      cItem.distance_km > 0 && h("span", { style: { padding: "2px 8px", borderRadius: "9999px", backgroundColor: "#060b16", border: "1px solid #334155", fontSize: "10.5px", color: "#cbd5e1", flexShrink: 0 } }, `${cItem.distance_km} km`)
                     ),
                     h(
                       "div",
-                      { className: "space-y-1.5 text-xs" },
+                      { style: { display: "flex", flexDirection: "column", gap: "6px" } },
                       VEHICLE_TIERS.slice(0, 4).map((t) => {
                         const r = cItem.rates?.[t.key];
                         return h(
                           "div",
-                          { key: t.key, className: "flex items-center justify-between gap-2" },
-                          h("span", { className: "text-slate-400 truncate text-[11px]" }, t.name),
+                          { key: t.key, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "11.5px" } },
+                          h("span", { style: { color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, t.name),
                           r && r.price > 0
-                            ? h("span", { className: "font-mono font-extrabold text-emerald-400 shrink-0" }, `₹${Number(r.price).toLocaleString("en-IN")}`)
-                            : h("span", { className: "text-[10px] font-bold text-amber-400 shrink-0" }, "Contact Desk")
+                            ? h("span", { style: { fontWeight: 700, color: "#34d399", flexShrink: 0, fontVariantNumeric: "tabular-nums" } }, `₹${Number(r.price).toLocaleString("en-IN")}`)
+                            : h("span", { style: { fontSize: "10.5px", fontWeight: 600, color: "#fbbf24", flexShrink: 0 } }, "Contact Desk")
                         );
                       })
                     )
@@ -525,92 +447,85 @@ export default function PublicQuotePortal() {
       (vndSubmitted
         ? h(
             "div",
-            { className: "max-w-2xl mx-auto rounded-3xl border border-emerald-500/40 bg-slate-900 overflow-hidden shadow-2xl" },
+            { style: { maxWidth: "620px", margin: "0 auto", borderRadius: "20px", border: "1px solid rgba(16,185,129,0.4)", backgroundColor: "#0f172a", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" } },
             h(
               "div",
-              { className: "bg-emerald-600 p-7 text-center text-white" },
-              h("div", { className: "text-3xl mb-2" }, "✓"),
-              h("h2", { className: "text-2xl font-black" }, "Vendorship Application Received!"),
-              h("p", { className: "text-sm text-emerald-100 mt-1" }, `Reference: ${vndSubmitted.quote_number}`)
+              { style: { backgroundColor: "#059669", padding: "26px", textAlign: "center", color: "#ffffff" } },
+              h("div", { style: { fontSize: "28px", marginBottom: "6px" } }, "✓"),
+              h("h2", { style: { fontSize: "20px", fontWeight: 700, margin: 0 } }, "Vendorship Application Received!"),
+              h("p", { style: { fontSize: "13px", opacity: 0.9, margin: "4px 0 0" } }, `Reference: ${vndSubmitted.quote_number}`)
             ),
             h(
               "div",
-              { className: "p-6 space-y-4 text-sm text-slate-200" },
-              h("p", null, "Thank you! Your details are saved with our Contracts Desk. You can now call or WhatsApp us directly:"),
+              { style: { padding: "24px", display: "flex", flexDirection: "column", gap: "14px", fontSize: "13.5px", color: "#e2e8f0" } },
+              h("p", { style: { margin: 0 } }, "Thank you! Your company details are saved with our Contracts Desk. You can now call or WhatsApp us directly:"),
               h(
                 "div",
-                { className: "flex flex-col sm:flex-row gap-3 pt-2" },
-                h("a", { href: "tel:+917794072244", className: "flex-1 text-center py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold" }, "📞 Call +91 7794072244"),
-                h(
-                  "a",
-                  {
-                    href: `https://wa.me/917794072244?text=${encodeURIComponent(`Hello Jai Bhavani Cargo, we submitted Vendorship #${vndSubmitted.quote_number} for ${vndForm.company_name} (${vndForm.primary_corridors}).`)}`,
-                    target: "_blank",
-                    rel: "noreferrer",
-                    className: "flex-1 text-center py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
-                  },
-                  "💬 WhatsApp Dispatch"
-                )
+                { style: { display: "flex", gap: "10px", flexWrap: "wrap" } },
+                h("a", { href: "tel:+917794072244", style: { flex: 1, textAlign: "center", padding: "12px 16px", borderRadius: "10px", backgroundColor: "#2563eb", color: "#ffffff", fontWeight: 600, textDecoration: "none" } }, "📞 Call +91 7794072244"),
+                h("a", { href: `https://wa.me/917794072244?text=${encodeURIComponent(`Hello Jai Bhavani Cargo, we submitted Vendorship #${vndSubmitted.quote_number} for ${vndForm.company_name} (${vndForm.primary_corridors}).`)}`, target: "_blank", rel: "noreferrer", style: { flex: 1, textAlign: "center", padding: "12px 16px", borderRadius: "10px", backgroundColor: "#059669", color: "#ffffff", fontWeight: 600, textDecoration: "none" } }, "💬 WhatsApp Dispatch")
               )
             )
           )
         : h(
             "form",
-            { onSubmit: handleVendorshipSubmit, className: "max-w-4xl mx-auto rounded-3xl border border-slate-800 bg-slate-900/90 p-6 sm:p-8 shadow-2xl space-y-5" },
+            { onSubmit: handleVendorshipSubmit, style: { maxWidth: "820px", margin: "0 auto", borderRadius: "20px", border: "1px solid rgba(148,163,184,0.18)", backgroundColor: "#0f172a", padding: "28px", display: "flex", flexDirection: "column", gap: "16px", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" } },
             h(
               "div",
-              { className: "border-b border-slate-800 pb-4" },
-              h("h2", { className: "text-xl font-black text-white" }, "B2B Fleet Vendorship & Contract Onboarding"),
-              h("p", { className: "text-xs text-slate-400 mt-1" }, "Share your monthly lanes & fleet requirements to receive our company profile, RC/GST pack & contract rate card.")
+              { style: { borderBottom: "1px solid rgba(148,163,184,0.15)", paddingBottom: "14px" } },
+              h("h2", { style: { fontSize: "20px", fontWeight: 700, color: "#ffffff", margin: 0 } }, "B2B Fleet Vendorship & Contract Onboarding"),
+              h("p", { style: { fontSize: "13px", color: "#94a3b8", margin: "4px 0 0" } }, "Share your monthly lanes & fleet requirements to receive our company profile, RC/GST pack & contract rate card.")
             ),
             h(
               "div",
-              { className: "grid grid-cols-1 md:grid-cols-2 gap-4" },
-              h("input", { type: "text", required: true, placeholder: "Company / Factory Name *", value: vndForm.company_name, onChange: (ev) => setVndForm({ ...vndForm, company_name: ev.target.value }), className: "h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }),
-              h("input", { type: "text", placeholder: "Contact Person Name", value: vndForm.customer_name, onChange: (ev) => setVndForm({ ...vndForm, customer_name: ev.target.value }), className: "h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }),
-              h("input", { type: "tel", required: true, placeholder: "Mobile / WhatsApp Number *", value: vndForm.customer_phone, onChange: (ev) => setVndForm({ ...vndForm, customer_phone: ev.target.value }), className: "h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }),
-              h("input", { type: "email", placeholder: "Work Email (Optional)", value: vndForm.customer_email, onChange: (ev) => setVndForm({ ...vndForm, customer_email: ev.target.value }), className: "h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }),
-              h("input", { type: "text", placeholder: "Primary Corridors (e.g. Hyderabad ↔ Hubli / Pune)", value: vndForm.primary_corridors, onChange: (ev) => setVndForm({ ...vndForm, primary_corridors: ev.target.value }), className: "md:col-span-2 h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }),
-              h("select", { value: vndForm.monthly_volume, onChange: (ev) => setVndForm({ ...vndForm, monthly_volume: ev.target.value }), className: "h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }, VOLUME_OPTIONS.map((v) => h("option", { key: v, value: v }, v))),
-              h("select", { value: vndForm.engagement_model, onChange: (ev) => setVndForm({ ...vndForm, engagement_model: ev.target.value }), className: "h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" }, ENGAGEMENT_OPTIONS.map((v) => h("option", { key: v, value: v }, v)))
+              { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" } },
+              h("input", { type: "text", required: true, placeholder: "Company / Factory Name *", value: vndForm.company_name, onChange: (ev) => setVndForm({ ...vndForm, company_name: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
+              h("input", { type: "text", placeholder: "Contact Person Name", value: vndForm.customer_name, onChange: (ev) => setVndForm({ ...vndForm, customer_name: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
+              h("input", { type: "tel", required: true, placeholder: "Mobile / WhatsApp Number *", value: vndForm.customer_phone, onChange: (ev) => setVndForm({ ...vndForm, customer_phone: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
+              h("input", { type: "email", placeholder: "Work Email (Optional)", value: vndForm.customer_email, onChange: (ev) => setVndForm({ ...vndForm, customer_email: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
+              h("select", { value: vndForm.monthly_volume, onChange: (ev) => setVndForm({ ...vndForm, monthly_volume: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }, VOLUME_OPTIONS.map((v) => h("option", { key: v, value: v }, v))),
+              h("select", { value: vndForm.engagement_model, onChange: (ev) => setVndForm({ ...vndForm, engagement_model: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }, ENGAGEMENT_OPTIONS.map((v) => h("option", { key: v, value: v }, v)))
             ),
+            h("input", { type: "text", placeholder: "Primary Corridors (e.g. Hyderabad ↔ Hubli / Pune)", value: vndForm.primary_corridors, onChange: (ev) => setVndForm({ ...vndForm, primary_corridors: ev.target.value }), style: { height: "42px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
             h(
               "div",
-              { className: "flex flex-wrap gap-2" },
+              { style: { display: "flex", flexWrap: "wrap", gap: "8px" } },
               FLEET_CHIPS.map((fl) => {
                 const active = vndForm.preferred_fleet.includes(fl);
-                return h("button", { key: fl, type: "button", onClick: () => toggleFleet(fl), className: `px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${active ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-950 text-slate-300 border-slate-700"}` }, fl);
+                return h("button", { key: fl, type: "button", onClick: () => toggleFleet(fl), style: { padding: "7px 12px", borderRadius: "10px", fontSize: "12px", fontWeight: 600, cursor: "pointer", border: active ? "1px solid #f59e0b" : "1px solid #334155", backgroundColor: active ? "#f59e0b" : "#060b16", color: active ? "#090d16" : "#cbd5e1" } }, fl);
               })
             ),
-            vndError && h("p", { className: "text-xs font-bold text-rose-400" }, vndError),
-            h("button", { type: "submit", disabled: vndSubmitting, className: "w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer" }, vndSubmitting ? "Submitting..." : "Submit Vendorship Inquiry & Get Contact →")
+            vndError && h("p", { style: { fontSize: "12px", fontWeight: 600, color: "#fb7185", margin: 0 } }, vndError),
+            h("button", { type: "submit", disabled: vndSubmitting, style: { width: "100%", height: "46px", borderRadius: "12px", backgroundColor: "#f59e0b", color: "#090d16", fontWeight: 700, fontSize: "14px", border: "none", cursor: "pointer" } }, vndSubmitting ? "Submitting..." : "Submit Vendorship Inquiry & Get Contact →")
           )),
 
     // Grouped City / Hub Picker Modal
     cityPickerFor &&
       h(
         "div",
-        { className: "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" },
+        { style: { position: "fixed", inset: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.72)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
         h(
           "div",
-          { className: "w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]" },
+          { style: { width: "100%", maxWidth: "520px", borderRadius: "18px", border: "1px solid #334155", backgroundColor: "#0f172a", boxShadow: "0 24px 60px rgba(0,0,0,0.6)", overflow: "hidden", display: "flex", flexDirection: "column", maxHeight: "85vh" } },
           h(
             "div",
-            { className: "p-4 border-b border-slate-800 flex items-center justify-between" },
-            h("h3", { className: "text-base font-black text-white" }, cityPickerFor === "origin" ? "Select Loading City" : "Select Unloading City"),
-            h("button", { type: "button", onClick: () => setCityPickerFor(null), className: "text-slate-400 hover:text-white font-bold px-2 cursor-pointer" }, "✕")
+            { style: { padding: "16px 20px", borderBottom: "1px solid #1e293b", display: "flex", alignItems: "center", justifyContent: "space-between" } },
+            h("h3", { style: { fontSize: "16px", fontWeight: 700, color: "#ffffff", margin: 0 } }, cityPickerFor === "origin" ? "Select Loading City" : "Select Unloading City"),
+            h("button", { type: "button", onClick: () => setCityPickerFor(null), style: { border: "none", background: "transparent", color: "#94a3b8", fontSize: "16px", fontWeight: 700, cursor: "pointer" } }, "✕")
           ),
           h(
             "div",
-            { className: "p-4 space-y-4 overflow-y-auto" },
-            h("div", { className: "flex gap-2" },
+            { style: { padding: "16px 20px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" } },
+            h(
+              "div",
+              { style: { display: "flex", gap: "8px" } },
               h("input", {
                 type: "text",
                 autoFocus: true,
                 placeholder: "Search or type any city name...",
                 value: citySearch,
                 onChange: (ev) => setCitySearch(ev.target.value),
-                className: "flex-1 h-10 px-3 rounded-xl bg-slate-950 border border-blue-500/60 text-sm text-white"
+                style: { flex: 1, height: "40px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #3b82f6", color: "#ffffff", fontSize: "13.5px" }
               }),
               citySearch.trim().length >= 2 &&
                 h("button", {
@@ -621,17 +536,17 @@ export default function PublicQuotePortal() {
                     else { setDestination(val); if (origin.trim()) setSearched(true); }
                     setCityPickerFor(null);
                   },
-                  className: "px-3.5 h-10 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                  style: { padding: "0 14px", height: "40px", borderRadius: "10px", backgroundColor: "#2563eb", color: "#ffffff", border: "none", fontSize: "12.5px", fontWeight: 600, cursor: "pointer" }
                 }, "Use City")
             ),
             allAdminCities.length > 0 &&
               h(
                 "div",
-                { className: "space-y-1.5" },
-                h("div", { className: "text-[10px] font-bold uppercase tracking-wider text-emerald-400" }, "ACTIVE CORRIDOR HUBS"),
+                { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+                h("div", { style: { fontSize: "10.5px", fontWeight: 700, letterSpacing: "0.06em", color: "#34d399" } }, "ACTIVE CORRIDOR HUBS"),
                 h(
                   "div",
-                  { className: "flex flex-wrap gap-1.5" },
+                  { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
                   allAdminCities.filter((c) => !citySearch || c.toLowerCase().includes(citySearch.toLowerCase())).map((c) =>
                     h("button", {
                       key: "adm-" + c,
@@ -641,7 +556,7 @@ export default function PublicQuotePortal() {
                         else { setDestination(c); if (origin.trim()) setSearched(true); }
                         setCityPickerFor(null);
                       },
-                      className: "px-3 py-1.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer"
+                      style: { padding: "6px 12px", borderRadius: "9999px", backgroundColor: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.35)", fontSize: "12px", fontWeight: 600, color: "#6ee7b7", cursor: "pointer" }
                     }, c)
                   )
                 )
@@ -651,11 +566,11 @@ export default function PublicQuotePortal() {
               if (filtered.length === 0) return null;
               return h(
                 "div",
-                { key: grp.region, className: "space-y-1.5" },
-                h("div", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-400" }, grp.region),
+                { key: grp.region, style: { display: "flex", flexDirection: "column", gap: "8px" } },
+                h("div", { style: { fontSize: "10.5px", fontWeight: 700, letterSpacing: "0.06em", color: "#64748b" } }, grp.region),
                 h(
                   "div",
-                  { className: "flex flex-wrap gap-1.5" },
+                  { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
                   filtered.map((c) =>
                     h("button", {
                       key: c,
@@ -665,7 +580,7 @@ export default function PublicQuotePortal() {
                         else { setDestination(c); if (origin.trim()) setSearched(true); }
                         setCityPickerFor(null);
                       },
-                      className: "px-3 py-1.5 rounded-full bg-slate-950 hover:bg-blue-600/20 border border-slate-800 hover:border-blue-500/50 text-xs font-semibold text-slate-200 cursor-pointer"
+                      style: { padding: "6px 12px", borderRadius: "9999px", backgroundColor: "#060b16", border: "1px solid #1e293b", fontSize: "12px", fontWeight: 500, color: "#e2e8f0", cursor: "pointer" }
                     }, c)
                   )
                 )
@@ -679,104 +594,43 @@ export default function PublicQuotePortal() {
     leadModal &&
       h(
         "div",
-        { className: "fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" },
+        { style: { position: "fixed", inset: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
         h(
           "div",
-          { className: "w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden" },
+          { style: { width: "100%", maxWidth: "440px", borderRadius: "18px", border: "1px solid #334155", backgroundColor: "#0f172a", boxShadow: "0 24px 60px rgba(0,0,0,0.6)", overflow: "hidden" } },
           h(
             "div",
-            { className: "p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950" },
+            { style: { padding: "16px 20px", borderBottom: "1px solid #1e293b", backgroundColor: "#060b16", display: "flex", alignItems: "center", justifyContent: "space-between" } },
             h(
               "div",
               null,
-              h("h3", { className: "text-sm font-black text-white" }, leadSaved ? "Dispatch Contact Unlocked!" : "Enter Details to Connect with Dispatch Desk"),
-              h("p", { className: "text-[11px] text-slate-400" }, `${origin || "Any Origin"} → ${destination || "Any Destination"}${leadModal.tier ? ` · ${leadModal.tier.name}` : ""}`)
+              h("h3", { style: { fontSize: "15px", fontWeight: 700, color: "#ffffff", margin: 0 } }, leadSaved ? "Dispatch Contact Unlocked!" : "Enter Details to Connect with Dispatch Desk"),
+              h("p", { style: { fontSize: "11.5px", color: "#94a3b8", margin: "2px 0 0" } }, `${origin || "Any Origin"} → ${destination || "Any Destination"}${leadModal.tier ? ` · ${leadModal.tier.name}` : ""}`)
             ),
-            h("button", { type: "button", onClick: () => setLeadModal(null), className: "text-slate-400 hover:text-white font-bold px-2 cursor-pointer" }, "✕")
+            h("button", { type: "button", onClick: () => setLeadModal(null), style: { border: "none", background: "transparent", color: "#94a3b8", fontSize: "16px", fontWeight: 700, cursor: "pointer" } }, "✕")
           ),
           leadSaved
             ? h(
                 "div",
-                { className: "p-5 space-y-4" },
-                h(
-                  "div",
-                  { className: "p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 font-semibold" },
-                  `✓ Request #${leadSaved.quote_number} saved! Our dispatch desk has received your details.`
-                ),
-                h(
-                  "div",
-                  { className: "space-y-2.5" },
-                  h(
-                    "a",
-                    {
-                      href: "tel:+917794072244",
-                      className: "w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg"
-                    },
-                    "📞 Call Dispatch: +91 7794072244"
-                  ),
-                  h(
-                    "a",
-                    {
-                      href: `https://wa.me/917794072244?text=${encodeURIComponent(`Hello Jai Bhavani Cargo, I am ${leadForm.customer_name} (${leadForm.customer_phone}). Inquiry #${leadSaved.quote_number} for ${origin || "Route"} to ${destination || "Destination"}${leadModal.tier ? ` (${leadModal.tier.name})` : ""}.`)}`,
-                      target: "_blank",
-                      rel: "noreferrer",
-                      className: "w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg"
-                    },
-                    "💬 WhatsApp +91 7794072244"
-                  )
-                )
+                { style: { padding: "20px", display: "flex", flexDirection: "column", gap: "12px" } },
+                h("div", { style: { padding: "12px", borderRadius: "10px", backgroundColor: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.3)", fontSize: "12.5px", color: "#6ee7b7", fontWeight: 600 } }, `✓ Request #${leadSaved.quote_number} saved! Our dispatch desk has received your details.`),
+                h("a", { href: "tel:+917794072244", style: { width: "100%", padding: "13px 16px", borderRadius: "12px", backgroundColor: "#2563eb", color: "#ffffff", fontWeight: 700, fontSize: "14px", textAlign: "center", textDecoration: "none" } }, "📞 Call Dispatch: +91 7794072244"),
+                h("a", { href: `https://wa.me/917794072244?text=${encodeURIComponent(`Hello Jai Bhavani Cargo, I am ${leadForm.customer_name} (${leadForm.customer_phone}). Inquiry #${leadSaved.quote_number} for ${origin || "Route"} to ${destination || "Destination"}${leadModal.tier ? ` (${leadModal.tier.name})` : ""}.`)}`, target: "_blank", rel: "noreferrer", style: { width: "100%", padding: "13px 16px", borderRadius: "12px", backgroundColor: "#059669", color: "#ffffff", fontWeight: 700, fontSize: "14px", textAlign: "center", textDecoration: "none" } }, "💬 WhatsApp +91 7794072244")
               )
             : h(
                 "form",
-                { onSubmit: handleLeadSubmit, className: "p-5 space-y-3.5" },
-                h("input", {
-                  type: "text",
-                  required: true,
-                  placeholder: "Your Name / Company Name *",
-                  value: leadForm.customer_name,
-                  onChange: (ev) => setLeadForm({ ...leadForm, customer_name: ev.target.value }),
-                  className: "w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                }),
-                h("input", {
-                  type: "tel",
-                  required: true,
-                  placeholder: "Mobile / WhatsApp Number *",
-                  value: leadForm.customer_phone,
-                  onChange: (ev) => setLeadForm({ ...leadForm, customer_phone: ev.target.value }),
-                  className: "w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                }),
-                h("div", { className: "grid grid-cols-2 gap-2" },
-                  h("input", {
-                    type: "date",
-                    value: leadForm.loading_date,
-                    onChange: (ev) => setLeadForm({ ...leadForm, loading_date: ev.target.value }),
-                    className: "h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                  }),
-                  h("input", {
-                    type: "email",
-                    placeholder: "Email (Optional)",
-                    value: leadForm.customer_email,
-                    onChange: (ev) => setLeadForm({ ...leadForm, customer_email: ev.target.value }),
-                    className: "h-10 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                  })
-                ),
-                h("textarea", {
-                  rows: 2,
-                  placeholder: "Material, weight, or pickup notes (Optional)",
-                  value: leadForm.notes,
-                  onChange: (ev) => setLeadForm({ ...leadForm, notes: ev.target.value }),
-                  className: "w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                }),
-                leadError && h("p", { className: "text-xs font-bold text-rose-400" }, leadError),
+                { onSubmit: handleLeadSubmit, style: { padding: "20px", display: "flex", flexDirection: "column", gap: "12px" } },
+                h("input", { type: "text", required: true, placeholder: "Your Name / Company Name *", value: leadForm.customer_name, onChange: (ev) => setLeadForm({ ...leadForm, customer_name: ev.target.value }), style: { height: "40px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
+                h("input", { type: "tel", required: true, placeholder: "Mobile / WhatsApp Number *", value: leadForm.customer_phone, onChange: (ev) => setLeadForm({ ...leadForm, customer_phone: ev.target.value }), style: { height: "40px", padding: "0 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "13.5px" } }),
                 h(
-                  "button",
-                  {
-                    type: "submit",
-                    disabled: leadSaving,
-                    className: "w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-sm shadow-lg cursor-pointer"
-                  },
-                  leadSaving ? "Saving..." : "Submit & Show Call / WhatsApp Number →"
-                )
+                  "div",
+                  { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
+                  h("input", { type: "date", value: leadForm.loading_date, onChange: (ev) => setLeadForm({ ...leadForm, loading_date: ev.target.value }), style: { height: "40px", padding: "0 10px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "12px" } }),
+                  h("input", { type: "email", placeholder: "Email (Optional)", value: leadForm.customer_email, onChange: (ev) => setLeadForm({ ...leadForm, customer_email: ev.target.value }), style: { height: "40px", padding: "0 10px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "12px" } })
+                ),
+                h("textarea", { rows: 2, placeholder: "Material, weight, or pickup notes (Optional)", value: leadForm.notes, onChange: (ev) => setLeadForm({ ...leadForm, notes: ev.target.value }), style: { padding: "10px 12px", borderRadius: "10px", backgroundColor: "#060b16", border: "1px solid #334155", color: "#ffffff", fontSize: "12.5px" } }),
+                leadError && h("p", { style: { fontSize: "12px", fontWeight: 600, color: "#fb7185", margin: 0 } }, leadError),
+                h("button", { type: "submit", disabled: leadSaving, style: { width: "100%", height: "44px", borderRadius: "12px", backgroundColor: "#2563eb", color: "#ffffff", fontWeight: 700, fontSize: "13.5px", border: "none", cursor: "pointer" } }, leadSaving ? "Saving..." : "Submit & Show Call / WhatsApp Number →")
               )
         )
       )
