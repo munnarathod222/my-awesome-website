@@ -69,7 +69,7 @@ export default function PublicQuotePortal() {
       const link = document.createElement("link");
       link.id = "jbc-quote-portal-css";
       link.rel = "stylesheet";
-      link.href = "/assets/quotePortal.css?v=20261220_qlocal1";
+      link.href = "/assets/quotePortal.css?v=20261220_tiles1";
       document.head.appendChild(link);
     }
     // Preload lite truck JPEGs (~10 KB each) for instant rendering
@@ -359,52 +359,56 @@ export default function PublicQuotePortal() {
             ),
             h(
               "div",
-              { className: "jbc-qp-truck-list" },
+              { className: "jbc-qp-truck-grid" },
               VEHICLE_TIERS.map((tier) => {
                 const rateObj = matchedCorridor?.rates?.[tier.key];
                 const price = Number(rateObj?.price || 0);
                 const rangeText = rateObj?.range_text || "";
                 return h(
                   "div",
-                  { key: tier.key, className: "jbc-qp-truck-card" },
+                  { key: tier.key, className: "jbc-qp-truck-tile" },
                   h(
                     "div",
-                    { className: "jbc-qp-truck-left" },
-                    h("div", { className: "jbc-qp-svg-box" }, h("img", { src: tier.img, alt: tier.name, className: "jbc-qp-truck-img", decoding: "async" })),
-                    h(
-                      "div",
-                      { style: { minWidth: 0 } },
-                      h("div", { className: "jbc-qp-truck-name" }, tier.name),
-                      h("div", { className: "jbc-qp-truck-spec" }, tier.spec),
-                      h(
-                        "div",
-                        { className: "jbc-qp-micro-badges" },
-                        h("span", { className: "jbc-qp-micro-tag" }, tier.bodyLabel),
-                        h("span", { className: "jbc-qp-micro-tag gps" }, "● GPS Verified")
-                      )
-                    )
+                    { className: "jbc-qp-tile-stage" },
+                    h("span", { className: "jbc-qp-tile-badge-left" }, tier.bodyLabel),
+                    h("span", { className: "jbc-qp-tile-badge-right" }, "● GPS"),
+                    h("img", { src: tier.img, alt: tier.name, className: "jbc-qp-tile-img", decoding: "async" })
                   ),
                   h(
                     "div",
-                    { className: "jbc-qp-truck-right" },
-                    price > 0
-                      ? h(
-                          "div",
-                          { style: { textAlign: "right" } },
-                          h("div", { className: "jbc-qp-price" }, `₹${price.toLocaleString("en-IN")}`),
-                          rangeText && h("div", { className: "jbc-qp-range" }, rangeText)
-                        )
-                      : h(
-                          "div",
-                          { style: { textAlign: "right" } },
-                          h("div", { style: { fontSize: "12.5px", fontWeight: 600, color: "#fbbf24" } }, isLocalTrip ? "Local Shift Rate" : "Custom Lane Rate"),
-                          h("div", { style: { fontSize: "11px", color: "#64748b" } }, "Instant Desk Quote")
-                        ),
+                    { className: "jbc-qp-tile-body" },
                     h(
                       "div",
-                      { style: { display: "flex", alignItems: "center", gap: "8px" } },
-                      h("button", { type: "button", onClick: () => openLeadModal(tier, price, "contact"), className: "jbc-qp-btn-ghost" }, "📞 Contact Desk"),
-                      h("button", { type: "button", onClick: () => openLeadModal(tier, price, price > 0 ? "book" : "contact"), className: "jbc-qp-btn-primary" }, price > 0 ? "Book Truck →" : "Get Rates & Book →")
+                      null,
+                      h("div", { className: "jbc-qp-truck-name" }, tier.name),
+                      h("div", { className: "jbc-qp-truck-spec" }, tier.spec)
+                    ),
+                    h(
+                      "div",
+                      { style: { display: "flex", flexDirection: "column", gap: "10px" } },
+                      h(
+                        "div",
+                        { className: "jbc-qp-tile-price-row" },
+                        price > 0
+                          ? h(
+                              d.Fragment,
+                              null,
+                              h("div", { className: "jbc-qp-price" }, `₹${price.toLocaleString("en-IN")}`),
+                              rangeText && h("div", { className: "jbc-qp-range" }, rangeText)
+                            )
+                          : h(
+                              d.Fragment,
+                              null,
+                              h("div", { style: { fontSize: "13px", fontWeight: 600, color: "#fbbf24" } }, isLocalTrip ? "Local Shift Rate" : "Custom Lane Rate"),
+                              h("div", { style: { fontSize: "11px", color: "#64748b" } }, "Instant Desk Quote")
+                            )
+                      ),
+                      h(
+                        "div",
+                        { className: "jbc-qp-tile-actions" },
+                        h("button", { type: "button", onClick: () => openLeadModal(tier, price, "contact"), className: "jbc-qp-btn-ghost", style: { textAlign: "center", padding: "9px 8px" } }, "📞 Contact Desk"),
+                        h("button", { type: "button", onClick: () => openLeadModal(tier, price, price > 0 ? "book" : "contact"), className: "jbc-qp-btn-primary", style: { textAlign: "center", padding: "9px 8px" } }, price > 0 ? "Book Truck →" : "Get Rates →")
+                      )
                     )
                   )
                 );
