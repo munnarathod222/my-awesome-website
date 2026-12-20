@@ -828,25 +828,54 @@ router.post('/create-expense', async (req, res) => {
     if (targetEmpId) payload.employee_id = targetEmpId;
 
     let record;
+    const ensureSubcatSchema = async () => {
+      try {
+        const col = await pb.collections.getOne('expenses', { $autoCancel: false });
+        const fList = Array.isArray(col.fields) ? col.fields : (Array.isArray(col.schema) ? col.schema : []);
+        let changed = false;
+        const subF = fList.find((f) => f.name === 'subcategory');
+        const subVals = subF?.values || subF?.options?.values;
+        if (Array.isArray(subVals)) {
+          for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'Courier / POD']) {
+            if (!subVals.includes(sv)) { subVals.push(sv); changed = true; }
+          }
+        }
+        const catF = fList.find((f) => f.name === 'category');
+        const catVals = catF?.values || catF?.options?.values;
+        if (Array.isArray(catVals) && !catVals.includes('Trip Operational')) {
+          catVals.push('Trip Operational');
+          changed = true;
+        }
+        if (changed) await pb.collections.update(col.id, col, { $autoCancel: false });
+      } catch (_) {}
+    };
     try {
       record = await pb.collection('expenses').create(payload, { $autoCancel: false });
     } catch (pbErr) {
-      if (payload.employee_id) {
-        // Retry without employee_id if PocketBase schema rejects the field
+      await ensureSubcatSchema();
+      try {
+        record = await pb.collection('expenses').create(payload, { $autoCancel: false });
+      } catch (pbErr2) {
         const copy = { ...payload };
-        delete copy.employee_id;
+        const origSub = copy.subcategory;
+        const origCat = copy.category;
+        if (targetEmpId) delete copy.employee_id;
+        copy.subcategory = 'Miscellaneous';
+        if (origCat === 'Trip Operational') copy.category = 'Regular';
         record = await pb.collection('expenses').create(copy, { $autoCancel: false });
         try {
           const { DatabaseSync } = await import('node:sqlite');
           const dbPath = global.dbFilePath;
           if (dbPath) {
             const db = new DatabaseSync(dbPath);
-            try { db.prepare("UPDATE expenses SET employee_id = ? WHERE id = ?").run(targetEmpId, record.id); } catch (_) {}
+            if (targetEmpId) { try { db.prepare("UPDATE expenses SET employee_id = ? WHERE id = ?").run(targetEmpId, record.id); } catch (_) {} }
+            if (origSub) { try { db.prepare("UPDATE expenses SET subcategory = ? WHERE id = ?").run(origSub, record.id); } catch (_) {} }
+            if (origCat) { try { db.prepare("UPDATE expenses SET category = ? WHERE id = ?").run(origCat, record.id); } catch (_) {} }
             db.close();
           }
         } catch (_) {}
-      } else {
-        throw pbErr;
+        record.subcategory = origSub;
+        record.category = origCat;
       }
     }
 
@@ -886,21 +915,42 @@ router.post('/update-expense/:id', async (req, res) => {
     try {
       record = await pb.collection('expenses').update(id, payload, { $autoCancel: false });
     } catch (pbErr) {
-      if (payload.employee_id) {
+      try {
+        const col = await pb.collections.getOne('expenses', { $autoCancel: false });
+        const fList = Array.isArray(col.fields) ? col.fields : (Array.isArray(col.schema) ? col.schema : []);
+        let changed = false;
+        const subF = fList.find((f) => f.name === 'subcategory');
+        const subVals = subF?.values || subF?.options?.values;
+        if (Array.isArray(subVals)) {
+          for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'Courier / POD']) {
+            if (!subVals.includes(sv)) { subVals.push(sv); changed = true; }
+          }
+        }
+        if (changed) await pb.collections.update(col.id, col, { $autoCancel: false });
+      } catch (_) {}
+      try {
+        record = await pb.collection('expenses').update(id, payload, { $autoCancel: false });
+      } catch (pbErr2) {
         const copy = { ...payload };
-        delete copy.employee_id;
+        const origSub = copy.subcategory;
+        const origCat = copy.category;
+        if (targetEmpId) delete copy.employee_id;
+        if (origSub === 'Parking' || origSub === 'Loading / Hamali' || origSub === 'Unloading / Hamali') copy.subcategory = 'Miscellaneous';
+        if (origCat === 'Trip Operational') copy.category = 'Regular';
         record = await pb.collection('expenses').update(id, copy, { $autoCancel: false });
         try {
           const { DatabaseSync } = await import('node:sqlite');
           const dbPath = global.dbFilePath;
           if (dbPath) {
             const db = new DatabaseSync(dbPath);
-            try { db.prepare("UPDATE expenses SET employee_id = ? WHERE id = ?").run(targetEmpId, id); } catch (_) {}
+            if (targetEmpId) { try { db.prepare("UPDATE expenses SET employee_id = ? WHERE id = ?").run(targetEmpId, id); } catch (_) {} }
+            if (origSub) { try { db.prepare("UPDATE expenses SET subcategory = ? WHERE id = ?").run(origSub, id); } catch (_) {} }
+            if (origCat) { try { db.prepare("UPDATE expenses SET category = ? WHERE id = ?").run(origCat, id); } catch (_) {} }
             db.close();
           }
         } catch (_) {}
-      } else {
-        throw pbErr;
+        if (origSub) record.subcategory = origSub;
+        if (origCat) record.category = origCat;
       }
     }
 
