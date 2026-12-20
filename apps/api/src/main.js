@@ -54,7 +54,7 @@ app.use(compression({
     if (req.headers['x-no-compression']) return false;
     return compression.filter(req, res);
   },
-  threshold: 1024 // Only compress payloads larger than 1KB
+  threshold: 512 // Compress JSON/API & asset payloads >= 512B
 }));
 
 // Enable security headers, CORS, and request body parsing early
@@ -5636,6 +5636,38 @@ app.post('/api/storage/sync-file', requireBackupAuth, express.json({ limit: '50m
 // ----------------------------------------------------
 // 2. HTTP Proxy Middleware for PocketBase (/hcgi/platform)
 // ----------------------------------------------------
+const pbProxyAgent = new http.Agent({ keepAlive: true, maxSockets: 24, keepAliveMsecs: 15000 });
+const _pbColMapCache = { ts: 0, byKey: new Map() };
+function resolvePbCollectionInfo(collectionNameOrId) {
+  const now = Date.now();
+  if (now - _pbColMapCache.ts > 300000 || _pbColMapCache.byKey.size === 0) {
+    try {
+      const dbPath = global.dbFilePath || path.resolve(__dirname, '../../pocketbase/pb_data/data.db');
+      if (fs.existsSync(dbPath)) {
+        const { DatabaseSync } = require('node:sqlite');
+        const sdb = new DatabaseSync(dbPath);
+        const rows = sdb.prepare("SELECT id, name FROM _collections").all();
+        sdb.close();
+        _pbColMapCache.byKey.clear();
+        for (const r of rows) {
+          _pbColMapCache.byKey.set(r.id, r);
+          _pbColMapCache.byKey.set(r.name, r);
+        }
+        _pbColMapCache.ts = now;
+      }
+    } catch (_) {}
+  }
+  return _pbColMapCache.byKey.get(collectionNameOrId) || null;
+}
+
+const PB_READ_CACHE_COLS = new Set(['trucks', 'clients', 'employees', 'routes', 'company_settings', 'locations', 'no_entry_zones']);
+const _pbReadCache = new Map();
+function invalidatePbReadCache(colName) {
+  for (const k of _pbReadCache.keys()) {
+    if (k.startsWith(colName + '|')) _pbReadCache.delete(k);
+  }
+}
+
 app.use('/hcgi/platform', (req, res, next) => {
   if (req.url && req.url.includes('/auth-with-password')) {
     return authLimiter(req, res, next);
@@ -5645,6 +5677,20 @@ app.use('/hcgi/platform', (req, res, next) => {
   const targetUrl = 'http://127.0.0.1:8090' + req.url;
   const parsedUrl = new URL(targetUrl);
 
+  // Micro-cache GETs for read-heavy reference collections (10s TTL, bounded 120 entries)
+  const colMatch = req.method === 'GET' ? parsedUrl.pathname.match(/^\/api\/collections\/([^/]+)\/records$/) : null;
+  const cacheCol = colMatch && PB_READ_CACHE_COLS.has(colMatch[1]) ? colMatch[1] : null;
+  const cacheKey = cacheCol ? `${cacheCol}|${parsedUrl.search}|${req.headers.authorization ? 'auth' : 'pub'}` : null;
+  if (cacheKey) {
+    const hit = _pbReadCache.get(cacheKey);
+    if (hit && Date.now() - hit.ts < 10000) {
+      res.status(hit.status);
+      if (hit.contentType) res.setHeader('Content-Type', hit.contentType);
+      res.setHeader('X-JBC-Cache', 'HIT');
+      return res.send(hit.body);
+    }
+  }
+
   // ── Lazy File Downloader Interceptor ──────────────────────────────
   // Intercept PocketBase file requests: /api/files/:collection/:recordId/:filename
   const parts = parsedUrl.pathname.split('/');
@@ -5653,22 +5699,14 @@ app.use('/hcgi/platform', (req, res, next) => {
     const recordId = parts[4];
     const filename = parts[5];
     
-    // Resolve collectionName <-> collectionId from SQLite if possible
+    // Resolve collectionName <-> collectionId from cached SQLite map
     let colId = collectionNameOrId;
     let colName = collectionNameOrId;
-    try {
-      const { DatabaseSync } = require('node:sqlite');
-      const dbPath = global.dbFilePath || path.resolve(__dirname, '../../pocketbase/pb_data/data.db');
-      if (fs.existsSync(dbPath)) {
-        const sdb = new DatabaseSync(dbPath);
-        const row = sdb.prepare("SELECT id, name FROM _collections WHERE name = ? OR id = ?").get(collectionNameOrId, collectionNameOrId);
-        sdb.close();
-        if (row) {
-          colId = row.id;
-          colName = row.name;
-        }
-      }
-    } catch (_) {}
+    const row = resolvePbCollectionInfo(collectionNameOrId);
+    if (row) {
+      colId = row.id;
+      colName = row.name;
+    }
 
     const storageBase = global.storageDir || (global.dbFilePath ? path.join(path.dirname(global.dbFilePath), 'storage') : path.resolve(__dirname, '../../pocketbase/pb_data/storage'));
     const pathId = path.join(storageBase, colId, recordId, filename);
@@ -5707,6 +5745,7 @@ app.use('/hcgi/platform', (req, res, next) => {
     port: parsedUrl.port,
     path: parsedUrl.pathname + parsedUrl.search,
     method: req.method,
+    agent: pbProxyAgent,
     headers: {
       ...req.headers,
       host: parsedUrl.host,
@@ -5716,7 +5755,7 @@ app.use('/hcgi/platform', (req, res, next) => {
   const proxyReq = http.request(options, (proxyRes) => {
     const headers = { ...proxyRes.headers };
     // Inject aggressive client caching for static files/media to eliminate repeat downloads
-    if (parsedUrl.pathname.includes('/api/files/')) {
+    if (parsedUrl.pathname.includes('/api/files/') && proxyRes.statusCode >= 200 && proxyRes.statusCode < 300) {
       headers['cache-control'] = 'public, max-age=2592000, stale-while-revalidate=86400';
       headers['access-control-allow-origin'] = '*';
       headers['access-control-allow-methods'] = 'GET, HEAD, OPTIONS';
@@ -5727,6 +5766,8 @@ app.use('/hcgi/platform', (req, res, next) => {
     // 🛡️ Mutation Auto-Sync & Audit Tracking:
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
         proxyRes.statusCode >= 200 && proxyRes.statusCode < 300) {
+      const mutCol = parsedUrl.pathname.match(/^\/api\/collections\/([^/]+)/);
+      if (mutCol && mutCol[1]) invalidatePbReadCache(mutCol[1]);
       const pathname = parsedUrl.pathname;
       if (!pathname.includes('/auth-with-') && !pathname.includes('/auth-refresh') && !pathname.includes('/api/health') && !pathname.includes('/api/audit')) {
         logger.info(`📝 PocketBase mutation detected (${req.method} ${pathname}) -> scheduling debounced cloud backup in 4s...`);
@@ -5805,8 +5846,38 @@ app.use('/hcgi/platform', (req, res, next) => {
       }
     }
 
-    res.writeHead(proxyRes.statusCode, headers);
-    proxyRes.pipe(res, { end: true });
+    if (cacheKey && proxyRes.statusCode === 200) {
+      const chunks = [];
+      let totalLen = 0;
+      let tooBig = false;
+      res.writeHead(proxyRes.statusCode, headers);
+      proxyRes.on('data', (chunk) => {
+        res.write(chunk);
+        if (!tooBig) {
+          totalLen += chunk.length;
+          if (totalLen <= 524288) chunks.push(chunk);
+          else tooBig = true;
+        }
+      });
+      proxyRes.on('end', () => {
+        res.end();
+        if (!tooBig) {
+          if (_pbReadCache.size >= 120) {
+            const oldestKey = _pbReadCache.keys().next().value;
+            if (oldestKey) _pbReadCache.delete(oldestKey);
+          }
+          _pbReadCache.set(cacheKey, {
+            ts: Date.now(),
+            status: 200,
+            contentType: headers['content-type'] || 'application/json',
+            body: Buffer.concat(chunks),
+          });
+        }
+      });
+    } else {
+      res.writeHead(proxyRes.statusCode, headers);
+      proxyRes.pipe(res, { end: true });
+    }
   });
 
   proxyReq.on('error', (err) => {
