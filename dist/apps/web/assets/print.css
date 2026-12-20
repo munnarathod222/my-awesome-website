@@ -1,6 +1,13 @@
 /* Print-Friendly Map & Directions View */
-.jbc-print-sheet-only {
-  display: none;
+.jbc-print-sheet-only,
+.jbc-print-deck {
+  position: fixed;
+  left: -99999px;
+  top: 0;
+  width: 720px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
 }
 
 @media print {
@@ -24,40 +31,58 @@
     padding: 0 !important;
   }
 
-  /* Strip portal navigation, toolbars, zoom controls, floating cards, and dark overlays */
+  /* Strip ALL portal navigation, bottom mobile dock, toolbars, live map, and overlays */
   aside,
   header,
   nav,
+  .fixed,
   .jbc-no-print,
   .jbc-loc-surface,
+  .jbc-print-map-frame,
   .leaflet-control-container {
     display: none !important;
   }
 
-  .jbc-print-sheet-only {
+  .jbc-print-sheet-only,
+  .jbc-print-deck {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    z-index: auto !important;
     display: block !important;
   }
 
-  .jbc-print-map-frame {
-    position: relative !important;
+  .jbc-print-page {
     width: 100% !important;
-    height: 440px !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    padding-bottom: 6px !important;
+  }
+
+  .jbc-print-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .jbc-print-canvas {
+    width: 720px !important;
+    max-width: 100% !important;
     border: 1.5px solid #94a3b8 !important;
     border-radius: 8px !important;
     overflow: hidden !important;
     background: #ffffff !important;
-    page-break-inside: avoid !important;
   }
 
-  .jbc-print-map-frame .leaflet-container {
+  .jbc-print-canvas .leaflet-container {
     background: #ffffff !important;
-    width: 100% !important;
-    height: 100% !important;
   }
 
   /* High-contrast grayscale/light-mode filter so roads and pins print crisply on white paper */
-  .jbc-print-map-frame .leaflet-tile-pane {
-    filter: grayscale(100%) contrast(1.25) brightness(1.06) !important;
+  .jbc-print-canvas .leaflet-tile-pane {
+    filter: grayscale(100%) contrast(1.24) brightness(1.06) !important;
     opacity: 1 !important;
   }
 }

@@ -1,6 +1,6 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
 import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261220_maptilefix1";
-import { PrintSummaryHeader, PrintSummaryFooter } from "./PrintSummarySheet.js?v=20261220_print1";
+import { PrintSummaryHeader, PrintSummaryFooter, PrintMapDeck } from "./PrintSummarySheet.js?v=20261220_printzoom1";
 
 const h = d.createElement;
 
@@ -1493,9 +1493,14 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     }
   };
 
+  const [printMode, setPrintMode] = d.useState(null);
+  const [printChoiceOpen, setPrintChoiceOpen] = d.useState(false);
   const handlePrintMap = () => {
-    try { mapInstanceRef.current?.invalidateSize(); } catch (_) {}
-    setTimeout(() => { window.print(); }, 120);
+    if (routeResult?.geometry?.length >= 4) {
+      setPrintChoiceOpen(true);
+    } else {
+      setPrintMode("full");
+    }
   };
 
   const openStatus = selectedLoc ? computeOpenStatus(selectedLoc.operating_hours, Boolean(selectedLoc.is_24x7)) : null;
@@ -1511,6 +1516,38 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     },
 
     h(PrintSummaryHeader, { activeLoc: selectedLoc || floatingLoc, routeResult, vehicleType: routeVehicleType }),
+    h(PrintMapDeck, {
+      printMode,
+      activeLoc: selectedLoc || floatingLoc,
+      routeResult,
+      waypoints,
+      vehicleType: routeVehicleType,
+      onReadyToPrint: () => {
+        window.print();
+        setTimeout(() => setPrintMode(null), 600);
+      }
+    }),
+    printChoiceOpen && h(
+      "div",
+      { className: "jbc-no-print", style: { position: "fixed", inset: 0, zIndex: 1100, backgroundColor: "rgba(15,23,42,0.65)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
+      h("div", { style: { width: "100%", maxWidth: "380px", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", padding: "18px", boxShadow: "0 20px 50px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", gap: "12px" } },
+        h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } },
+          h("h3", { style: { fontSize: "15px", fontWeight: 800, margin: 0 } }, "🖨️ Print Map & Directions"),
+          h("button", { type: "button", onClick: () => setPrintChoiceOpen(false), style: { border: "none", background: "transparent", fontSize: "15px", fontWeight: 700, color: "#64748b", cursor: "pointer" } }, "✕")
+        ),
+        h("p", { style: { fontSize: "12px", color: "#475569", margin: 0 } }, "Choose how you want to print this route (unrelated pins & nav bars are automatically hidden):"),
+        h("button", {
+          type: "button",
+          onClick: () => { setPrintChoiceOpen(false); setPrintMode("full"); },
+          style: { width: "100%", padding: "11px 14px", borderRadius: "10px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a", fontSize: "12.5px", fontWeight: 700, textAlign: "left", cursor: "pointer" }
+        }, "🗺️ 1-Page Full Route Overview", h("div", { style: { fontSize: "10.5px", fontWeight: 500, color: "#64748b", marginTop: "2px" } }, "Entire Origin → Destination route fitted on 1 clean page")),
+        h("button", {
+          type: "button",
+          onClick: () => { setPrintChoiceOpen(false); setPrintMode("zoomed"); },
+          style: { width: "100%", padding: "11px 14px", borderRadius: "10px", border: "none", backgroundColor: "#1a73e8", color: "#ffffff", fontSize: "12.5px", fontWeight: 700, textAlign: "left", cursor: "pointer" }
+        }, "🔍 Full Map + Zoomed Directions (3–4 Pages)", h("div", { style: { fontSize: "10.5px", fontWeight: 500, color: "#dbeafe", marginTop: "2px" } }, "Page 1: Full overview · Pages 2–4: Zoomed highway segments"))
+      )
+    ),
 
     // Full-bleed Google-style Map Canvas
     h("div", { className: "jbc-print-map-frame", style: { width: "100%", height: "100%" } },
