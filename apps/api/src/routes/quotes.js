@@ -693,18 +693,32 @@ router.post('/public-inquiry', async (req, res) => {
     const payload = {
       quote_number: quoteNumber,
       customer_name: customerName,
-      customer_email: String(b.customer_email || '').trim(),
+      customer_email: String(b.customer_email || '').trim() || 'inquiry@jaibhavanicargo.com',
       customer_phone: customerPhone,
+      company_name: String(b.company_name || customerName).trim(),
       origin: String(b.origin || b.primary_corridors || 'Hyderabad').trim(),
-      destination: String(b.destination || (inquiryType === 'vendorship' ? 'Pan-India / Contract Lanes' : '')).trim(),
+      destination: String(b.destination || (inquiryType === 'vendorship' ? 'Pan-India / Contract Lanes' : 'As Discussed')).trim(),
+      destination_zone: 'South',
       truck_size: String(b.truck_size || preferredFleet || '32 FT SXL').trim(),
-      container_type: String(b.container_type || b.truck_size || '32 FT SXL').trim(),
-      actual_weight: Number(b.actual_weight || 0) || 0,
+      container_type: '',
+      service_type: 'express',
+      actual_weight: Number(b.actual_weight || 1000) || 1000,
+      length: 32,
+      width: 8,
+      height: 8.5,
+      volumetric_weight: 0.44,
+      chargeable_weight: Number(b.actual_weight || 1000) || 1000,
+      base_rate_per_kg: 48,
+      zone_distance_multiplier: 1,
+      fuel_surcharge: 0,
+      handling_fees: 0,
+      weight_charge: Number(b.total_price || 0) || 0,
       total_price: Number(b.total_price || 0) || 0,
-      material_type: String(b.material_type || (inquiryType === 'vendorship' ? `Vendorship (${b.monthly_volume || 'B2B'})` : '')).trim(),
+      material_type: String(b.material_type || (inquiryType === 'vendorship' ? `Vendorship (${b.monthly_volume || 'B2B'})` : 'General Cargo')).trim(),
       custom_vehicle_requirement: String(b.custom_vehicle_requirement || (inquiryType === 'vendorship' ? preferredFleet : '')).trim(),
       notes: `${metaTag}${b.notes ? ' ' + String(b.notes).trim() : ''}`.trim(),
-      status: 'Pending',
+      status: 'Draft',
+      created_by: 'public_landing_inquiry',
     };
 
     let created = null;
@@ -722,14 +736,49 @@ router.post('/public-inquiry', async (req, res) => {
         truck_size: payload.truck_size,
         total_price: payload.total_price,
         notes: payload.notes,
-        status: 'Pending',
+        status: 'Draft',
       };
-      created = await pb.collection('quotes').create(minimal, { $autoCancel: false }).catch(() => ({
-        id: `qt_${Date.now()}`,
-        ...payload,
-        created: new Date().toISOString(),
-      }));
+      created = await pb.collection('quotes').create(minimal, { $autoCancel: false }).catch((e2) => {
+        logger.warn(`[PublicInquiry] PB minimal create failed: ${e2.message}`);
+        return null;
+      });
     }
+
+    if (!created) {
+      try {
+        const { DatabaseSync } = await import('node:sqlite');
+        const dbPath = global.dbFilePath;
+        if (dbPath) {
+          const db = new DatabaseSync(dbPath);
+          const id = `qt_${Date.now().toString(36)}`;
+          const now = new Date().toISOString();
+          db.prepare(`INSERT INTO quotes (id, quote_number, customer_name, customer_email, customer_phone, origin, destination, truck_size, actual_weight, total_price, notes, status, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .run(id, payload.quote_number, payload.customer_name, payload.customer_email, payload.customer_phone, payload.origin, payload.destination, payload.truck_size, payload.actual_weight, payload.total_price, payload.notes, 'Draft', now, now);
+          db.close();
+          created = { id, ...payload, created: now, updated: now };
+        }
+      } catch (sqErr) {
+        logger.warn(`[PublicInquiry] SQLite fallback failed: ${sqErr.message}`);
+      }
+    }
+
+    if (!created) {
+      created = { id: `qt_${Date.now()}`, ...payload, created: new Date().toISOString() };
+    }
+
+    try {
+      await pb.collection('sales_leads').create({
+        contact_name: payload.customer_name,
+        email: payload.customer_email,
+        phone: payload.customer_phone,
+        company_name: payload.company_name,
+        lead_source: inquiryType === 'vendorship' ? 'Vendorship QR Portal' : 'Landing Page Quote Request',
+        status: 'New Lead',
+        stage: 'New',
+        expected_revenue: payload.total_price,
+        notes: `${payload.origin} -> ${payload.destination} | ${payload.truck_size} | #${payload.quote_number}`,
+      }, { $autoCancel: false }).catch(() => {});
+    } catch (_) {}
 
     if (global.triggerDebouncedCloudSync) global.triggerDebouncedCloudSync(1000);
     return res.status(201).json({ success: true, quote: created, inquiry_type: inquiryType });
