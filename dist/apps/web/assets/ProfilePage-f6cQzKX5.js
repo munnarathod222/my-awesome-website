@@ -563,10 +563,496 @@ function SecView() {
 }
 
 import { r as n, j as e } from "./vendor-react-Bs5V2qFE.js";
-import { u as ve, B as p, I as d, L as c, C as W, O as q, t as m } from "./index-DLxf9dwO.js";
+import { u as ve, B as p, I as d, L as c, C as W, O as q, o as Q, r as oe, t as m } from "./index-DLxf9dwO.js";
 import { f as Vs } from "./downloadUtils-2aSgxB0V.js";
 
 const h = n.createElement;
+
+function formatPaymentShareText(acc) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const abs = (u) => (!u ? "" : u.startsWith("http") ? u : `${origin}${u}`);
+  const lines = [
+    `*JAI BHAVANI CARGO — Bank & Payment Details*`,
+    acc.account_holder ? `Account Holder: ${acc.account_holder}` : "",
+    acc.bank_name ? `Bank Name: ${acc.bank_name}${acc.branch_name ? ` (${acc.branch_name})` : ""}` : "",
+    acc.account_number ? `A/C No: ${acc.account_number}` : "",
+    acc.ifsc_code ? `IFSC Code: ${acc.ifsc_code}` : "",
+    acc.upi_id ? `UPI ID: ${acc.upi_id}` : "",
+    acc.upi_mobile ? `PhonePe / Mobile: ${acc.upi_mobile}` : "",
+    acc.address ? `Address: ${acc.address}` : "",
+    acc.phonepe_qr_url ? `PhonePe QR: ${abs(acc.phonepe_qr_url)}` : "",
+    acc.cheque_leaf_url ? `Cheque Leaf: ${abs(acc.cheque_leaf_url)}` : "",
+  ].filter(Boolean);
+  return lines.join("\n");
+}
+
+function PaymentSettingsTab() {
+  const [accounts, setAccounts] = n.useState([]);
+  const [defaultAccountId, setDefaultAccountId] = n.useState("");
+  const [loading, setLoading] = n.useState(true);
+  const [saving, setSaving] = n.useState(false);
+  const [uploadingField, setUploadingField] = n.useState("");
+  const [modalOpen, setModalOpen] = n.useState(false);
+  const [editingId, setEditingId] = n.useState("");
+  const [previewImg, setPreviewImg] = n.useState(null);
+  const [shareModalAcc, setShareModalAcc] = n.useState(null);
+  const [transporterPhone, setTransporterPhone] = n.useState("");
+  const [form, setForm] = n.useState({
+    label: "",
+    account_holder: "",
+    bank_name: "",
+    account_number: "",
+    ifsc_code: "",
+    branch_name: "",
+    address: "",
+    upi_id: "",
+    upi_mobile: "",
+    phonepe_qr_url: "",
+    cheque_leaf_url: "",
+    is_default: false,
+  });
+
+  const loadAccounts = n.useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/user/payment-accounts", { headers: getAuthHeaders(), credentials: "include" });
+      const data = await r.json();
+      if (data?.success) {
+        setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        setDefaultAccountId(data.defaultAccountId || "");
+      }
+    } catch (e) {
+      m.error("Failed to load payment accounts");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  n.useEffect(() => {
+    loadAccounts();
+  }, [loadAccounts]);
+
+  const openAddModal = () => {
+    setEditingId("");
+    setForm({
+      label: "",
+      account_holder: "",
+      bank_name: "",
+      account_number: "",
+      ifsc_code: "",
+      branch_name: "",
+      address: "",
+      upi_id: "",
+      upi_mobile: "",
+      phonepe_qr_url: "",
+      cheque_leaf_url: "",
+      is_default: accounts.length === 0,
+    });
+    setModalOpen(true);
+  };
+
+  const openEditModal = (acc) => {
+    setEditingId(acc.id);
+    setForm({
+      label: acc.label || "",
+      account_holder: acc.account_holder || "",
+      bank_name: acc.bank_name || "",
+      account_number: acc.account_number || "",
+      ifsc_code: acc.ifsc_code || "",
+      branch_name: acc.branch_name || "",
+      address: acc.address || "",
+      upi_id: acc.upi_id || "",
+      upi_mobile: acc.upi_mobile || "",
+      phonepe_qr_url: acc.phonepe_qr_url || "",
+      cheque_leaf_url: acc.cheque_leaf_url || "",
+      is_default: Boolean(acc.is_default),
+    });
+    setModalOpen(true);
+  };
+
+  const handleImageUpload = async (field, file) => {
+    if (!file) return;
+    setUploadingField(field);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const headers = getAuthHeaders();
+      delete headers["Content-Type"];
+      const res = await fetch("/api/user/payment-accounts/upload", {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!data?.success || !data?.url) throw new Error(data?.error || "Upload failed");
+      setForm((prev) => ({ ...prev, [field]: data.url }));
+      m.success(field === "phonepe_qr_url" ? "PhonePe QR uploaded" : "Cheque leaf photo uploaded");
+    } catch (err) {
+      m.error(err?.message || "Image upload failed");
+    } finally {
+      setUploadingField("");
+    }
+  };
+
+  const handleSaveAccount = async (ev) => {
+    ev.preventDefault();
+    if (!form.bank_name.trim() || !form.account_number.trim()) {
+      m.error("Bank Name and Account Number are required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const url = editingId ? `/api/user/payment-accounts/${editingId}` : "/api/user/payment-accounts";
+      const method = editingId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: getAuthHeaders(),
+        credentials: "include",
+        body: JSON.stringify({ ...form, ifsc_code: (form.ifsc_code || "").toUpperCase() }),
+      });
+      const data = await res.json();
+      if (!data?.success) throw new Error(data?.error || "Save failed");
+      setAccounts(data.accounts || []);
+      setDefaultAccountId(data.defaultAccountId || "");
+      setModalOpen(false);
+      m.success(editingId ? "Payment account updated" : "Payment account added");
+    } catch (err) {
+      m.error(err?.message || "Failed to save payment account");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSetDefault = async (id) => {
+    if (!id || id === defaultAccountId) return;
+    try {
+      const res = await fetch(`/api/user/payment-accounts/${id}/set-default`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!data?.success) throw new Error(data?.error || "Failed to switch default");
+      setAccounts(data.accounts || []);
+      setDefaultAccountId(data.defaultAccountId || "");
+      m.success("Default payment account updated");
+    } catch (err) {
+      m.error(err?.message || "Failed to switch default account");
+    }
+  };
+
+  const handleDelete = async (acc) => {
+    if (!window.confirm(`Delete "${acc.bank_name} (${acc.account_number})"?`)) return;
+    try {
+      const res = await fetch(`/api/user/payment-accounts/${acc.id}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!data?.success) throw new Error(data?.error || "Delete failed");
+      setAccounts(data.accounts || []);
+      setDefaultAccountId(data.defaultAccountId || "");
+      m.success("Payment account deleted");
+    } catch (err) {
+      m.error(err?.message || "Failed to delete account");
+    }
+  };
+
+  const handleCopyShare = async (acc) => {
+    const text = formatPaymentShareText(acc);
+    try {
+      await navigator.clipboard.writeText(text);
+      m.success("Payment details & image links copied!");
+    } catch {
+      m.error("Could not copy to clipboard");
+    }
+  };
+
+  const handleWhatsAppShare = (acc, phone = "") => {
+    const text = encodeURIComponent(formatPaymentShareText(acc));
+    const digits = String(phone || "").replace(/\D/g, "");
+    const target = digits.length === 10 ? `91${digits}` : digits;
+    const url = target ? `https://wa.me/${target}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleNativeShareWithImages = async (acc) => {
+    const text = formatPaymentShareText(acc);
+    if (!navigator.share) {
+      setShareModalAcc(acc);
+      return;
+    }
+    try {
+      const files = [];
+      for (const [url, name] of [
+        [acc.phonepe_qr_url, `${(acc.bank_name || "payment").replace(/\s+/g, "_")}_PhonePe_QR.png`],
+        [acc.cheque_leaf_url, `${(acc.bank_name || "payment").replace(/\s+/g, "_")}_Cheque_Leaf.png`],
+      ]) {
+        if (!url) continue;
+        try {
+          const resp = await fetch(url);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            files.push(new File([blob], name, { type: blob.type || "image/png" }));
+          }
+        } catch (_) {}
+      }
+      if (files.length > 0 && navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ title: `${acc.bank_name} Payment Details`, text, files });
+      } else {
+        await navigator.share({ title: `${acc.bank_name} Payment Details`, text });
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        setShareModalAcc(acc);
+      }
+    }
+  };
+
+  return h("div", { className: "space-y-5" },
+    // Top Header Bar
+    h("div", { className: "rounded-2xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4" },
+      h("div", { className: "flex items-start gap-3" },
+        h("div", { className: "w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-lg shrink-0" }, "🏦"),
+        h("div", null,
+          h("h2", { className: "text-base font-bold text-white" }, `Saved Bank & UPI Accounts (${accounts.length})`),
+          h("p", { className: "text-xs text-slate-400 mt-0.5" }, "Add multiple bank accounts with Cheque Leaf photos & PhonePe QR codes. Mark one as Default or share to any transporter in 1 click.")
+        )
+      ),
+      h("div", { className: "flex flex-wrap items-center gap-2.5" },
+        accounts.length > 0 && h("select", {
+          value: defaultAccountId,
+          onChange: (ev) => handleSetDefault(ev.target.value),
+          className: "h-9 px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-white cursor-pointer"
+        }, accounts.map((a) =>
+          h("option", { key: a.id, value: a.id }, `Default: ${a.bank_name}${a.account_holder ? ` (${a.account_holder})` : ""}`)
+        )),
+        h(p, {
+          type: "button",
+          onClick: openAddModal,
+          className: "rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2 cursor-pointer"
+        }, "+ Add Bank Account")
+      )
+    ),
+
+    // Accounts Grid
+    loading
+      ? h("div", { className: "rounded-2xl bg-slate-900/90 border border-slate-800 p-8 text-center text-xs text-slate-400" }, "Loading saved bank & UPI accounts...")
+      : accounts.length === 0
+      ? h("div", { className: "rounded-2xl bg-slate-900/90 border border-dashed border-slate-700 p-10 text-center space-y-3" },
+          h("div", { className: "text-3xl" }, "🏦"),
+          h("div", { className: "text-sm font-bold text-white" }, "No Bank or UPI Accounts Added Yet"),
+          h("p", { className: "text-xs text-slate-400 max-w-md mx-auto" }, "Add your company bank accounts along with Cheque Leaf photo and PhonePe QR code so you can share payment details to any transporter in 1 click."),
+          h(p, { type: "button", onClick: openAddModal, className: "rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-2 cursor-pointer" }, "+ Add Your First Bank Account")
+        )
+      : h("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-4" },
+          accounts.map((acc) =>
+            h("div", {
+              key: acc.id,
+              className: `rounded-2xl p-5 border transition space-y-4 ${acc.is_default ? "bg-slate-900/95 border-emerald-500/60 shadow-lg shadow-emerald-950/20" : "bg-slate-900/80 border-slate-800 hover:border-slate-700"}`
+            },
+              // Card Header
+              h("div", { className: "flex items-start justify-between gap-3" },
+                h("div", { className: "min-w-0" },
+                  h("div", { className: "text-sm font-extrabold text-white truncate" }, acc.bank_name || "Bank Account"),
+                  h("div", { className: "text-xs text-slate-400 truncate" }, acc.account_holder || acc.label || "Account Holder")
+                ),
+                acc.is_default
+                  ? h("span", { className: "shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold" }, "★ Default")
+                  : h("button", {
+                      type: "button",
+                      onClick: () => handleSetDefault(acc.id),
+                      className: "shrink-0 px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px] font-semibold cursor-pointer"
+                    }, "Set Default")
+              ),
+
+              // Body: QR + Cheque Thumbnails & Account Details
+              h("div", { className: "flex flex-col sm:flex-row gap-4" },
+                h("div", { className: "flex sm:flex-col gap-2 shrink-0" },
+                  acc.phonepe_qr_url
+                    ? h("button", {
+                        type: "button",
+                        onClick: () => setPreviewImg({ title: `${acc.bank_name} — PhonePe / UPI QR`, url: acc.phonepe_qr_url }),
+                        className: "w-20 h-20 rounded-xl bg-white p-1 border border-slate-700 overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500",
+                        title: "Click to view PhonePe QR"
+                      }, h("img", { src: acc.phonepe_qr_url, alt: "PhonePe QR", className: "w-full h-full object-contain" }))
+                    : h("div", { className: "w-20 h-20 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center px-1" }, "No QR"),
+                  acc.cheque_leaf_url
+                    ? h("button", {
+                        type: "button",
+                        onClick: () => setPreviewImg({ title: `${acc.bank_name} — Cheque Leaf`, url: acc.cheque_leaf_url }),
+                        className: "w-20 h-14 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500",
+                        title: "Click to view Cheque Leaf"
+                      }, h("img", { src: acc.cheque_leaf_url, alt: "Cheque Leaf", className: "w-full h-full object-cover" }))
+                    : h("div", { className: "w-20 h-14 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center px-1" }, "No Cheque")
+                ),
+                h("div", { className: "flex-1 min-w-0 text-xs space-y-1 text-slate-300" },
+                  acc.upi_id && h("div", null, h("span", { className: "text-slate-400" }, "UPI: "), h("span", { className: "font-bold text-white" }, acc.upi_id)),
+                  acc.upi_mobile && h("div", null, h("span", { className: "text-slate-400" }, "No: "), h("span", { className: "font-mono text-slate-200" }, acc.upi_mobile)),
+                  h("div", null, h("span", { className: "text-slate-400" }, "Bank: "), acc.bank_name, acc.branch_name ? ` (${acc.branch_name})` : ""),
+                  h("div", null, h("span", { className: "text-slate-400" }, "A/C: "), h("span", { className: "font-mono font-bold text-cyan-300" }, acc.account_number)),
+                  acc.ifsc_code && h("div", null, h("span", { className: "text-slate-400" }, "IFSC: "), h("span", { className: "font-mono font-semibold text-white" }, acc.ifsc_code)),
+                  acc.address && h("div", { className: "text-[11px] text-slate-400 leading-relaxed pt-0.5 break-words" }, acc.address)
+                )
+              ),
+
+              // 1-Click Share & Manage Bar
+              h("div", { className: "pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2" },
+                h("div", { className: "flex flex-wrap items-center gap-1.5" },
+                  h("button", {
+                    type: "button",
+                    onClick: () => setShareModalAcc(acc),
+                    className: "px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                  }, "💬 Share to Transporter"),
+                  h("button", {
+                    type: "button",
+                    onClick: () => handleCopyShare(acc),
+                    className: "px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                  }, "📋 Copy"),
+                  h("button", {
+                    type: "button",
+                    onClick: () => handleNativeShareWithImages(acc),
+                    className: "px-2.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-[11px] font-semibold cursor-pointer",
+                    title: "Share text + QR & Cheque images"
+                  }, "📤 Share Files")
+                ),
+                h("div", { className: "flex items-center gap-1.5" },
+                  h("button", {
+                    type: "button",
+                    onClick: () => openEditModal(acc),
+                    className: "p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer",
+                    title: "Edit account"
+                  }, "✏️"),
+                  h("button", {
+                    type: "button",
+                    onClick: () => handleDelete(acc),
+                    className: "p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-400 text-xs cursor-pointer",
+                    title: "Delete account"
+                  }, "🗑️")
+                )
+              )
+            )
+          )
+        ),
+
+    // Add / Edit Bank Account Modal
+    modalOpen && h("div", { className: "fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" },
+      h("form", {
+        onSubmit: handleSaveAccount,
+        className: "w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4 text-xs shadow-2xl"
+      },
+        h("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3" },
+          h("h3", { className: "text-base font-extrabold text-white" }, editingId ? "Edit Bank & UPI Account" : "Add Bank & UPI Account"),
+          h("button", { type: "button", onClick: () => setModalOpen(false), className: "text-slate-400 hover:text-white text-lg cursor-pointer" }, "✕")
+        ),
+        h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+          h("div", null, h(c, null, "Bank Name *"), h(d, { value: form.bank_name, onChange: (ev) => setForm({ ...form, bank_name: ev.target.value }), placeholder: "State Bank of India", className: "mt-1 bg-slate-950 border-slate-800 text-white" })),
+          h("div", null, h(c, null, "Account Holder Name *"), h(d, { value: form.account_holder, onChange: (ev) => setForm({ ...form, account_holder: ev.target.value }), placeholder: "SADALA NAVEEN KUMAR", className: "mt-1 bg-slate-950 border-slate-800 text-white" })),
+          h("div", null, h(c, null, "Bank Account Number *"), h(d, { value: form.account_number, onChange: (ev) => setForm({ ...form, account_number: ev.target.value }), placeholder: "62437127215", className: "mt-1 bg-slate-950 border-slate-800 text-white font-mono" })),
+          h("div", null, h(c, null, "IFSC Code"), h(d, { value: form.ifsc_code, onChange: (ev) => setForm({ ...form, ifsc_code: ev.target.value.toUpperCase() }), placeholder: "SBIN0021495", className: "mt-1 bg-slate-950 border-slate-800 text-white font-mono uppercase" })),
+          h("div", null, h(c, null, "Branch Name"), h(d, { value: form.branch_name, onChange: (ev) => setForm({ ...form, branch_name: ev.target.value }), placeholder: "Nagaram", className: "mt-1 bg-slate-950 border-slate-800 text-white" })),
+          h("div", null, h(c, null, "Account Nickname (Optional)"), h(d, { value: form.label, onChange: (ev) => setForm({ ...form, label: ev.target.value }), placeholder: "Main Freight Account", className: "mt-1 bg-slate-950 border-slate-800 text-white" })),
+          h("div", null, h(c, null, "UPI ID (PhonePe / GPay)"), h(d, { value: form.upi_id, onChange: (ev) => setForm({ ...form, upi_id: ev.target.value }), placeholder: "naveen@axis", className: "mt-1 bg-slate-950 border-slate-800 text-white" })),
+          h("div", null, h(c, null, "UPI / PhonePe Mobile No"), h(d, { value: form.upi_mobile, onChange: (ev) => setForm({ ...form, upi_mobile: ev.target.value }), placeholder: "9502053633", className: "mt-1 bg-slate-950 border-slate-800 text-white font-mono" })),
+          h("div", { className: "sm:col-span-2" }, h(c, null, "Branch / Billing Address"), h(d, { value: form.address, onChange: (ev) => setForm({ ...form, address: ev.target.value }), placeholder: "H.NO:11-328, PLOT NO:32...", className: "mt-1 bg-slate-950 border-slate-800 text-white" }))
+        ),
+
+        // Dual Image Uploads: PhonePe QR & Cheque Leaf Photo
+        h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2" },
+          h("div", { className: "rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2" },
+            h("div", { className: "font-bold text-slate-200" }, "PhonePe / UPI QR Code"),
+            form.phonepe_qr_url && h("img", { src: form.phonepe_qr_url, alt: "QR Preview", className: "w-24 h-24 rounded-lg bg-white p-1 object-contain border border-slate-700" }),
+            h("div", { className: "flex items-center gap-2" },
+              h("label", { className: "px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer" },
+                uploadingField === "phonepe_qr_url" ? "Uploading..." : (form.phonepe_qr_url ? "Change QR" : "Upload PhonePe QR"),
+                h("input", { type: "file", accept: "image/*", className: "hidden", onChange: (ev) => handleImageUpload("phonepe_qr_url", ev.target.files?.[0]) })
+              ),
+              form.phonepe_qr_url && h("button", { type: "button", onClick: () => setForm({ ...form, phonepe_qr_url: "" }), className: "text-red-400 hover:text-red-300 cursor-pointer" }, "Remove")
+            )
+          ),
+          h("div", { className: "rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2" },
+            h("div", { className: "font-bold text-slate-200" }, "Cancelled Cheque Leaf Photo"),
+            form.cheque_leaf_url && h("img", { src: form.cheque_leaf_url, alt: "Cheque Preview", className: "w-full h-24 rounded-lg bg-slate-900 object-cover border border-slate-700" }),
+            h("div", { className: "flex items-center gap-2" },
+              h("label", { className: "px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer" },
+                uploadingField === "cheque_leaf_url" ? "Uploading..." : (form.cheque_leaf_url ? "Change Cheque" : "Upload Cheque Leaf"),
+                h("input", { type: "file", accept: "image/*", className: "hidden", onChange: (ev) => handleImageUpload("cheque_leaf_url", ev.target.files?.[0]) })
+              ),
+              form.cheque_leaf_url && h("button", { type: "button", onClick: () => setForm({ ...form, cheque_leaf_url: "" }), className: "text-red-400 hover:text-red-300 cursor-pointer" }, "Remove")
+            )
+          )
+        ),
+
+        h("label", { className: "flex items-center gap-2 pt-1 cursor-pointer text-slate-200 font-semibold" },
+          h("input", { type: "checkbox", checked: form.is_default, onChange: (ev) => setForm({ ...form, is_default: ev.target.checked }) }),
+          "Set as Default Payment Account"
+        ),
+
+        h("div", { className: "flex justify-end gap-2 pt-3 border-t border-slate-800" },
+          h(p, { type: "button", onClick: () => setModalOpen(false), className: "rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer" }, "Cancel"),
+          h(p, { type: "submit", disabled: saving || Boolean(uploadingField), className: "rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer" }, saving ? "Saving..." : (editingId ? "Update Account" : "Save Account"))
+        )
+      )
+    ),
+
+    // 1-Click Share to Transporter Modal
+    shareModalAcc && h("div", { className: "fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" },
+      h("div", { className: "w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4 text-xs shadow-2xl" },
+        h("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3" },
+          h("div", null,
+            h("h3", { className: "text-sm font-extrabold text-white" }, "Share Payment Details to Transporter"),
+            h("p", { className: "text-[11px] text-slate-400" }, `${shareModalAcc.bank_name} · A/C ${shareModalAcc.account_number}`)
+          ),
+          h("button", { type: "button", onClick: () => setShareModalAcc(null), className: "text-slate-400 hover:text-white text-lg cursor-pointer" }, "✕")
+        ),
+        h("div", null,
+          h(c, null, "Transporter WhatsApp Number (Optional)"),
+          h(d, { value: transporterPhone, onChange: (ev) => setTransporterPhone(ev.target.value), placeholder: "Leave empty to pick contact in WhatsApp", className: "mt-1 bg-slate-950 border-slate-800 text-white font-mono" })
+        ),
+        h("pre", { className: "p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 whitespace-pre-wrap break-words max-h-48 overflow-y-auto" }, formatPaymentShareText(shareModalAcc)),
+        h("div", { className: "flex flex-wrap gap-2 pt-1" },
+          h(p, {
+            type: "button",
+            onClick: () => handleWhatsAppShare(shareModalAcc, transporterPhone),
+            className: "flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+          }, "💬 Send on WhatsApp"),
+          h(p, {
+            type: "button",
+            onClick: () => handleCopyShare(shareModalAcc),
+            className: "rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
+          }, "📋 Copy Text"),
+          h(p, {
+            type: "button",
+            onClick: () => handleNativeShareWithImages(shareModalAcc),
+            className: "rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer"
+          }, "📤 Share Images")
+        )
+      )
+    ),
+
+    // Image Lightbox Preview
+    previewImg && h("div", {
+      onClick: () => setPreviewImg(null),
+      className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+    },
+      h("div", {
+        onClick: (ev) => ev.stopPropagation(),
+        className: "max-w-xl w-full rounded-2xl bg-slate-900 border border-slate-700 p-4 space-y-3"
+      },
+        h("div", { className: "flex items-center justify-between" },
+          h("span", { className: "text-sm font-bold text-white" }, previewImg.title),
+          h("div", { className: "flex items-center gap-2" },
+            h("a", { href: previewImg.url, download: true, target: "_blank", rel: "noopener noreferrer", className: "px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold" }, "Download"),
+            h("button", { type: "button", onClick: () => setPreviewImg(null), className: "text-slate-400 hover:text-white text-lg cursor-pointer" }, "✕")
+          )
+        ),
+        h("img", { src: previewImg.url, alt: previewImg.title, className: "w-full max-h-[70vh] object-contain rounded-xl bg-white" })
+      )
+    )
+  );
+}
 
 function ProfilePage() {
   // ALL HOOKS STRICTLY AT THE TOP — ZERO CONDITIONAL HOOKS (Fixes React Error #300)
@@ -769,6 +1255,7 @@ function ProfilePage() {
     h("div", { className: "flex flex-wrap gap-2 border-b border-slate-800 pb-3" },
       [
         { id: "profile", label: "👤 My Profile & Security" },
+        { id: "payments", label: "🏦 Payment Settings" },
         { id: "company", label: "🏢 Company & Tax Profile" },
         { id: "ops", label: "⚙️ Operations & Billing Defaults" },
         { id: "alerts", label: "🔔 Notifications & Alerts" }
@@ -850,6 +1337,8 @@ function ProfilePage() {
           ),
           h(SecView)
         )
+      : activeTab === "payments"
+      ? h(PaymentSettingsTab, null)
       : activeTab === "company"
       ? h("form", { onSubmit: handleSaveCompany, className: "rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4 text-xs" },
           h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },

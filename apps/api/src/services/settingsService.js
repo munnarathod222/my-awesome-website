@@ -324,3 +324,176 @@ export async function saveCompanySettings(data = {}) {
   writeJson(COMPANY_FILE, merged);
   return merged;
 }
+
+const PAYMENT_ACCOUNTS_KEY = 'COMPANY_PAYMENT_ACCOUNTS_V1';
+const PAYMENT_ACCOUNTS_FILE = path.join(DATA_DIR, 'payment_accounts.json');
+const PAYMENT_IMG_DIR = process.env.PB_DATA_DIR
+  ? path.join(process.env.PB_DATA_DIR, 'payment_accounts')
+  : path.join(DATA_DIR, 'payment_accounts');
+
+function normalizePaymentAccount(item = {}, index = 0) {
+  const id = String(item.id || `pa_${Date.now()}_${index}`).trim();
+  const bankName = String(item.bank_name || '').trim();
+  const accountHolder = String(item.account_holder || item.account_name || '').trim();
+  return {
+    id,
+    label: String(item.label || (bankName ? `${bankName}${accountHolder ? ` (${accountHolder})` : ''}` : `Account ${index + 1}`)).trim(),
+    account_holder: accountHolder,
+    bank_name: bankName,
+    account_number: String(item.account_number || '').trim(),
+    ifsc_code: String(item.ifsc_code || '').trim().toUpperCase(),
+    branch_name: String(item.branch_name || '').trim(),
+    address: String(item.address || '').trim(),
+    upi_id: String(item.upi_id || '').trim(),
+    upi_mobile: String(item.upi_mobile || '').trim(),
+    phonepe_qr_url: String(item.phonepe_qr_url || '').trim(),
+    cheque_leaf_url: String(item.cheque_leaf_url || '').trim(),
+    is_default: Boolean(item.is_default),
+    created_at: item.created_at || new Date().toISOString(),
+    updated_at: item.updated_at || new Date().toISOString(),
+  };
+}
+
+export async function getPaymentAccounts() {
+  let payload = null;
+
+  // 1. Try PocketBase company_settings JSON ledger
+  try {
+    const rec = await pb.collection('company_settings').getFirstListItem(
+      `company_name="${PAYMENT_ACCOUNTS_KEY}"`,
+      { $autoCancel: false }
+    );
+    if (rec?.company_docs_json) {
+      const parsed = typeof rec.company_docs_json === 'string'
+        ? JSON.parse(rec.company_docs_json)
+        : rec.company_docs_json;
+      if (parsed && Array.isArray(parsed.accounts)) {
+        payload = parsed;
+      }
+    }
+  } catch (_) {}
+
+  // 2. Fallback to local JSON
+  if (!payload) {
+    const local = readJson(PAYMENT_ACCOUNTS_FILE, null);
+    if (local && Array.isArray(local.accounts)) {
+      payload = local;
+    }
+  }
+
+  // 3. Auto-seed from legacy company_settings bank fields if empty
+  if (!payload || !payload.accounts.length) {
+    const company = await getCompanySettings().catch(() => DEFAULT_COMPANY_SETTINGS);
+    if (company?.bank_name || company?.account_number) {
+      const seeded = normalizePaymentAccount({
+        id: 'pa_default_seeded',
+        account_holder: company.account_name || company.company_name || 'JAI BHAVANI CARGO',
+        bank_name: company.bank_name || '',
+        account_number: company.account_number || '',
+        ifsc_code: company.ifsc_code || '',
+        branch_name: company.branch_name || '',
+        address: [company.address, company.city, company.state, company.pincode].filter(Boolean).join(', '),
+        upi_mobile: String(company.phone || '').replace(/[^\d+]/g, ''),
+        is_default: true,
+      }, 0);
+      return { accounts: [seeded], defaultAccountId: seeded.id };
+    }
+    return { accounts: [], defaultAccountId: '' };
+  }
+
+  let accounts = payload.accounts.map((a, idx) => normalizePaymentAccount(a, idx));
+  let defaultId = String(payload.defaultAccountId || '').trim();
+  if (accounts.length > 0 && !accounts.some((a) => a.id === defaultId || a.is_default)) {
+    defaultId = accounts[0].id;
+  }
+  accounts = accounts.map((a) => ({
+    ...a,
+    is_default: defaultId ? a.id === defaultId : a.is_default,
+  }));
+  const active = accounts.find((a) => a.is_default) || accounts[0];
+  return { accounts, defaultAccountId: active ? active.id : '' };
+}
+
+export async function savePaymentAccounts(accounts = [], defaultAccountId = '') {
+  let list = (Array.isArray(accounts) ? accounts : []).map((a, idx) => normalizePaymentAccount(a, idx));
+  let resolvedDefaultId = String(defaultAccountId || '').trim();
+  if (list.length > 0) {
+    if (!resolvedDefaultId || !list.some((a) => a.id === resolvedDefaultId)) {
+      const flagged = list.find((a) => a.is_default);
+      resolvedDefaultId = flagged ? flagged.id : list[0].id;
+    }
+    list = list.map((a) => ({ ...a, is_default: a.id === resolvedDefaultId }));
+  } else {
+    resolvedDefaultId = '';
+  }
+
+  const payload = {
+    accounts: list,
+    defaultAccountId: resolvedDefaultId,
+    updated_at: new Date().toISOString(),
+  };
+
+  // 1. PocketBase company_settings JSON ledger
+  try {
+    let existing = null;
+    try {
+      existing = await pb.collection('company_settings').getFirstListItem(
+        `company_name="${PAYMENT_ACCOUNTS_KEY}"`,
+        { $autoCancel: false }
+      );
+    } catch (_) {}
+
+    if (existing?.id) {
+      await pb.collection('company_settings').update(existing.id, {
+        company_docs_json: JSON.stringify(payload),
+      }, { $autoCancel: false });
+    } else {
+      await pb.collection('company_settings').create({
+        company_name: PAYMENT_ACCOUNTS_KEY,
+        company_docs_json: JSON.stringify(payload),
+      }, { $autoCancel: false });
+    }
+  } catch (err) {
+    logger.warn(`[SettingsService] PB savePaymentAccounts warning: ${err.message}`);
+  }
+
+  // 2. Local JSON fallback
+  writeJson(PAYMENT_ACCOUNTS_FILE, payload);
+
+  // 3. Sync Default account to legacy company_settings bank fields
+  const active = list.find((a) => a.is_default);
+  if (active) {
+    await saveCompanySettings({
+      bank_name: active.bank_name,
+      account_name: active.account_holder,
+      account_number: active.account_number,
+      ifsc_code: active.ifsc_code,
+      branch_name: active.branch_name,
+    }).catch(() => {});
+  }
+
+  return payload;
+}
+
+export function savePaymentAccountImage(buffer, originalName = 'image.png') {
+  if (!fs.existsSync(PAYMENT_IMG_DIR)) {
+    fs.mkdirSync(PAYMENT_IMG_DIR, { recursive: true });
+  }
+  const extMatch = String(originalName || '').toLowerCase().match(/\.(png|jpe?g|webp|gif)$/);
+  const ext = extMatch ? `.${extMatch[1]}` : '.png';
+  const safeName = `pa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
+  const fullPath = path.join(PAYMENT_IMG_DIR, safeName);
+  fs.writeFileSync(fullPath, buffer);
+  return {
+    filename: safeName,
+    url: `/api/user/payment-accounts/files/${safeName}`,
+  };
+}
+
+export function getPaymentAccountImagePath(filename = '') {
+  const safe = path.basename(String(filename || ''));
+  if (!safe || !/^[a-zA-Z0-9._-]+$/.test(safe)) return null;
+  const fullPath = path.join(PAYMENT_IMG_DIR, safe);
+  if (!fs.existsSync(fullPath)) return null;
+  return fullPath;
+}

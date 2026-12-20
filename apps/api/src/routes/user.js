@@ -9,11 +9,20 @@ import {
   saveUserProfile as savePersistentProfile,
   getCompanySettings,
   saveCompanySettings,
+  getPaymentAccounts,
+  savePaymentAccounts,
+  savePaymentAccountImage,
+  getPaymentAccountImagePath,
 } from '../services/settingsService.js';
+import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 
 const router = Router();
+const paymentImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 // Change email route - secured with pocketbaseAuth middleware
 router.post('/change-email', pocketbaseAuth, async (req, res) => {
@@ -639,6 +648,122 @@ router.post('/2fa/verify-step', pocketbaseAuth, async (req, res) => {
     return res.json({ success: true, verified: true });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Verification failed' });
+  }
+});
+
+// ── Multi-Account Payment Settings (Bank, Cheque Leaf, PhonePe QR) ──────────
+router.get('/payment-accounts/files/:filename', (req, res) => {
+  try {
+    const filePath = getPaymentAccountImagePath(req.params.filename);
+    if (!filePath) {
+      return res.status(404).json({ success: false, error: 'Payment image not found' });
+    }
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.sendFile(filePath);
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/payment-accounts', pocketbaseAuth, async (req, res) => {
+  try {
+    const data = await getPaymentAccounts();
+    return res.json({ success: true, ...data });
+  } catch (err) {
+    logger.error(`[API/User/PaymentAccounts] List error: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Failed to load payment accounts' });
+  }
+});
+
+router.post('/payment-accounts/upload', pocketbaseAuth, paymentImageUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file?.buffer) {
+      return res.status(400).json({ success: false, error: 'Image file is required' });
+    }
+    const saved = savePaymentAccountImage(req.file.buffer, req.file.originalname || 'image.png');
+    return res.json({ success: true, ...saved });
+  } catch (err) {
+    logger.error(`[API/User/PaymentAccounts] Upload error: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to upload image' });
+  }
+});
+
+router.post('/payment-accounts', pocketbaseAuth, async (req, res) => {
+  try {
+    const current = await getPaymentAccounts();
+    const body = req.body || {};
+    if (!String(body.bank_name || '').trim() || !String(body.account_number || '').trim()) {
+      return res.status(400).json({ success: false, error: 'Bank Name and Account Number are required' });
+    }
+    const id = `pa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newAcc = {
+      ...body,
+      id,
+      is_default: Boolean(body.is_default) || current.accounts.length === 0,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    const nextList = [...current.accounts, newAcc];
+    const nextDefaultId = newAcc.is_default ? id : current.defaultAccountId;
+    const saved = await savePaymentAccounts(nextList, nextDefaultId);
+    return res.json({ success: true, account: saved.accounts.find((a) => a.id === id), ...saved });
+  } catch (err) {
+    logger.error(`[API/User/PaymentAccounts] Create error: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to save payment account' });
+  }
+});
+
+router.put('/payment-accounts/:id', pocketbaseAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const current = await getPaymentAccounts();
+    const idx = current.accounts.findIndex((a) => a.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: 'Payment account not found' });
+    }
+    const body = req.body || {};
+    const updated = {
+      ...current.accounts[idx],
+      ...body,
+      id,
+      updated_at: new Date().toISOString(),
+    };
+    const nextList = current.accounts.map((a) => (a.id === id ? updated : a));
+    const nextDefaultId = body.is_default ? id : current.defaultAccountId;
+    const saved = await savePaymentAccounts(nextList, nextDefaultId);
+    return res.json({ success: true, account: saved.accounts.find((a) => a.id === id), ...saved });
+  } catch (err) {
+    logger.error(`[API/User/PaymentAccounts] Update error: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to update payment account' });
+  }
+});
+
+router.post('/payment-accounts/:id/set-default', pocketbaseAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const current = await getPaymentAccounts();
+    if (!current.accounts.some((a) => a.id === id)) {
+      return res.status(404).json({ success: false, error: 'Payment account not found' });
+    }
+    const saved = await savePaymentAccounts(current.accounts, id);
+    return res.json({ success: true, ...saved });
+  } catch (err) {
+    logger.error(`[API/User/PaymentAccounts] Set default error: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to switch default account' });
+  }
+});
+
+router.delete('/payment-accounts/:id', pocketbaseAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const current = await getPaymentAccounts();
+    const nextList = current.accounts.filter((a) => a.id !== id);
+    const nextDefaultId = current.defaultAccountId === id ? (nextList[0]?.id || '') : current.defaultAccountId;
+    const saved = await savePaymentAccounts(nextList, nextDefaultId);
+    return res.json({ success: true, ...saved });
+  } catch (err) {
+    logger.error(`[API/User/PaymentAccounts] Delete error: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to delete payment account' });
   }
 });
 
