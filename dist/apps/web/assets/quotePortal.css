@@ -274,15 +274,25 @@
 }
 
 .jbc-qp-svg-box {
-  width: 84px;
-  height: 54px;
+  width: 112px;
+  height: 70px;
   border-radius: 12px;
-  background: #060b16;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  padding: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.jbc-qp-truck-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .jbc-qp-truck-name {

@@ -10,12 +10,12 @@ const CITY_GROUPS = [
 ];
 
 const VEHICLE_TIERS = [
-  { key: "mxl_32", name: "32 ft Container Truck (MXL)", spec: "Closed body · 15 Ton · 32×8×8.5 ft", bodyType: "container" },
-  { key: "sxl_32", name: "32 ft Container Truck (SXL)", spec: "Closed body · 7–9 Ton · 32×8×8.5 ft", bodyType: "container" },
-  { key: "c_20_24", name: "20ft / 22ft / 24ft Container", spec: "Closed body · 6–8 Ton", bodyType: "container" },
-  { key: "open_19", name: "17ft / 19ft Open Truck", spec: "Open body · 6–7 Ton", bodyType: "open" },
-  { key: "tyre_10", name: "10 Tyre Open Truck", spec: "Open body · 16–18 Ton", bodyType: "heavy" },
-  { key: "tyre_12", name: "12 Tyre Open Truck", spec: "Open body · 22–25 Ton", bodyType: "heavy" },
+  { key: "mxl_32", name: "32 ft Container Truck (MXL)", spec: "Closed body · 15 Ton · 32×8×8.5 ft", img: "/assets/truck-images/mxl-32.png" },
+  { key: "sxl_32", name: "32 ft Container Truck (SXL)", spec: "Closed body · 7–9 Ton · 32×8×8.5 ft", img: "/assets/truck-images/sxl-32.png" },
+  { key: "c_20_24", name: "20ft / 22ft / 24ft Container", spec: "Closed body · 6–8 Ton", img: "/assets/truck-images/container-20-24.png" },
+  { key: "open_19", name: "17ft / 19ft Open Truck", spec: "Open body · 6–7 Ton", img: "/assets/truck-images/open-19.png" },
+  { key: "tyre_10", name: "10 Tyre Open Truck", spec: "Open body · 16–18 Ton", img: "/assets/truck-images/tyre-10.png" },
+  { key: "tyre_12", name: "12 Tyre Open Truck", spec: "Open body · 22–25 Ton", img: "/assets/truck-images/tyre-12.png" },
 ];
 
 const FLEET_CHIPS = ["32 FT SXL", "32 FT MXL", "24 FT SXL", "20 FT Container", "17/19 FT Open", "10/12 Tyre"];
@@ -79,7 +79,7 @@ export default function PublicQuotePortal() {
       const link = document.createElement("link");
       link.id = "jbc-quote-portal-css";
       link.rel = "stylesheet";
-      link.href = "/assets/quotePortal.css?v=20261220_qpolish1";
+      link.href = "/assets/quotePortal.css?v=20261220_truckimgs1";
       document.head.appendChild(link);
     }
     fetch("/api/quotes/public-corridor-rates?t=" + Date.now())
@@ -320,7 +320,7 @@ export default function PublicQuotePortal() {
                   h(
                     "div",
                     { className: "jbc-qp-truck-left" },
-                    h("div", { className: "jbc-qp-svg-box" }, h(TruckVectorSvg, { bodyType: tier.bodyType })),
+                    h("div", { className: "jbc-qp-svg-box" }, h("img", { src: tier.img, alt: tier.name, className: "jbc-qp-truck-img", loading: "lazy" })),
                     h(
                       "div",
                       { style: { minWidth: 0 } },
