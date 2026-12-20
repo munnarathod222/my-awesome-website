@@ -1,0 +1,63 @@
+/* Print-Friendly Map & Directions View */
+.jbc-print-sheet-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body,
+  #root,
+  main,
+  .jbc-print-root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Strip portal navigation, toolbars, zoom controls, floating cards, and dark overlays */
+  aside,
+  header,
+  nav,
+  .jbc-no-print,
+  .jbc-loc-surface,
+  .leaflet-control-container {
+    display: none !important;
+  }
+
+  .jbc-print-sheet-only {
+    display: block !important;
+  }
+
+  .jbc-print-map-frame {
+    position: relative !important;
+    width: 100% !important;
+    height: 440px !important;
+    border: 1.5px solid #94a3b8 !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    page-break-inside: avoid !important;
+  }
+
+  .jbc-print-map-frame .leaflet-container {
+    background: #ffffff !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  /* High-contrast grayscale/light-mode filter so roads and pins print crisply on white paper */
+  .jbc-print-map-frame .leaflet-tile-pane {
+    filter: grayscale(100%) contrast(1.25) brightness(1.06) !important;
+    opacity: 1 !important;
+  }
+}

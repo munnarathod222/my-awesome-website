@@ -1,5 +1,6 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
 import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261220_mapstyle1";
+import { PrintSummaryHeader, PrintSummaryFooter } from "./PrintSummarySheet.js?v=20261220_print1";
 
 const h = d.createElement;
 
@@ -1446,27 +1447,40 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     }
   };
 
+  const handlePrintMap = () => {
+    try { mapInstanceRef.current?.invalidateSize(); } catch (_) {}
+    setTimeout(() => { window.print(); }, 120);
+  };
+
   const openStatus = selectedLoc ? computeOpenStatus(selectedLoc.operating_hours) : null;
   const heatSummary = heatmapData?.summary;
 
   return h(
     "div",
     {
+      className: "jbc-print-root",
       style: embedded
         ? { position: "relative", width: "100%", height: "76vh", minHeight: "600px", borderRadius: "16px", overflow: "hidden", backgroundColor: "#e5e7eb" }
         : { position: "relative", width: "100%", height: "calc(100dvh - 64px)", overflow: "hidden", backgroundColor: "#e5e7eb" }
     },
 
+    h(PrintSummaryHeader, { activeLoc: selectedLoc || floatingLoc, routeResult, vehicleType: routeVehicleType }),
+
     // Full-bleed Google-style Map Canvas
-    h("div", {
-      ref: mapContainerRef,
-      style: { width: "100%", height: "100%", zIndex: 0, cursor: (dropPinMode || zoneDrawMode !== "NONE") ? "crosshair" : "grab" }
-    }),
+    h("div", { className: "jbc-print-map-frame", style: { width: "100%", height: "100%" } },
+      h("div", {
+        ref: mapContainerRef,
+        style: { width: "100%", height: "100%", zIndex: 0, cursor: (dropPinMode || zoneDrawMode !== "NONE") ? "crosshair" : "grab" }
+      })
+    ),
+
+    h(PrintSummaryFooter, { activeLoc: selectedLoc || floatingLoc, routeResult, waypoints, vehicleType: routeVehicleType }),
 
     // TOP OVERLAY BAR: RESPONSIVE STACK ON MOBILE, INLINE ROW ON DESKTOP
     h(
       "div",
       {
+        className: "jbc-no-print",
         style: {
           position: "absolute",
           top: isMobile ? "8px" : "12px",
@@ -1883,18 +1897,25 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                       h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#1e3a8a" } }, `${routeResult.distanceKm.toLocaleString()} km · ${formatDurationMins(routeResult.durationMins)}`),
                       h("div", { style: { fontSize: "10px", color: "#3b82f6" } }, `${waypoints.filter((w) => Number.isFinite(w.lat)).length} stops · ${routeVehicleType}`)
                     ),
-                    h("a", {
-                      href: (() => {
-                        const valid = waypoints.filter((w) => Number.isFinite(w.lat));
-                        const orig = `${valid[0].lat},${valid[0].lng}`;
-                        const dest = `${valid[valid.length - 1].lat},${valid[valid.length - 1].lng}`;
-                        const mids = valid.slice(1, -1).map((w) => `${w.lat},${w.lng}`).join("|");
-                        return `https://www.google.com/maps/dir/?api=1&origin=${orig}&destination=${dest}${mids ? `&waypoints=${encodeURIComponent(mids)}` : ""}&travelmode=driving`;
-                      })(),
-                      target: "_blank",
-                      rel: "noreferrer",
-                      style: { padding: "6px 10px", borderRadius: "8px", backgroundColor: "#1a73e8", color: "#ffffff", fontSize: "11px", fontWeight: 700, textDecoration: "none" }
-                    }, "Google Maps ↗")
+                    h("div", { style: { display: "flex", gap: "4px", flexShrink: 0 } },
+                      h("button", {
+                        type: "button",
+                        onClick: handlePrintMap,
+                        style: { padding: "6px 8px", borderRadius: "8px", backgroundColor: "#0f172a", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer" }
+                      }, "🖨️ Print"),
+                      h("a", {
+                        href: (() => {
+                          const valid = waypoints.filter((w) => Number.isFinite(w.lat));
+                          const orig = `${valid[0].lat},${valid[0].lng}`;
+                          const dest = `${valid[valid.length - 1].lat},${valid[valid.length - 1].lng}`;
+                          const mids = valid.slice(1, -1).map((w) => `${w.lat},${w.lng}`).join("|");
+                          return `https://www.google.com/maps/dir/?api=1&origin=${orig}&destination=${dest}${mids ? `&waypoints=${encodeURIComponent(mids)}` : ""}&travelmode=driving`;
+                        })(),
+                        target: "_blank",
+                        rel: "noreferrer",
+                        style: { padding: "6px 10px", borderRadius: "8px", backgroundColor: "#1a73e8", color: "#ffffff", fontSize: "11px", fontWeight: 700, textDecoration: "none" }
+                      }, "Google Maps ↗")
+                    )
                   ),
                   routeResult.rerouted &&
                     h("div", { style: { padding: "7px 10px", borderRadius: "10px", backgroundColor: "#fffbeb", border: "1px solid #fde68a", fontSize: "11px", fontWeight: 700, color: "#92400e", lineHeight: 1.35 } },
@@ -2108,7 +2129,27 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               border: isDarkDispatch ? "1px solid #334155" : "1px solid rgba(0,0,0,0.12)",
               boxShadow: "0 1px 6px rgba(0,0,0,0.18)"
             }
-          }, isDarkDispatch ? "🌙 Dark" : "☀️ Light")
+          }, isDarkDispatch ? "🌙 Dark" : "☀️ Light"),
+          h("button", {
+            type: "button",
+            onClick: handlePrintMap,
+            title: "Print Map & Directions",
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: "rgba(255,255,255,0.96)",
+              color: "#0f172a",
+              border: "1px solid rgba(0,0,0,0.12)",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+            }
+          }, "🖨️ Print Map")
         ),
         categoryFilter !== "ALL" && h(
           "div",
@@ -2182,7 +2223,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     // BOTTOM-LEFT GOOGLE MAPS "LAYERS" THUMBNAIL + POPOVER
     h(
       "div",
-      { style: { position: "absolute", bottom: isMobile ? (floatingLoc ? "225px" : "82px") : "16px", left: isMobile ? "10px" : "16px", zIndex: 400, display: "flex", alignItems: "flex-end", gap: "8px" } },
+      { className: "jbc-no-print", style: { position: "absolute", bottom: isMobile ? (floatingLoc ? "225px" : "82px") : "16px", left: isMobile ? "10px" : "16px", zIndex: 400, display: "flex", alignItems: "flex-end", gap: "8px" } },
       h(
         "button",
         {
@@ -2265,7 +2306,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     // BOTTOM-RIGHT ZOOM + MY GPS + FIT PINS + HEATMAP LEGEND
     h(
       "div",
-      { style: { position: "absolute", bottom: isMobile ? (floatingLoc ? "225px" : "82px") : "16px", right: isMobile ? "10px" : "16px", zIndex: 400, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" } },
+      { className: "jbc-no-print", style: { position: "absolute", bottom: isMobile ? (floatingLoc ? "225px" : "82px") : "16px", right: isMobile ? "10px" : "16px", zIndex: 400, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px" } },
       heatmapEnabled &&
         h("div", { style: { borderRadius: "12px", backgroundColor: "#ffffff", color: "#1e293b", boxShadow: "0 2px 10px rgba(0,0,0,0.18)", border: "1px solid #e2e8f0", padding: "6px 12px", fontSize: "11px", display: "flex", alignItems: "center", gap: "8px" } },
           h("span", { style: { fontWeight: 600, color: "#64748b" } }, "Low"),
@@ -2352,6 +2393,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🚛 Trip"),
             phone && h("a", { href: `tel:${phone}`, style: { flex: 1, height: "34px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap" } }, "📞 Gate"),
             h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, height: "34px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap" } }, "💬 WA"),
+            h("button", { type: "button", onClick: handlePrintMap, title: "Print Map & Directions", style: { height: "34px", padding: "0 10px", borderRadius: "10px", backgroundColor: "#0f172a", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🖨️ Print"),
             h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "Details →")
           )
         )
