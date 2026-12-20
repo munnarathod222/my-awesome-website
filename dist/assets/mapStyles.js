@@ -64,13 +64,13 @@ export const JBC_DARK_DISPATCH_STYLE = [
 
 export const LEAFLET_DISPATCH_THEMES = {
   light: {
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     bg: '#f1f5f9',
-    filter: 'contrast(1.04) saturate(1.05)',
+    filter: 'contrast(1.03) saturate(0.95)',
   },
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     bg: '#0f172a',
-    filter: 'contrast(1.08) brightness(1.05)',
+    filter: 'invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(0.8)',
   },
 };

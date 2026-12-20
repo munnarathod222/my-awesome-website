@@ -1,5 +1,5 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
-import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261220_mapstyle1";
+import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261220_maptilefix1";
 import { PrintSummaryHeader, PrintSummaryFooter } from "./PrintSummarySheet.js?v=20261220_print1";
 
 const h = d.createElement;
