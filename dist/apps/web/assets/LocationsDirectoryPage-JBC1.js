@@ -359,6 +359,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const markersRef = d.useRef([]);
   const heatmapLayersRef = d.useRef([]);
   const routeLayersRef = d.useRef([]);
+  const zoneLayersRef = d.useRef([]);
   const tempMarkerRef = d.useRef(null);
   const debounceRef = d.useRef(null);
   const wpDebounceRef = d.useRef(null);
@@ -421,6 +422,26 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [wpSuggestions, setWpSuggestions] = d.useState([]);
   const [routeResult, setRouteResult] = d.useState(null);
   const [routeLoading, setRouteLoading] = d.useState(false);
+  const VEHICLE_OPTIONS = ["32ft SXL", "24ft SXL", "20ft SXL", "14ft"];
+  const [routeVehicleType, setRouteVehicleType] = d.useState("32ft SXL");
+  const [noEntryZones, setNoEntryZones] = d.useState([]);
+  const [manageZonesOpen, setManageZonesOpen] = d.useState(false);
+  const [zoneDrawMode, setZoneDrawMode] = d.useState("NONE");
+  const [zoneDraftVerts, setZoneDraftVerts] = d.useState([]);
+  const [zoneDraftPin, setZoneDraftPin] = d.useState(null);
+  const [editingZoneId, setEditingZoneId] = d.useState(null);
+  const [zoneSaving, setZoneSaving] = d.useState(false);
+  const [zoneForm, setZoneForm] = d.useState({
+    name: "",
+    zone_type: "POLYGON",
+    radius_meters: 350,
+    restricted_vehicles: ["32ft SXL", "24ft SXL"],
+    restriction_timing: "24/7 Permanent",
+    reason: "Heavy Vehicle Ban",
+    bypass_lat: "",
+    bypass_lng: "",
+    bypass_label: ""
+  });
 
   const [formOpen, setFormOpen] = d.useState(false);
   const [editingLocId, setEditingLocId] = d.useState(null);
@@ -501,9 +522,20 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     } catch (_) {}
   };
 
+  const fetchNoEntryZones = async () => {
+    try {
+      const res = await fetch("/api/locations/no-entry-zones");
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        setNoEntryZones(json.data);
+      }
+    } catch (_) {}
+  };
+
   d.useEffect(() => {
     fetchLocations();
     fetchHeatmap(heatmapDays);
+    fetchNoEntryZones();
   }, []);
 
   d.useEffect(() => {
@@ -582,6 +614,32 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     map.on("click", onClick);
     return () => { map.off("click", onClick); };
   }, [dropPinMode]);
+
+  d.useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || zoneDrawMode === "NONE") return;
+    const onClick = (ev) => {
+      if (!ev?.latlng) return;
+      const lat = Number(ev.latlng.lat.toFixed(6));
+      const lng = Number(ev.latlng.lng.toFixed(6));
+      if (zoneDrawMode === "POLYGON") {
+        setZoneDraftVerts((prev) => [...prev, { lat, lng }]);
+      } else if (zoneDrawMode === "PIN") {
+        setZoneDraftPin({ lat, lng });
+        setZoneDrawMode("NONE");
+      } else if (zoneDrawMode === "BYPASS") {
+        setZoneForm((prev) => ({
+          ...prev,
+          bypass_lat: String(lat),
+          bypass_lng: String(lng),
+          bypass_label: prev.bypass_label || "ORR / Truck Bypass"
+        }));
+        setZoneDrawMode("NONE");
+      }
+    };
+    map.on("click", onClick);
+    return () => { map.off("click", onClick); };
+  }, [zoneDrawMode]);
 
   const reverseGeocodeAndOpenForm = async (lat, lng, preset = {}) => {
     let addr = preset.address || "";
@@ -821,8 +879,27 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
 
     if (!routeResult?.geometry?.length) return;
 
-    const casing = L.polyline(routeResult.geometry, { color: "#174ea6", weight: 8, opacity: 0.85, lineCap: "round", lineJoin: "round" }).addTo(map);
-    const inner = L.polyline(routeResult.geometry, { color: "#4285f4", weight: 5, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(map);
+    // Render blocked candidate routes as dashed red lines
+    if (Array.isArray(routeResult.blockedRoutes)) {
+      routeResult.blockedRoutes.forEach((br) => {
+        if (!Array.isArray(br?.geometry) || br.geometry.length < 2) return;
+        const blockedLine = L.polyline(br.geometry, {
+          color: "#ef4444",
+          weight: 4,
+          opacity: 0.85,
+          dashArray: "8, 8",
+          lineCap: "round"
+        }).addTo(map);
+        const zoneNames = (br.hitZones || []).map((z) => z.name).join(", ");
+        blockedLine.bindTooltip(`🚫 Blocked route (${br.distanceKm} km)${zoneNames ? " — Hits: " + zoneNames : ""}`, { sticky: true });
+        routeLayersRef.current.push(blockedLine);
+      });
+    }
+
+    const activeColor = routeResult.allRoutesBlocked ? "#dc2626" : "#4285f4";
+    const casingColor = routeResult.allRoutesBlocked ? "#7f1d1d" : "#174ea6";
+    const casing = L.polyline(routeResult.geometry, { color: casingColor, weight: 8, opacity: 0.85, lineCap: "round", lineJoin: "round" }).addTo(map);
+    const inner = L.polyline(routeResult.geometry, { color: activeColor, weight: 5, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(map);
     routeLayersRef.current.push(casing, inner);
 
     const validWps = waypoints.filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
@@ -837,19 +914,113 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     map.fitBounds(routeResult.geometry, { padding: [80, 80] });
   }, [routeResult, mapReady]);
 
+  // Render No-Entry Zones ONLY when Route Search is active (matching vehicle) or Manage Zones is open
+  d.useEffect(() => {
+    const map = mapInstanceRef.current;
+    const L = window.L;
+    if (!map || !L || !mapReady) return;
+
+    zoneLayersRef.current.forEach((lyr) => { try { map.removeLayer(lyr); } catch (_) {} });
+    zoneLayersRef.current = [];
+
+    const routeActive = Boolean(directionsMode && routeResult);
+    if (!manageZonesOpen && !routeActive) return;
+
+    const zonesToShow = manageZonesOpen
+      ? noEntryZones
+      : noEntryZones.filter((z) => z.is_active !== false && Array.isArray(z.restricted_vehicles) && z.restricted_vehicles.includes(routeVehicleType));
+
+    zonesToShow.forEach((z) => {
+      const tip = `🚫 <b>${z.name}</b><br/>${z.reason || "No-Entry"} · ${z.restriction_timing || "24/7"}<br/>Vehicles: ${(z.restricted_vehicles || []).join(", ")}`;
+      if (z.zone_type === "POLYGON" && Array.isArray(z.coordinates) && z.coordinates.length >= 3) {
+        const poly = L.polygon(
+          z.coordinates.map((c) => [Number(c.lat), Number(c.lng)]),
+          { color: "#dc2626", weight: 2, fillColor: "#ef4444", fillOpacity: 0.24 }
+        ).addTo(map);
+        poly.bindTooltip(tip, { sticky: true });
+        zoneLayersRef.current.push(poly);
+      } else if (z.zone_type === "PIN" && z.coordinates) {
+        const lat = Number(z.coordinates.lat);
+        const lng = Number(z.coordinates.lng);
+        const rad = Number(z.coordinates.radius_meters || 350);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          const circ = L.circle([lat, lng], { radius: rad, color: "#dc2626", weight: 2, fillColor: "#ef4444", fillOpacity: 0.2 }).addTo(map);
+          circ.bindTooltip(tip, { sticky: true });
+          const pinIcon = L.divIcon({
+            className: "",
+            html: `<div style="width:24px;height:24px;border-radius:9999px;background:#dc2626;color:#fff;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.4)">🚫</div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+          const mk = L.marker([lat, lng], { icon: pinIcon }).addTo(map);
+          mk.bindTooltip(tip, { direction: "top" });
+          zoneLayersRef.current.push(circ, mk);
+        }
+      }
+      if (z.bypass_waypoint && Number.isFinite(Number(z.bypass_waypoint.lat)) && Number.isFinite(Number(z.bypass_waypoint.lng))) {
+        const bpIcon = L.divIcon({
+          className: "",
+          html: `<div style="padding:2px 6px;border-radius:9999px;background:#0f766e;color:#fff;font-size:10px;font-weight:800;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,0.35)">↪ Bypass</div>`,
+          iconSize: [60, 20],
+          iconAnchor: [30, 10]
+        });
+        const bpMk = L.marker([Number(z.bypass_waypoint.lat), Number(z.bypass_waypoint.lng)], { icon: bpIcon }).addTo(map);
+        bpMk.bindTooltip(`Bypass for ${z.name}: ${z.bypass_waypoint.label || ""}`, { direction: "top" });
+        zoneLayersRef.current.push(bpMk);
+      }
+    });
+
+    // Draft previews in Manage mode
+    if (manageZonesOpen) {
+      if (zoneDraftVerts.length > 0) {
+        const pts = zoneDraftVerts.map((v) => [v.lat, v.lng]);
+        const draftLyr = zoneDraftVerts.length >= 3
+          ? L.polygon(pts, { color: "#f97316", weight: 2, dashArray: "5, 5", fillColor: "#fb923c", fillOpacity: 0.25 }).addTo(map)
+          : L.polyline(pts, { color: "#f97316", weight: 2.5, dashArray: "5, 5" }).addTo(map);
+        zoneLayersRef.current.push(draftLyr);
+        zoneDraftVerts.forEach((v, i) => {
+          const dot = L.circleMarker([v.lat, v.lng], { radius: 5, color: "#fff", weight: 1.5, fillColor: i === 0 ? "#16a34a" : "#ea580c", fillOpacity: 1 }).addTo(map);
+          zoneLayersRef.current.push(dot);
+        });
+      }
+      if (zoneDraftPin && Number.isFinite(zoneDraftPin.lat) && Number.isFinite(zoneDraftPin.lng)) {
+        const circ = L.circle([zoneDraftPin.lat, zoneDraftPin.lng], {
+          radius: Number(zoneForm.radius_meters || 350),
+          color: "#f97316",
+          weight: 2,
+          dashArray: "5, 5",
+          fillColor: "#fb923c",
+          fillOpacity: 0.24
+        }).addTo(map);
+        zoneLayersRef.current.push(circ);
+      }
+      const bLat = Number(zoneForm.bypass_lat);
+      const bLng = Number(zoneForm.bypass_lng);
+      if (zoneForm.bypass_lat !== "" && Number.isFinite(bLat) && Number.isFinite(bLng)) {
+        const bm = L.circleMarker([bLat, bLng], { radius: 7, color: "#fff", weight: 2, fillColor: "#0d9488", fillOpacity: 1 }).addTo(map);
+        bm.bindTooltip("Draft Bypass Waypoint", { direction: "top" });
+        zoneLayersRef.current.push(bm);
+      }
+    }
+  }, [noEntryZones, manageZonesOpen, directionsMode, routeResult, routeVehicleType, zoneDraftVerts, zoneDraftPin, zoneForm.radius_meters, zoneForm.bypass_lat, zoneForm.bypass_lng, mapReady]);
+
   // Calculate route whenever >= 2 valid waypoints exist in directionsMode
-  const calculateRoute = async (nextWps) => {
+  const calculateRoute = async (nextWps, vehicleOverride = null) => {
     const valid = nextWps.filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
     if (valid.length < 2) {
       setRouteResult(null);
       return;
     }
+    const vType = vehicleOverride || routeVehicleType;
     setRouteLoading(true);
     try {
       const res = await fetch("/api/locations/directions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ waypoints: valid.map((w) => ({ name: w.text, lat: w.lat, lng: w.lng })) })
+        body: JSON.stringify({
+          waypoints: valid.map((w) => ({ name: w.text, lat: w.lat, lng: w.lng })),
+          vehicleType: vType
+        })
       });
       const json = await res.json();
       if (res.ok && json.success) {
@@ -857,6 +1028,109 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       }
     } catch (_) {}
     setRouteLoading(false);
+  };
+
+  const resetZoneDraft = () => {
+    setEditingZoneId(null);
+    setZoneDrawMode("NONE");
+    setZoneDraftVerts([]);
+    setZoneDraftPin(null);
+    setZoneForm({
+      name: "",
+      zone_type: "POLYGON",
+      radius_meters: 350,
+      restricted_vehicles: ["32ft SXL", "24ft SXL"],
+      restriction_timing: "24/7 Permanent",
+      reason: "Heavy Vehicle Ban",
+      bypass_lat: "",
+      bypass_lng: "",
+      bypass_label: ""
+    });
+  };
+
+  const handleSaveZone = async (ev) => {
+    ev.preventDefault();
+    if (!zoneForm.name.trim()) { showToast("Enter a No-Entry zone name."); return; }
+    if (!zoneForm.restricted_vehicles.length) { showToast("Select at least one restricted vehicle."); return; }
+    let coordinates;
+    if (zoneForm.zone_type === "POLYGON") {
+      if (zoneDraftVerts.length < 3) { showToast("Click at least 3 points on the map to draw a polygon."); return; }
+      coordinates = zoneDraftVerts;
+    } else {
+      if (!zoneDraftPin) { showToast("Click on the map to place the No-Entry pin."); return; }
+      coordinates = { lat: zoneDraftPin.lat, lng: zoneDraftPin.lng, radius_meters: Number(zoneForm.radius_meters || 350) };
+    }
+    const bLat = Number(zoneForm.bypass_lat);
+    const bLng = Number(zoneForm.bypass_lng);
+    const bypass_waypoint = (zoneForm.bypass_lat !== "" && zoneForm.bypass_lng !== "" && Number.isFinite(bLat) && Number.isFinite(bLng))
+      ? { lat: bLat, lng: bLng, label: zoneForm.bypass_label.trim() || "ORR / Truck Bypass" }
+      : null;
+
+    setZoneSaving(true);
+    try {
+      const url = editingZoneId ? `/api/locations/no-entry-zones/${encodeURIComponent(editingZoneId)}` : "/api/locations/no-entry-zones";
+      const method = editingZoneId ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: zoneForm.name.trim(),
+          zone_type: zoneForm.zone_type,
+          coordinates,
+          restricted_vehicles: zoneForm.restricted_vehicles,
+          restriction_timing: zoneForm.restriction_timing.trim() || "24/7 Permanent",
+          reason: zoneForm.reason.trim() || "Heavy Vehicle Ban",
+          bypass_waypoint
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast(json.error || "Failed to save zone.");
+      } else {
+        showToast(editingZoneId ? "No-Entry zone updated." : "No-Entry zone saved.");
+        await fetchNoEntryZones();
+        resetZoneDraft();
+      }
+    } catch (_) {
+      showToast("Connection error saving zone.");
+    } finally {
+      setZoneSaving(false);
+    }
+  };
+
+  const handleDeleteZone = async (id) => {
+    if (!window.confirm("Delete this No-Entry zone?")) return;
+    try {
+      const res = await fetch(`/api/locations/no-entry-zones/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        showToast("No-Entry zone deleted.");
+        await fetchNoEntryZones();
+        if (editingZoneId === id) resetZoneDraft();
+      }
+    } catch (_) {}
+  };
+
+  const handleEditZone = (z) => {
+    setEditingZoneId(z.id);
+    setZoneDrawMode("NONE");
+    setZoneForm({
+      name: z.name || "",
+      zone_type: z.zone_type || "POLYGON",
+      radius_meters: z.coordinates?.radius_meters || 350,
+      restricted_vehicles: Array.isArray(z.restricted_vehicles) ? z.restricted_vehicles : ["32ft SXL"],
+      restriction_timing: z.restriction_timing || "24/7 Permanent",
+      reason: z.reason || "Heavy Vehicle Ban",
+      bypass_lat: z.bypass_waypoint?.lat != null ? String(z.bypass_waypoint.lat) : "",
+      bypass_lng: z.bypass_waypoint?.lng != null ? String(z.bypass_waypoint.lng) : "",
+      bypass_label: z.bypass_waypoint?.label || ""
+    });
+    if (z.zone_type === "POLYGON") {
+      setZoneDraftVerts(Array.isArray(z.coordinates) ? z.coordinates : []);
+      setZoneDraftPin(null);
+    } else {
+      setZoneDraftPin(z.coordinates ? { lat: z.coordinates.lat, lng: z.coordinates.lng } : null);
+      setZoneDraftVerts([]);
+    }
   };
 
   // Live Prefix Autocomplete (Search Box)
@@ -1164,7 +1438,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     // Full-bleed Google-style Map Canvas
     h("div", {
       ref: mapContainerRef,
-      style: { width: "100%", height: "100%", zIndex: 0, cursor: dropPinMode ? "crosshair" : "grab" }
+      style: { width: "100%", height: "100%", zIndex: 0, cursor: (dropPinMode || zoneDrawMode !== "NONE") ? "crosshair" : "grab" }
     }),
 
     // TOP OVERLAY BAR: RESPONSIVE STACK ON MOBILE, INLINE ROW ON DESKTOP
@@ -1467,6 +1741,31 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                 }, "✕")
               ),
 
+              h("div", { style: { display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" } },
+                h("span", { style: { fontSize: "10px", fontWeight: 700, color: "#64748b", marginRight: "2px" } }, "Truck:"),
+                VEHICLE_OPTIONS.map((vt) => {
+                  const activeVt = routeVehicleType === vt;
+                  return h("button", {
+                    key: vt,
+                    type: "button",
+                    onClick: () => {
+                      setRouteVehicleType(vt);
+                      calculateRoute(waypoints, vt);
+                    },
+                    style: {
+                      padding: "3px 8px",
+                      borderRadius: "9999px",
+                      fontSize: "10px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      border: activeVt ? "1px solid #1a73e8" : "1px solid #cbd5e1",
+                      backgroundColor: activeVt ? "#1a73e8" : "#f8fafc",
+                      color: activeVt ? "#ffffff" : "#334155"
+                    }
+                  }, vt);
+                })
+              ),
+
               waypoints.map((wp, idx) => {
                 const letter = String.fromCharCode(65 + idx);
                 const dotColor = idx === 0 ? "#0f9d58" : idx === waypoints.length - 1 ? "#d93025" : "#1a73e8";
@@ -1556,23 +1855,35 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               ),
 
               routeResult &&
-                h("div", { style: { padding: "10px", borderRadius: "12px", backgroundColor: "#eff6ff", border: "1px solid #bfdbfe", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" } },
-                  h("div", null,
-                    h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#1e3a8a" } }, `${routeResult.distanceKm.toLocaleString()} km · ${formatDurationMins(routeResult.durationMins)}`),
-                    h("div", { style: { fontSize: "10px", color: "#3b82f6" } }, `${waypoints.filter((w) => Number.isFinite(w.lat)).length} stops · Road route`)
+                h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+                  h("div", { style: { padding: "10px", borderRadius: "12px", backgroundColor: "#eff6ff", border: "1px solid #bfdbfe", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" } },
+                    h("div", null,
+                      h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#1e3a8a" } }, `${routeResult.distanceKm.toLocaleString()} km · ${formatDurationMins(routeResult.durationMins)}`),
+                      h("div", { style: { fontSize: "10px", color: "#3b82f6" } }, `${waypoints.filter((w) => Number.isFinite(w.lat)).length} stops · ${routeVehicleType}`)
+                    ),
+                    h("a", {
+                      href: (() => {
+                        const valid = waypoints.filter((w) => Number.isFinite(w.lat));
+                        const orig = `${valid[0].lat},${valid[0].lng}`;
+                        const dest = `${valid[valid.length - 1].lat},${valid[valid.length - 1].lng}`;
+                        const mids = valid.slice(1, -1).map((w) => `${w.lat},${w.lng}`).join("|");
+                        return `https://www.google.com/maps/dir/?api=1&origin=${orig}&destination=${dest}${mids ? `&waypoints=${encodeURIComponent(mids)}` : ""}&travelmode=driving`;
+                      })(),
+                      target: "_blank",
+                      rel: "noreferrer",
+                      style: { padding: "6px 10px", borderRadius: "8px", backgroundColor: "#1a73e8", color: "#ffffff", fontSize: "11px", fontWeight: 700, textDecoration: "none" }
+                    }, "Google Maps ↗")
                   ),
-                  h("a", {
-                    href: (() => {
-                      const valid = waypoints.filter((w) => Number.isFinite(w.lat));
-                      const orig = `${valid[0].lat},${valid[0].lng}`;
-                      const dest = `${valid[valid.length - 1].lat},${valid[valid.length - 1].lng}`;
-                      const mids = valid.slice(1, -1).map((w) => `${w.lat},${w.lng}`).join("|");
-                      return `https://www.google.com/maps/dir/?api=1&origin=${orig}&destination=${dest}${mids ? `&waypoints=${encodeURIComponent(mids)}` : ""}&travelmode=driving`;
-                    })(),
-                    target: "_blank",
-                    rel: "noreferrer",
-                    style: { padding: "6px 10px", borderRadius: "8px", backgroundColor: "#1a73e8", color: "#ffffff", fontSize: "11px", fontWeight: 700, textDecoration: "none" }
-                  }, "Google Maps ↗")
+                  routeResult.rerouted &&
+                    h("div", { style: { padding: "7px 10px", borderRadius: "10px", backgroundColor: "#fffbeb", border: "1px solid #fde68a", fontSize: "11px", fontWeight: 700, color: "#92400e", lineHeight: 1.35 } },
+                      `⚠️ Auto-avoided No-Entry (${(routeResult.avoidedZones || []).map((z) => z.name).join(", ") || "Restricted Zone"})`,
+                      routeResult.reroutedViaBypass && Array.isArray(routeResult.bypassLabels) && routeResult.bypassLabels.length > 0 ? ` via ${routeResult.bypassLabels.join(", ")}` : "",
+                      Number(routeResult.detourDeltaKm) > 0 ? ` (+${routeResult.detourDeltaKm} km)` : ""
+                    ),
+                  !routeResult.rerouted && routeResult.allRoutesBlocked &&
+                    h("div", { style: { padding: "7px 10px", borderRadius: "10px", backgroundColor: "#fef2f2", border: "1px solid #fecaca", fontSize: "11px", fontWeight: 700, color: "#991b1b", lineHeight: 1.35 } },
+                      `🚫 Route enters No-Entry Zone (${(routeResult.avoidedZones || []).map((z) => z.name).join(", ")}) for ${routeVehicleType}. Add a Bypass Waypoint to force detour.`
+                    )
                 )
             ),
 
@@ -1733,7 +2044,29 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               border: "none",
               boxShadow: "0 1px 6px rgba(0,0,0,0.2)"
             }
-          }, dropPinMode ? "Click Map..." : "📍 Drop Pin")
+          }, dropPinMode ? "Click Map..." : "📍 Drop Pin"),
+          h("button", {
+            type: "button",
+            onClick: () => {
+              setManageZonesOpen((v) => !v);
+              setZoneDrawMode("NONE");
+            },
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: manageZonesOpen ? "#dc2626" : "rgba(255,255,255,0.96)",
+              color: manageZonesOpen ? "#ffffff" : "#991b1b",
+              border: manageZonesOpen ? "1px solid #dc2626" : "1px solid #fecaca",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+            }
+          }, `🚫 No-Entry Zones (${noEntryZones.length})`)
         ),
         categoryFilter !== "ALL" && h(
           "div",
@@ -2402,6 +2735,190 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", paddingTop: "8px", borderTop: "1px solid #f1f5f9" } },
             h("button", { type: "button", onClick: () => setFormOpen(false), style: { padding: "8px 16px", borderRadius: "10px", backgroundColor: "#f1f5f9", color: "#334155", border: "none", fontWeight: 700, cursor: "pointer" } }, "Cancel"),
             h("button", { type: "submit", disabled: saving, style: { padding: "8px 16px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontWeight: 700, cursor: "pointer" } }, saving ? "Saving..." : "Save Location")
+          )
+        )
+      ),
+
+      manageZonesOpen && h(
+        "div",
+        {
+          style: {
+            position: "absolute",
+            top: isMobile ? "72px" : "68px",
+            right: isMobile ? "10px" : "16px",
+            bottom: isMobile ? "76px" : "16px",
+            width: isMobile ? "calc(100% - 20px)" : "360px",
+            zIndex: 1002,
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            boxShadow: "0 12px 32px rgba(0,0,0,0.22)",
+            border: "1px solid #e2e8f0",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden"
+          }
+        },
+        h("div", { style: { padding: "12px 14px", backgroundColor: "#fef2f2", borderBottom: "1px solid #fecaca", display: "flex", alignItems: "center", justifyContent: "space-between" } },
+          h("div", null,
+            h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#991b1b" } }, "🚫 No-Entry Zones Manager"),
+            h("div", { style: { fontSize: "10px", color: "#b91c1c" } }, "Hidden during normal map view · Active on Route Search")
+          ),
+          h("button", {
+            type: "button",
+            onClick: () => { setManageZonesOpen(false); setZoneDrawMode("NONE"); },
+            style: { width: "26px", height: "26px", borderRadius: "9999px", border: "none", backgroundColor: "#fee2e2", color: "#991b1b", fontWeight: 800, cursor: "pointer" }
+          }, "✕")
+        ),
+        h("form", {
+          onSubmit: handleSaveZone,
+          style: { padding: "12px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", flex: 1 }
+        },
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
+            h("button", {
+              type: "button",
+              onClick: () => {
+                setZoneForm((p) => ({ ...p, zone_type: "POLYGON" }));
+                setZoneDraftPin(null);
+                setZoneDrawMode(zoneDrawMode === "POLYGON" ? "NONE" : "POLYGON");
+              },
+              style: {
+                padding: "7px 8px",
+                borderRadius: "10px",
+                fontSize: "11px",
+                fontWeight: 700,
+                cursor: "pointer",
+                border: zoneForm.zone_type === "POLYGON" ? "1.5px solid #dc2626" : "1px solid #cbd5e1",
+                backgroundColor: zoneDrawMode === "POLYGON" ? "#dc2626" : zoneForm.zone_type === "POLYGON" ? "#fef2f2" : "#f8fafc",
+                color: zoneDrawMode === "POLYGON" ? "#ffffff" : "#991b1b"
+              }
+            }, zoneDrawMode === "POLYGON" ? `Drawing (${zoneDraftVerts.length} pts)...` : "⬠ Draw Polygon"),
+            h("button", {
+              type: "button",
+              onClick: () => {
+                setZoneForm((p) => ({ ...p, zone_type: "PIN" }));
+                setZoneDraftVerts([]);
+                setZoneDrawMode(zoneDrawMode === "PIN" ? "NONE" : "PIN");
+              },
+              style: {
+                padding: "7px 8px",
+                borderRadius: "10px",
+                fontSize: "11px",
+                fontWeight: 700,
+                cursor: "pointer",
+                border: zoneForm.zone_type === "PIN" ? "1.5px solid #dc2626" : "1px solid #cbd5e1",
+                backgroundColor: zoneDrawMode === "PIN" ? "#dc2626" : zoneForm.zone_type === "PIN" ? "#fef2f2" : "#f8fafc",
+                color: zoneDrawMode === "PIN" ? "#ffffff" : "#991b1b"
+              }
+            }, zoneDrawMode === "PIN" ? "Click Map for Pin..." : "📍 Drop No-Entry Pin")
+          ),
+          zoneForm.zone_type === "POLYGON" && zoneDraftVerts.length > 0 && h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", color: "#475569", backgroundColor: "#fff7ed", padding: "5px 8px", borderRadius: "8px", border: "1px solid #fed7aa" } },
+            h("span", null, `${zoneDraftVerts.length} vertices placed`),
+            h("div", { style: { display: "flex", gap: "6px" } },
+              h("button", { type: "button", onClick: () => setZoneDraftVerts((p) => p.slice(0, -1)), style: { border: "none", background: "#ffedd5", color: "#9a3412", borderRadius: "6px", padding: "2px 6px", fontSize: "10px", fontWeight: 700, cursor: "pointer" } }, "Undo"),
+              h("button", { type: "button", onClick: () => setZoneDraftVerts([]), style: { border: "none", background: "#fee2e2", color: "#991b1b", borderRadius: "6px", padding: "2px 6px", fontSize: "10px", fontWeight: 700, cursor: "pointer" } }, "Clear"),
+              zoneDrawMode === "POLYGON" && zoneDraftVerts.length >= 3 && h("button", { type: "button", onClick: () => setZoneDrawMode("NONE"), style: { border: "none", background: "#16a34a", color: "#fff", borderRadius: "6px", padding: "2px 6px", fontSize: "10px", fontWeight: 700, cursor: "pointer" } }, "Done")
+            )
+          ),
+          zoneForm.zone_type === "PIN" && h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "11px", color: "#475569", backgroundColor: "#f8fafc", padding: "6px 8px", borderRadius: "8px", border: "1px solid #e2e8f0" } },
+            h("span", null, zoneDraftPin ? `Pin: ${zoneDraftPin.lat.toFixed(4)}, ${zoneDraftPin.lng.toFixed(4)}` : "No pin placed yet"),
+            h("div", { style: { display: "flex", alignItems: "center", gap: "4px" } },
+              h("span", { style: { fontSize: "10px", fontWeight: 700 } }, "Radius(m):"),
+              h("input", {
+                type: "number",
+                min: 50,
+                max: 10000,
+                step: 50,
+                value: zoneForm.radius_meters,
+                onChange: (ev) => setZoneForm({ ...zoneForm, radius_meters: Number(ev.target.value) || 350 }),
+                style: { width: "68px", height: "26px", padding: "0 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px" }
+              })
+            )
+          ),
+          h("input", {
+            type: "text",
+            placeholder: "Zone Name (e.g., Uppal Flyover Heavy Ban)",
+            value: zoneForm.name,
+            onChange: (ev) => setZoneForm({ ...zoneForm, name: ev.target.value }),
+            style: { width: "100%", height: "32px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "12px", color: "#0f172a" }
+          }),
+          h("div", null,
+            h("div", { style: { fontSize: "10px", fontWeight: 700, color: "#64748b", marginBottom: "4px" } }, "Restricted Vehicles"),
+            h("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px" } },
+              VEHICLE_OPTIONS.map((vt) => {
+                const selected = zoneForm.restricted_vehicles.includes(vt);
+                return h("button", {
+                  key: vt,
+                  type: "button",
+                  onClick: () => {
+                    const next = selected
+                      ? zoneForm.restricted_vehicles.filter((x) => x !== vt)
+                      : [...zoneForm.restricted_vehicles, vt];
+                    setZoneForm({ ...zoneForm, restricted_vehicles: next });
+                  },
+                  style: {
+                    padding: "4px 8px",
+                    borderRadius: "9999px",
+                    fontSize: "10px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    border: selected ? "1px solid #dc2626" : "1px solid #cbd5e1",
+                    backgroundColor: selected ? "#dc2626" : "#f8fafc",
+                    color: selected ? "#ffffff" : "#334155"
+                  }
+                }, vt);
+              })
+            )
+          ),
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
+            h("input", {
+              type: "text",
+              placeholder: "Timing (24/7 Permanent)",
+              value: zoneForm.restriction_timing,
+              onChange: (ev) => setZoneForm({ ...zoneForm, restriction_timing: ev.target.value }),
+              style: { width: "100%", height: "30px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "11px", color: "#0f172a" }
+            }),
+            h("input", {
+              type: "text",
+              placeholder: "Reason (Low Bridge, Ban)",
+              value: zoneForm.reason,
+              onChange: (ev) => setZoneForm({ ...zoneForm, reason: ev.target.value }),
+              style: { width: "100%", height: "30px", padding: "0 8px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "11px", color: "#0f172a" }
+            })
+          ),
+          h("div", { style: { padding: "8px", borderRadius: "10px", backgroundColor: "#f0fdfa", border: "1px solid #99f6e4", display: "flex", flexDirection: "column", gap: "6px" } },
+            h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } },
+              h("span", { style: { fontSize: "10px", fontWeight: 800, color: "#0f766e" } }, "Optional Bypass Waypoint (e.g., ORR Exit)"),
+              h("button", {
+                type: "button",
+                onClick: () => setZoneDrawMode(zoneDrawMode === "BYPASS" ? "NONE" : "BYPASS"),
+                style: { border: "none", borderRadius: "6px", padding: "3px 8px", fontSize: "10px", fontWeight: 700, cursor: "pointer", backgroundColor: zoneDrawMode === "BYPASS" ? "#0f766e" : "#ccfbf1", color: zoneDrawMode === "BYPASS" ? "#ffffff" : "#0f766e" }
+              }, zoneDrawMode === "BYPASS" ? "Click Map..." : "📍 Pick on Map")
+            ),
+            h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px" } },
+              h("input", { type: "text", placeholder: "Bypass Lat", value: zoneForm.bypass_lat, onChange: (ev) => setZoneForm({ ...zoneForm, bypass_lat: ev.target.value }), style: { height: "26px", padding: "0 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px" } }),
+              h("input", { type: "text", placeholder: "Bypass Lng", value: zoneForm.bypass_lng, onChange: (ev) => setZoneForm({ ...zoneForm, bypass_lng: ev.target.value }), style: { height: "26px", padding: "0 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px" } })
+            ),
+            h("input", { type: "text", placeholder: "Bypass Label (e.g., ORR Exit 9)", value: zoneForm.bypass_label, onChange: (ev) => setZoneForm({ ...zoneForm, bypass_label: ev.target.value }), style: { height: "26px", padding: "0 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px" } })
+          ),
+          h("div", { style: { display: "flex", gap: "6px" } },
+            h("button", { type: "submit", disabled: zoneSaving, style: { flex: 1, height: "32px", borderRadius: "8px", border: "none", backgroundColor: "#dc2626", color: "#ffffff", fontSize: "12px", fontWeight: 700, cursor: "pointer" } }, zoneSaving ? "Saving..." : editingZoneId ? "Update Zone" : "Save No-Entry Zone"),
+            editingZoneId && h("button", { type: "button", onClick: resetZoneDraft, style: { height: "32px", padding: "0 10px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#334155", fontSize: "11px", fontWeight: 700, cursor: "pointer" } }, "New")
+          ),
+          h("div", { style: { borderTop: "1px solid #e2e8f0", paddingTop: "8px", display: "flex", flexDirection: "column", gap: "6px" } },
+            h("div", { style: { fontSize: "11px", fontWeight: 800, color: "#334155" } }, `Saved Zones (${noEntryZones.length})`),
+            noEntryZones.length === 0 && h("div", { style: { fontSize: "11px", color: "#94a3b8" } }, "No saved No-Entry zones yet."),
+            noEntryZones.map((z) =>
+              h("div", { key: z.id, style: { padding: "7px 8px", borderRadius: "8px", border: "1px solid #e2e8f0", backgroundColor: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" } },
+                h("div", { style: { minWidth: 0, flex: 1 } },
+                  h("div", { style: { fontSize: "11px", fontWeight: 700, color: "#0f172a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, `${z.zone_type === "POLYGON" ? "⬠" : "📍"} ${z.name}`),
+                  h("div", { style: { fontSize: "10px", color: "#64748b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, `${(z.restricted_vehicles || []).join(", ")} · ${z.restriction_timing || "24/7"}`)
+                ),
+                h("div", { style: { display: "flex", gap: "4px", flexShrink: 0 } },
+                  h("button", { type: "button", onClick: () => handleEditZone(z), style: { border: "1px solid #cbd5e1", background: "#fff", color: "#1e293b", borderRadius: "6px", padding: "2px 6px", fontSize: "10px", fontWeight: 700, cursor: "pointer" } }, "Edit"),
+                  h("button", { type: "button", onClick: () => handleDeleteZone(z.id), style: { border: "1px solid #fecaca", background: "#fef2f2", color: "#dc2626", borderRadius: "6px", padding: "2px 6px", fontSize: "10px", fontWeight: 700, cursor: "pointer" } }, "Del")
+                )
+              )
+            )
           )
         )
       )

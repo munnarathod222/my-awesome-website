@@ -6,6 +6,8 @@ import { getWorkforceDb } from './supabaseWorkforceClient.js';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 import { withTtlCache, invalidateTtlPrefix } from '../utils/ttlCache.js';
+import { listNoEntryZones } from './noEntryZonesService.js';
+import { decodePolyline, findHitZones } from '../utils/routeZoneGeometry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -938,7 +940,106 @@ function haversineKm(a, b) {
   return 2 * R * Math.atan2(Math.sqrt(s1), Math.sqrt(1 - s1));
 }
 
-export async function getDrivingDirections(waypoints = []) {
+async function fetchCandidateRoutes(waypoints = [], { allowAlternatives = true } = {}) {
+  const googleKey = String(process.env.GOOGLE_MAPS_API_KEY || '').trim();
+  if (googleKey && waypoints.length >= 2) {
+    try {
+      const origin = { location: { latLng: { latitude: waypoints[0].lat, longitude: waypoints[0].lng } } };
+      const destination = { location: { latLng: { latitude: waypoints[waypoints.length - 1].lat, longitude: waypoints[waypoints.length - 1].lng } } };
+      const intermediates = waypoints.slice(1, -1).map((w) => ({
+        location: { latLng: { latitude: w.lat, longitude: w.lng } },
+        via: true,
+      }));
+      const resp = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': googleKey,
+          'X-Goog-FieldMask': 'routes.description,routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration',
+        },
+        body: JSON.stringify({
+          origin,
+          destination,
+          ...(intermediates.length > 0 ? { intermediates } : {}),
+          travelMode: 'DRIVE',
+          routingPreference: 'TRAFFIC_AWARE_OPTIMAL',
+          computeAlternativeRoutes: Boolean(allowAlternatives && intermediates.length === 0),
+          routeModifiers: { avoidFerries: true },
+          regionCode: 'IN',
+          units: 'METRIC',
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (resp.ok) {
+        const json = await resp.json();
+        const routes = Array.isArray(json.routes) ? json.routes : [];
+        const parsed = routes
+          .map((r) => {
+            const geometry = decodePolyline(r.polyline?.encodedPolyline || '');
+            if (geometry.length < 2) return null;
+            const meters = Number(r.distanceMeters || 0);
+            const secs = parseInt(String(r.duration || '0s').replace(/[^0-9]/g, ''), 10) || 0;
+            return {
+              provider: 'google',
+              description: r.description || '',
+              distanceKm: Math.round((meters / 1000) * 10) / 10,
+              durationMins: Math.max(1, Math.round(secs / 60)),
+              geometry,
+              legs: (r.legs || []).map((leg) => ({
+                distanceKm: Math.round(((Number(leg.distanceMeters || 0)) / 1000) * 10) / 10,
+                durationMins: Math.max(1, Math.round((parseInt(String(leg.duration || '0s').replace(/[^0-9]/g, ''), 10) || 0) / 60)),
+              })),
+            };
+          })
+          .filter(Boolean);
+        if (parsed.length > 0) return parsed;
+      }
+    } catch (_) {}
+  }
+
+  try {
+    const coordsStr = waypoints.map((w) => `${w.lng},${w.lat}`).join(';');
+    const altParam = allowAlternatives && waypoints.length === 2 ? '&alternatives=3' : '';
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=false${altParam}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    if (res.ok) {
+      const data = await res.json();
+      const routes = Array.isArray(data?.routes) ? data.routes : [];
+      const parsed = routes
+        .filter((r) => r?.geometry?.coordinates?.length >= 2)
+        .map((route) => ({
+          provider: 'osrm',
+          description: '',
+          distanceKm: Math.round((route.distance / 1000) * 10) / 10,
+          durationMins: Math.max(1, Math.round(route.duration / 60)),
+          geometry: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+          legs: (route.legs || []).map((leg) => ({
+            distanceKm: Math.round((leg.distance / 1000) * 10) / 10,
+            durationMins: Math.max(1, Math.round(leg.duration / 60)),
+          })),
+        }));
+      if (parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+
+  let totalKm = 0;
+  const legs = [];
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const km = Math.round(haversineKm(waypoints[i], waypoints[i + 1]) * 1.18 * 10) / 10;
+    totalKm += km;
+    legs.push({ distanceKm: km, durationMins: Math.round((km / 48) * 60) });
+  }
+  return [{
+    provider: 'estimate',
+    description: '',
+    distanceKm: Math.round(totalKm * 10) / 10,
+    durationMins: Math.round((totalKm / 48) * 60),
+    geometry: waypoints.map((w) => [w.lat, w.lng]),
+    legs,
+  }];
+}
+
+export async function getDrivingDirections(waypoints = [], { vehicleType = '32ft SXL' } = {}) {
   const valid = (Array.isArray(waypoints) ? waypoints : [])
     .map((w) => ({ name: String(w.name || '').trim(), lat: Number(w.lat), lng: Number(w.lng) }))
     .filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
@@ -948,42 +1049,122 @@ export async function getDrivingDirections(waypoints = []) {
     throw err;
   }
 
-  try {
-    const coordsStr = valid.map((w) => `${w.lng},${w.lat}`).join(';');
-    const url = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=false`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-    if (res.ok) {
-      const data = await res.json();
-      const route = data?.routes?.[0];
-      if (route?.geometry?.coordinates?.length >= 2) {
-        return {
-          provider: 'osrm',
-          distanceKm: Math.round((route.distance / 1000) * 10) / 10,
-          durationMins: Math.round(route.duration / 60),
-          geometry: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
-          legs: (route.legs || []).map((leg) => ({
-            distanceKm: Math.round((leg.distance / 1000) * 10) / 10,
-            durationMins: Math.round(leg.duration / 60),
-          })),
-        };
+  const activeZones = await listNoEntryZones({ vehicleType }).catch(() => []);
+  const candidates = await fetchCandidateRoutes(valid, { allowAlternatives: true });
+  const evaluated = candidates.map((route, idx) => {
+    const hitZones = findHitZones(route.geometry, activeZones);
+    return { ...route, candidateIndex: idx, hitZones };
+  });
+
+  const cleanRoute = evaluated.find((r) => r.hitZones.length === 0);
+  const primaryRoute = evaluated[0];
+  const summarizeZone = (z) => ({
+    id: z.id,
+    name: z.name,
+    zone_type: z.zone_type,
+    reason: z.reason,
+    restriction_timing: z.restriction_timing,
+  });
+
+  if (cleanRoute && cleanRoute.candidateIndex === 0) {
+    return {
+      ...cleanRoute,
+      vehicleType,
+      rerouted: false,
+      reroutedViaBypass: false,
+      allRoutesBlocked: false,
+      avoidedZones: [],
+      blockedRoutes: [],
+      activeZones,
+    };
+  }
+
+  if (cleanRoute && cleanRoute.candidateIndex > 0) {
+    const blocked = evaluated.filter((r) => r.hitZones.length > 0).map((r) => ({
+      distanceKm: r.distanceKm,
+      durationMins: r.durationMins,
+      geometry: r.geometry,
+      hitZones: r.hitZones.map(summarizeZone),
+    }));
+    const avoidedMap = new Map();
+    primaryRoute.hitZones.forEach((z) => avoidedMap.set(z.id, summarizeZone(z)));
+    return {
+      ...cleanRoute,
+      vehicleType,
+      rerouted: true,
+      reroutedViaBypass: false,
+      allRoutesBlocked: false,
+      detourDeltaKm: Math.round((cleanRoute.distanceKm - primaryRoute.distanceKm) * 10) / 10,
+      avoidedZones: Array.from(avoidedMap.values()),
+      blockedRoutes: blocked,
+      activeZones,
+    };
+  }
+
+  // All returned candidate routes hit at least one No-Entry zone -> check for bypass_waypoint(s)
+  const bypassPoints = [];
+  const seenBypass = new Set();
+  const hitZonesAll = [];
+  for (const r of evaluated) {
+    for (const z of r.hitZones) {
+      hitZonesAll.push(z);
+      const bp = z.bypass_waypoint;
+      if (bp && Number.isFinite(Number(bp.lat)) && Number.isFinite(Number(bp.lng))) {
+        const key = `${Number(bp.lat).toFixed(4)},${Number(bp.lng).toFixed(4)}`;
+        if (!seenBypass.has(key)) {
+          seenBypass.add(key);
+          bypassPoints.push({
+            name: bp.label || `Bypass (${z.name})`,
+            lat: Number(bp.lat),
+            lng: Number(bp.lng),
+          });
+        }
       }
     }
-  } catch (_) {}
-
-  // Haversine fallback
-  let totalKm = 0;
-  const legs = [];
-  for (let i = 0; i < valid.length - 1; i++) {
-    const km = Math.round(haversineKm(valid[i], valid[i + 1]) * 1.18 * 10) / 10;
-    totalKm += km;
-    legs.push({ distanceKm: km, durationMins: Math.round((km / 48) * 60) });
   }
+
+  if (bypassPoints.length > 0) {
+    const detourWps = [valid[0], ...bypassPoints, ...valid.slice(1)];
+    const detourCandidates = await fetchCandidateRoutes(detourWps, { allowAlternatives: false });
+    const bestDetour = detourCandidates[0];
+    const detourHits = findHitZones(bestDetour.geometry, activeZones);
+    const avoidedMap = new Map();
+    hitZonesAll.forEach((z) => avoidedMap.set(z.id, summarizeZone(z)));
+    return {
+      ...bestDetour,
+      vehicleType,
+      rerouted: true,
+      reroutedViaBypass: true,
+      bypassLabels: bypassPoints.map((b) => b.name),
+      allRoutesBlocked: detourHits.length > 0,
+      detourDeltaKm: Math.round((bestDetour.distanceKm - primaryRoute.distanceKm) * 10) / 10,
+      avoidedZones: Array.from(avoidedMap.values()),
+      blockedRoutes: evaluated.map((r) => ({
+        distanceKm: r.distanceKm,
+        durationMins: r.durationMins,
+        geometry: r.geometry,
+        hitZones: r.hitZones.map(summarizeZone),
+      })),
+      activeZones,
+    };
+  }
+
+  const avoidedMap = new Map();
+  primaryRoute.hitZones.forEach((z) => avoidedMap.set(z.id, summarizeZone(z)));
   return {
-    provider: 'estimate',
-    distanceKm: Math.round(totalKm * 10) / 10,
-    durationMins: Math.round((totalKm / 48) * 60),
-    geometry: valid.map((w) => [w.lat, w.lng]),
-    legs,
+    ...primaryRoute,
+    vehicleType,
+    rerouted: false,
+    reroutedViaBypass: false,
+    allRoutesBlocked: true,
+    avoidedZones: Array.from(avoidedMap.values()),
+    blockedRoutes: [{
+      distanceKm: primaryRoute.distanceKm,
+      durationMins: primaryRoute.durationMins,
+      geometry: primaryRoute.geometry,
+      hitZones: primaryRoute.hitZones.map(summarizeZone),
+    }],
+    activeZones,
   };
 }
 

@@ -11,6 +11,12 @@ import {
   syncLocationsFromRoutes,
   getVendorHistory,
 } from '../services/locationsService.js';
+import {
+  listNoEntryZones,
+  createNoEntryZone,
+  updateNoEntryZone,
+  deleteNoEntryZone,
+} from '../services/noEntryZonesService.js';
 import { requireVerifiedWorkforceAuth } from '../middleware/workforceAuth.js';
 
 const router = express.Router();
@@ -72,9 +78,47 @@ router.get('/autocomplete', async (req, res) => {
   }
 });
 
+router.get('/no-entry-zones', async (req, res) => {
+  try {
+    const data = await listNoEntryZones({ vehicleType: req.query.vehicleType || '' });
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/no-entry-zones', async (req, res) => {
+  try {
+    const created = await createNoEntryZone(req.body || {});
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/no-entry-zones/:id', async (req, res) => {
+  try {
+    const updated = await updateNoEntryZone(req.params.id, req.body || {});
+    return res.json({ success: true, data: updated });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/no-entry-zones/:id', async (req, res) => {
+  try {
+    const out = await deleteNoEntryZone(req.params.id);
+    return res.json({ success: true, ...out });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, error: err.message });
+  }
+});
+
 router.post('/directions', async (req, res) => {
   try {
-    const data = await getDrivingDirections(req.body?.waypoints || []);
+    const data = await getDrivingDirections(req.body?.waypoints || [], {
+      vehicleType: req.body?.vehicleType || '32ft SXL',
+    });
     return res.json({ success: true, data });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ success: false, error: err.message });
