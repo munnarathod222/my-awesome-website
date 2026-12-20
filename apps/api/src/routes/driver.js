@@ -624,6 +624,95 @@ router.post('/employee-documents/:id', uploadDocFiles.array('files', 10), async 
   } catch (err) {
     logger.error('Failed to update employee document via API:', err?.data || err.message);
     return res.status(400).json({ success: false, error: err?.data?.message || err.message, details: err?.data?.data });
+
+/**
+ * POST /api/driver/accident-reports
+ * Create a driver accident report with photo uploads via superuser PocketBase client.
+ */
+router.post('/accident-reports', uploadDocFiles.array('image_urls', 10), async (req, res) => {
+  try {
+    const { employee_id, truck_id, accident_date, description, damage_cost, fined_to_employee, trip_id } = req.body || {};
+    if (!employee_id || !truck_id) {
+      return res.status(400).json({ success: false, error: 'Driver (employee_id) and Truck (truck_id) are required' });
+    }
+    const formData = new FormData();
+    formData.append('employee_id', employee_id);
+    formData.append('truck_id', truck_id);
+    formData.append('accident_date', accident_date || new Date().toISOString());
+    formData.append('description', description || '');
+    formData.append('damage_cost', String(Number(damage_cost) || 0));
+    formData.append('fined_to_employee', fined_to_employee === 'true' || fined_to_employee === true ? 'true' : 'false');
+    if (trip_id) formData.append('trip_id', trip_id);
+
+    if (req.files && req.files.length > 0) {
+      req.files.forEach(file => {
+        const fileObj = typeof File !== 'undefined'
+          ? new File([file.buffer], file.originalname, { type: file.mimetype })
+          : new Blob([file.buffer], { type: file.mimetype });
+        formData.append('image_urls', fileObj, file.originalname);
+      });
+    }
+
+    const record = await pb.collection('driver_accident_reports').create(formData, { $autoCancel: false });
+    logger.info(`Accident report created via backend API: ${record.id}`);
+    return res.json({ success: true, record });
+  } catch (err) {
+    logger.error('Failed to create accident report via API:', err?.data || err.message);
+    return res.status(400).json({ success: false, error: err?.data?.message || err.message, details: err?.data?.data });
+  }
+});
+
+/**
+ * POST /api/driver/accident-reports/:id
+ * Update a driver accident report with photo uploads via superuser PocketBase client.
+ */
+router.post('/accident-reports/:id', uploadDocFiles.array('image_urls', 10), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { employee_id, truck_id, accident_date, description, damage_cost, fined_to_employee, trip_id } = req.body || {};
+    const formData = new FormData();
+    if (employee_id) formData.append('employee_id', employee_id);
+    if (truck_id) formData.append('truck_id', truck_id);
+    if (accident_date) formData.append('accident_date', accident_date);
+    if (description !== undefined) formData.append('description', description);
+    if (damage_cost !== undefined) formData.append('damage_cost', String(Number(damage_cost) || 0));
+    if (fined_to_employee !== undefined) {
+      formData.append('fined_to_employee', fined_to_employee === 'true' || fined_to_employee === true ? 'true' : 'false');
+    }
+    if (trip_id !== undefined) formData.append('trip_id', trip_id);
+
+    if (req.files && req.files.length > 0) {
+      req.files.forEach(file => {
+        const fileObj = typeof File !== 'undefined'
+          ? new File([file.buffer], file.originalname, { type: file.mimetype })
+          : new Blob([file.buffer], { type: file.mimetype });
+        formData.append('image_urls', fileObj, file.originalname);
+      });
+    }
+
+    const record = await pb.collection('driver_accident_reports').update(id, formData, { $autoCancel: false });
+    logger.info(`Accident report updated via backend API: ${record.id}`);
+    return res.json({ success: true, record });
+  } catch (err) {
+    logger.error('Failed to update accident report via API:', err?.data || err.message);
+    return res.status(400).json({ success: false, error: err?.data?.message || err.message, details: err?.data?.data });
+  }
+});
+
+/**
+ * DELETE /api/driver/accident-reports/:id
+ */
+router.delete('/accident-reports/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    await pb.collection('driver_accident_reports').delete(id, { $autoCancel: false });
+    logger.info(`Accident report deleted via backend API: ${id}`);
+    return res.json({ success: true });
+  } catch (err) {
+    logger.error('Failed to delete accident report via API:', err?.data || err.message);
+    return res.status(400).json({ success: false, error: err?.data?.message || err.message });
+  }
+});
   }
 });
 
