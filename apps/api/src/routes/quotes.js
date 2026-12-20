@@ -1,4 +1,7 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import pb from '../utils/pocketbaseClient.js';
@@ -757,6 +760,110 @@ router.post('/respond', async (req, res) => {
   } catch (err) {
     logger.error('[QuoteRespond Error] ' + err.message);
     return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+const __qFilename = fileURLToPath(import.meta.url);
+const __qDirname = path.dirname(__qFilename);
+const CORRIDOR_RATES_FILE = path.resolve(__qDirname, '../../../../data/public_corridor_rates.json');
+const CORRIDOR_RATES_KEY = 'jbc_public_corridor_rates_v1';
+
+async function readCorridorRatesList() {
+  try {
+    const rec = await pb.collection('company_settings')
+      .getFirstListItem(`key="${CORRIDOR_RATES_KEY}"`, { $autoCancel: false })
+      .catch(() => null);
+    if (rec) {
+      const raw = rec.value || rec.setting_value || '[]';
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  try {
+    if (fs.existsSync(CORRIDOR_RATES_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(CORRIDOR_RATES_FILE, 'utf8'));
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+async function writeCorridorRatesList(list) {
+  try {
+    fs.mkdirSync(path.dirname(CORRIDOR_RATES_FILE), { recursive: true });
+    fs.writeFileSync(CORRIDOR_RATES_FILE, JSON.stringify(list || [], null, 2), 'utf8');
+  } catch (_) {}
+  try {
+    const jsonVal = JSON.stringify(list || []);
+    const existing = await pb.collection('company_settings')
+      .getFirstListItem(`key="${CORRIDOR_RATES_KEY}"`, { $autoCancel: false })
+      .catch(() => null);
+    if (existing) {
+      await pb.collection('company_settings').update(existing.id, { value: jsonVal }, { $autoCancel: false });
+    } else {
+      await pb.collection('company_settings').create({ key: CORRIDOR_RATES_KEY, value: jsonVal }, { $autoCancel: false });
+    }
+  } catch (err) {
+    logger.warn('[CorridorRates] Settings write warning: ' + err.message);
+  }
+}
+
+router.get('/public-corridor-rates', async (req, res) => {
+  try {
+    const corridors = await readCorridorRatesList();
+    return res.json({ success: true, corridors });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/public-corridor-rates', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const origin = String(b.origin || '').trim();
+    const destination = String(b.destination || '').trim();
+    if (!origin || !destination) {
+      return res.status(400).json({ success: false, error: 'Origin and Destination are required.' });
+    }
+    const list = await readCorridorRatesList();
+    const id = String(b.id || `cr_${Date.now().toString(36)}`);
+    const cleanRates = {};
+    const keys = ['mxl_32', 'sxl_32', 'c_20_24', 'open_19', 'tyre_10', 'tyre_12'];
+    for (const k of keys) {
+      const r = b.rates?.[k] || {};
+      const priceNum = Number(r.price);
+      cleanRates[k] = {
+        price: Number.isFinite(priceNum) && priceNum > 0 ? Math.round(priceNum) : 0,
+        range_text: String(r.range_text || '').trim(),
+      };
+    }
+    const item = {
+      id,
+      origin,
+      destination,
+      distance_km: Math.max(0, Math.round(Number(b.distance_km || 0) || 0)),
+      is_featured: b.is_featured !== undefined ? Boolean(b.is_featured) : true,
+      rates: cleanRates,
+      updated: new Date().toISOString(),
+    };
+    const idx = list.findIndex((x) => String(x.id) === id);
+    if (idx >= 0) list[idx] = item;
+    else list.unshift(item);
+    await writeCorridorRatesList(list);
+    return res.json({ success: true, corridor: item, corridors: list });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/public-corridor-rates/:id', async (req, res) => {
+  try {
+    const list = await readCorridorRatesList();
+    const next = list.filter((x) => String(x.id) !== String(req.params.id));
+    await writeCorridorRatesList(next);
+    return res.json({ success: true, corridors: next });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
