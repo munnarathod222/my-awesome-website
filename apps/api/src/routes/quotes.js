@@ -766,16 +766,23 @@ router.post('/respond', async (req, res) => {
 const __qFilename = fileURLToPath(import.meta.url);
 const __qDirname = path.dirname(__qFilename);
 const CORRIDOR_RATES_FILE = path.resolve(__qDirname, '../../../../data/public_corridor_rates.json');
-const CORRIDOR_RATES_KEY = 'jbc_public_corridor_rates_v1';
+const CORRIDOR_RATES_PB_ID = 'pubcorridorrate';
+const CORRIDOR_RATES_NAME = 'PUBLIC_CORRIDOR_RATES_V1';
 
 async function readCorridorRatesList() {
   try {
-    const rec = await pb.collection('company_settings')
-      .getFirstListItem(`key="${CORRIDOR_RATES_KEY}"`, { $autoCancel: false })
-      .catch(() => null);
-    if (rec) {
-      const raw = rec.value || rec.setting_value || '[]';
-      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    let rec = null;
+    try {
+      rec = await pb.collection('company_settings').getOne(CORRIDOR_RATES_PB_ID, { $autoCancel: false });
+    } catch (_) {
+      rec = await pb.collection('company_settings')
+        .getFirstListItem(`company_name="${CORRIDOR_RATES_NAME}"`, { $autoCancel: false })
+        .catch(() => null);
+    }
+    if (rec && rec.company_docs_json) {
+      const parsed = typeof rec.company_docs_json === 'string'
+        ? JSON.parse(rec.company_docs_json)
+        : rec.company_docs_json;
       if (Array.isArray(parsed)) return parsed;
     }
   } catch (_) {}
@@ -789,20 +796,32 @@ async function readCorridorRatesList() {
 }
 
 async function writeCorridorRatesList(list) {
+  const jsonVal = JSON.stringify(list || []);
   try {
     fs.mkdirSync(path.dirname(CORRIDOR_RATES_FILE), { recursive: true });
-    fs.writeFileSync(CORRIDOR_RATES_FILE, JSON.stringify(list || [], null, 2), 'utf8');
+    fs.writeFileSync(CORRIDOR_RATES_FILE, jsonVal, 'utf8');
   } catch (_) {}
   try {
-    const jsonVal = JSON.stringify(list || []);
-    const existing = await pb.collection('company_settings')
-      .getFirstListItem(`key="${CORRIDOR_RATES_KEY}"`, { $autoCancel: false })
-      .catch(() => null);
-    if (existing) {
-      await pb.collection('company_settings').update(existing.id, { value: jsonVal }, { $autoCancel: false });
-    } else {
-      await pb.collection('company_settings').create({ key: CORRIDOR_RATES_KEY, value: jsonVal }, { $autoCancel: false });
+    try {
+      await pb.collection('company_settings').update(CORRIDOR_RATES_PB_ID, {
+        company_name: CORRIDOR_RATES_NAME,
+        company_docs_json: jsonVal,
+      }, { $autoCancel: false });
+    } catch (_) {
+      const existing = await pb.collection('company_settings')
+        .getFirstListItem(`company_name="${CORRIDOR_RATES_NAME}"`, { $autoCancel: false })
+        .catch(() => null);
+      if (existing) {
+        await pb.collection('company_settings').update(existing.id, { company_docs_json: jsonVal }, { $autoCancel: false });
+      } else {
+        await pb.collection('company_settings').create({
+          id: CORRIDOR_RATES_PB_ID,
+          company_name: CORRIDOR_RATES_NAME,
+          company_docs_json: jsonVal,
+        }, { $autoCancel: false });
+      }
     }
+    if (global.triggerDebouncedCloudSync) global.triggerDebouncedCloudSync(1000);
   } catch (err) {
     logger.warn('[CorridorRates] Settings write warning: ' + err.message);
   }
