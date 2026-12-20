@@ -1033,22 +1033,66 @@ function LorryReceiptsPodHubPage() {
             amount: chargesAmt,
             date: expDateIso,
             category: "Regular",
-            subcategory: "Courier / POD",
+            subcategory: "Utilities",
             description: `POD Courier (${courierForm.partner})${awbTrimmed ? " - AWB " + awbTrimmed : ""}${tripTag ? " [" + tripTag + "]" : ""}`,
             payment_method: courierForm.paymentMethod || "Cash",
             status: "Approved",
-            truck_id: courierModalTrip.truck_id || "",
+            ...(courierModalTrip.truck_id && courierModalTrip.truck_id !== "none" ? { truck_id: courierModalTrip.truck_id } : {}),
             notes: `${refKey}${courierForm.notes.trim() ? " " + courierForm.notes.trim() : ""}`
           };
           const existingExp = await pb.collection("expenses").getList(1, 1, { filter: `notes ~ "${refKey}"`, $autoCancel: false }).catch(() => ({ items: [] }));
+          let savedExp = null;
           if (existingExp.items && existingExp.items.length > 0) {
-            await pb.collection("expenses").update(existingExp.items[0].id, expPayload, { $autoCancel: false });
+            const eid = existingExp.items[0].id;
+            const apiRes = await fetch(`/api/driver/update-expense/${eid}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(expPayload)
+            }).catch(() => null);
+            if (apiRes && apiRes.ok) {
+              const aj = await apiRes.json().catch(() => null);
+              savedExp = aj?.record || { id: eid };
+            } else {
+              savedExp = await pb.collection("expenses").update(eid, expPayload, { $autoCancel: false });
+            }
           } else {
-            await pb.collection("expenses").create(expPayload, { $autoCancel: false });
+            const apiRes = await fetch("/api/driver/create-expense", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(expPayload)
+            }).catch(() => null);
+            if (apiRes && apiRes.ok) {
+              const aj = await apiRes.json().catch(() => null);
+              savedExp = aj?.record || null;
+            }
+            if (!savedExp) {
+              savedExp = await pb.collection("expenses").create(expPayload, { $autoCancel: false });
+            }
+          }
+          if (savedExp?.id) {
+            try {
+              const cbPayload = {
+                date: expDateIso,
+                description: expPayload.description,
+                amount: chargesAmt,
+                transaction_type: "Expense",
+                category: "Regular - Utilities",
+                reference_id: savedExp.id,
+                reference_type: "expense",
+                status: "Completed"
+              };
+              const cbList = await pb.collection("cashbook").getFullList({ filter: `reference_id="${savedExp.id}"`, $autoCancel: false }).catch(() => []);
+              if (cbList.length > 0) {
+                await pb.collection("cashbook").update(cbList[0].id, cbPayload, { $autoCancel: false });
+              } else {
+                await pb.collection("cashbook").create(cbPayload, { $autoCancel: false });
+              }
+            } catch (_) {}
           }
           expenseLogged = true;
         } catch (expErr) {
           console.warn("Courier expense auto-sync notice:", expErr?.message || expErr);
+          toast.error("Courier saved, but Expense log failed: " + (expErr?.message || "Check Expenses"));
         }
       }
       const idSet = new Set(targetIds);
