@@ -140,23 +140,45 @@ function formatDurationMins(mins) {
   return `${rem} min`;
 }
 
-function computeOpenStatus(operatingHours) {
+function computeOpenStatus(operatingHours, is24x7 = false) {
+  if (is24x7) {
+    return { isOpen: true, state: "open", label: "Open 24/7", detail: "Open 24 Hours", color: "#10b981", bg: "#ecfdf5", text: "#047857" };
+  }
   const hrs = operatingHours || DEFAULT_HOURS;
   const now = new Date();
-  const dayKey = DAYS[now.getDay()].key;
+  const dayIdx = now.getDay();
+  const dayKey = DAYS[dayIdx].key;
   const today = hrs[dayKey];
+  const curMins = now.getHours() * 60 + now.getMinutes();
+
+  const findNextOpen = () => {
+    for (let offset = 1; offset <= 7; offset++) {
+      const nextDay = DAYS[(dayIdx + offset) % 7];
+      const cfg = hrs[nextDay.key];
+      if (cfg && !cfg.closed) {
+        return offset === 1 ? `Tomorrow ${cfg.open || "09:00"}` : `${nextDay.label} ${cfg.open || "09:00"}`;
+      }
+    }
+    return "09:00";
+  };
+
   if (!today || today.closed) {
-    return { isOpen: false, label: "Closed Today", detail: "Closed on " + DAYS[now.getDay()].label };
+    const nextOpen = findNextOpen();
+    return { isOpen: false, state: "closed", label: `Closed · Opens ${nextOpen}`, detail: "Closed on " + DAYS[dayIdx].label, color: "#f43f5e", bg: "#fff1f2", text: "#be123c" };
   }
   const [oh, om] = String(today.open || "09:00").split(":").map(Number);
   const [ch, cm] = String(today.close || "19:00").split(":").map(Number);
-  const curMins = now.getHours() * 60 + now.getMinutes();
   const openMins = (oh || 0) * 60 + (om || 0);
   const closeMins = (ch || 0) * 60 + (cm || 0);
   if (curMins >= openMins && curMins < closeMins) {
-    return { isOpen: true, label: "Open Now", detail: `Closes ${today.close}` };
+    const minsLeft = closeMins - curMins;
+    if (minsLeft <= 45) {
+      return { isOpen: true, state: "closing_soon", label: `Closes in ${minsLeft} mins`, detail: `Closes ${today.close}`, color: "#f59e0b", bg: "#fffbeb", text: "#b45309" };
+    }
+    return { isOpen: true, state: "open", label: "Open Now", detail: `Closes ${today.close}`, color: "#10b981", bg: "#ecfdf5", text: "#047857" };
   }
-  return { isOpen: false, label: "Closed Now", detail: `Opens ${today.open}` };
+  const nextOpen = curMins < openMins ? (today.open || "09:00") : findNextOpen();
+  return { isOpen: false, state: "closed", label: `Closed · Opens ${nextOpen}`, detail: `Opens ${nextOpen}`, color: "#f43f5e", bg: "#fff1f2", text: "#be123c" };
 }
 
 function highlightPrefix(text, query) {
@@ -199,6 +221,11 @@ function loadLeaflet() {
         .jbc-pin-wrap:hover .jbc-pin-2026{transform:translateY(-3px) scale(1.12);box-shadow:0 12px 26px rgba(15,23,42,0.36);}
         .jbc-pin-label{position:absolute;top:42px;left:50%;transform:translateX(-50%);padding:2px 8px;border-radius:8px;background:rgba(15,23,42,0.92);color:#fff;font-size:10px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .15s ease;box-shadow:0 4px 12px rgba(0,0,0,0.25);}
         .jbc-pin-wrap:hover .jbc-pin-label{opacity:1;}
+        @keyframes jbcStatusPulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,0.65);}70%{box-shadow:0 0 0 7px rgba(16,185,129,0);}100%{box-shadow:0 0 0 0 rgba(16,185,129,0);}}
+        @keyframes jbcAmberPulse{0%{box-shadow:0 0 0 0 rgba(245,158,11,0.65);}70%{box-shadow:0 0 0 7px rgba(245,158,11,0);}100%{box-shadow:0 0 0 0 rgba(245,158,11,0);}}
+        .jbc-status-dot{position:absolute;top:-2px;right:-2px;width:11px;height:11px;border-radius:9999px;border:2px solid #ffffff;box-shadow:0 1px 3px rgba(0,0,0,0.3);}
+        .jbc-status-pulse-open{animation:jbcStatusPulse 2s infinite;}
+        .jbc-status-pulse-amber{animation:jbcAmberPulse 1.6s infinite;}
         .jbc-cluster-2026{display:flex;align-items:center;justify-content:center;border-radius:9999px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff;font-weight:800;font-size:13px;border:2.5px solid #fff;box-shadow:0 8px 22px rgba(15,23,42,0.4);transition:transform .18s cubic-bezier(.22,1,.36,1);}
         .jbc-cluster-2026:hover{transform:scale(1.1);}
         .jbc-loc-modal input:not([type="checkbox"]):not([type="radio"]),.jbc-loc-modal select,.jbc-loc-modal textarea,.jbc-loc-surface input:not([type="checkbox"]):not([type="radio"]),.jbc-loc-surface select,.jbc-loc-surface textarea{background-color:#ffffff !important;color:#0f172a !important;border:1px solid #cbd5e1 !important;color-scheme:light;}
@@ -329,15 +356,15 @@ function makeDivPin(L, locOrCat, label = "") {
   const meta = resolveLocMeta(locObj);
   const accent = PARENT_ACCENT[meta.parent_category] || "#2563eb";
   const safeName = String(label || locObj.name || meta.sub_category || "").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  const badge24 = locObj.is_24x7
-    ? `<span style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:9999px;background:#10b981;border:2px solid #ffffff;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></span>`
-    : "";
+  const st = computeOpenStatus(locObj.operating_hours, Boolean(locObj.is_24x7));
+  const pulseCls = st.state === "open" ? "jbc-status-pulse-open" : st.state === "closing_soon" ? "jbc-status-pulse-amber" : "";
+  const statusDot = `<span class="jbc-status-dot ${pulseCls}" style="background:${st.color};" title="${st.label}"></span>`;
   const html =
     `<div class="jbc-pin-wrap">` +
       `<div class="jbc-pin-2026" style="border-color:${accent}33;background:linear-gradient(145deg,#ffffff 0%,${accent}14 100%);">` +
         `<img src="${meta.icon}" alt="${meta.sub_category}" style="width:24px;height:24px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(15,23,42,0.18));" />` +
       `</div>` +
-      badge24 +
+      statusDot +
       (safeName ? `<span class="jbc-pin-label">${safeName}</span>` : "") +
     `</div>`;
   return L.divIcon({
@@ -402,6 +429,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [locations, setLocations] = d.useState([]);
   const [categoryFilter, setCategoryFilter] = d.useState("FREIGHT_SITE");
   const [subCategoryFilter, setSubCategoryFilter] = d.useState("ALL");
+  const [openNowOnly, setOpenNowOnly] = d.useState(false);
+  const [liveTick, setLiveTick] = d.useState(0);
   const [floatingLoc, setFloatingLoc] = d.useState(null);
   const [loadContactMenuOpen, setLoadContactMenuOpen] = d.useState(false);
   const [selectedLoc, setSelectedLoc] = d.useState(null);
@@ -548,6 +577,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     fetchLocations();
     fetchHeatmap(heatmapDays);
     fetchNoEntryZones();
+    const timer = setInterval(() => setLiveTick((t) => t + 1), 30000);
+    return () => clearInterval(timer);
   }, []);
 
   d.useEffect(() => {
@@ -743,9 +774,10 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       const m = resolveLocMeta(l);
       if (categoryFilter !== "ALL" && m.parent_category !== categoryFilter) return false;
       if (subCategoryFilter !== "ALL" && m.sub_category !== subCategoryFilter) return false;
+      if (openNowOnly && !computeOpenStatus(l.operating_hours, Boolean(l.is_24x7)).isOpen) return false;
       return true;
     });
-  }, [locations, categoryFilter, subCategoryFilter]);
+  }, [locations, categoryFilter, subCategoryFilter, openNowOnly, liveTick]);
 
   const missingGpsContacts = d.useMemo(() => {
     const linkedIds = new Set(locations.map((l) => l.linked_contact_id).filter(Boolean));
@@ -830,6 +862,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         setSelectedLoc(null);
         setLoadContactMenuOpen(false);
         setFloatingLoc(loc);
+        try { map.panTo([lat, lng], { animate: true }); } catch (_) {}
       });
       m.on("dblclick", () => {
         setTempPlace(null);
@@ -841,7 +874,20 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     });
     cluster.addTo(map);
     markersRef.current.push(cluster);
-  }, [visibleLocations, mapReady]);
+  }, [visibleLocations, liveTick, mapReady]);
+
+  d.useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+    const onBgClick = () => {
+      if (!dropPinMode && zoneDrawMode === "NONE") {
+        setFloatingLoc(null);
+        setLoadContactMenuOpen(false);
+      }
+    };
+    map.on("click", onBgClick);
+    return () => { map.off("click", onBgClick); };
+  }, [dropPinMode, zoneDrawMode, mapReady]);
 
   // Smooth Canvas Heatmap + Sleek Highway Lines
   d.useEffect(() => {
@@ -1452,7 +1498,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     setTimeout(() => { window.print(); }, 120);
   };
 
-  const openStatus = selectedLoc ? computeOpenStatus(selectedLoc.operating_hours) : null;
+  const openStatus = selectedLoc ? computeOpenStatus(selectedLoc.operating_hours, Boolean(selectedLoc.is_24x7)) : null;
   const heatSummary = heatmapData?.summary;
 
   return h(
@@ -2149,7 +2195,27 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               border: "1px solid rgba(0,0,0,0.12)",
               boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
             }
-          }, "🖨️ Print Map")
+          }, "🖨️ Print Map"),
+          h("button", {
+            type: "button",
+            onClick: () => setOpenNowOnly((v) => !v),
+            title: "Show only locations currently open",
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: openNowOnly ? "#059669" : "rgba(255,255,255,0.96)",
+              color: openNowOnly ? "#ffffff" : "#047857",
+              border: openNowOnly ? "1px solid #059669" : "1px solid #a7f3d0",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
+            }
+          }, openNowOnly ? "🟢 Open Now ✓" : "🟢 Open Now")
         ),
         categoryFilter !== "ALL" && h(
           "div",
@@ -2355,11 +2421,12 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     // Single-Click Compact Floating Card
     floatingLoc && !selectedLoc && (() => {
       const fMeta = resolveLocMeta(floatingLoc);
+      const fStatus = computeOpenStatus(floatingLoc.operating_hours, Boolean(floatingLoc.is_24x7));
       const phone = floatingLoc.contact_phone || floatingLoc.supervisor_phone || "";
       const linkedClients = getLinkedClientsForLoc(floatingLoc);
       return h(
         "div",
-        { style: isMobile
+        { className: "jbc-loc-surface", style: isMobile
           ? { position: "fixed", bottom: "76px", left: "8px", right: "8px", zIndex: 460, borderRadius: "20px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 34px rgba(0,0,0,0.28)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" }
           : { position: "absolute", bottom: "22px", left: "50%", transform: "translateX(-50%)", zIndex: 420, width: "370px", maxWidth: "calc(100vw - 32px)", borderRadius: "16px", backgroundColor: "#ffffff", color: "#0f172a", border: "1px solid #e2e8f0", boxShadow: "0 12px 32px rgba(0,0,0,0.25)", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "8px" } },
         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" } },
@@ -2367,8 +2434,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             h("div", { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
               h("img", { src: fMeta.icon, alt: fMeta.sub_category, style: { width: "16px", height: "16px", objectFit: "contain" } }),
               h("span", { style: { fontSize: "11px", fontWeight: 700, color: "#334155" } }, fMeta.sub_category),
+              h("span", { style: { padding: "1px 7px", borderRadius: "9999px", fontSize: "10px", fontWeight: 800, backgroundColor: fStatus.bg, color: fStatus.text, border: `1px solid ${fStatus.color}44` } }, fStatus.label),
               h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" } }, floatingLoc.truck_access_32ft || "Full Bay"),
-              floatingLoc.is_24x7 && h("span", { style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" } }, "24/7"),
               linkedClients.map((cl) => h("span", { key: cl.id, style: { padding: "1px 6px", borderRadius: "6px", fontSize: "10px", fontWeight: 700, backgroundColor: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe" } }, `🏢 ${cl.name}`))
             ),
             h("div", { style: { fontSize: "15px", fontWeight: 800, color: "#0f172a", marginTop: "4px" } }, floatingLoc.name)
