@@ -1,4 +1,5 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
+import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261220_mapstyle1";
 
 const h = d.createElement;
 
@@ -384,6 +385,16 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   };
   const [mapReady, setMapReady] = d.useState(false);
   const [mapStyle, setMapStyle] = d.useState("google");
+  const [isDarkDispatch, setIsDarkDispatch] = d.useState(() => {
+    try { return typeof window !== "undefined" && window.localStorage.getItem("jbc_locations_dark_dispatch") === "true"; } catch { return false; }
+  });
+  const toggleDarkDispatch = () => {
+    setIsDarkDispatch((prev) => {
+      const next = !prev;
+      try { window.localStorage.setItem("jbc_locations_dark_dispatch", String(next)); } catch (_) {}
+      return next;
+    });
+  };
   const [layersMenuOpen, setLayersMenuOpen] = d.useState(false);
   const [sidebarOpen, setSidebarOpen] = d.useState(() => typeof window !== "undefined" ? window.innerWidth >= 768 : true);
 
@@ -569,7 +580,9 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         zoom: 11,
         zoomControl: false
       });
-      const layer = L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+      const initTheme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
+      if (mapContainerRef.current) mapContainerRef.current.style.backgroundColor = initTheme.bg;
+      const layer = L.tileLayer(initTheme.url, {
         maxZoom: 20,
         attribution: "Map data"
       }).addTo(map);
@@ -592,16 +605,25 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     const L = window.L;
     if (!map || !L) return;
     if (tileLayerRef.current) map.removeLayer(tileLayerRef.current);
+    const theme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
     const urls = {
-      google: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+      google: theme.url,
       street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       satellite: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
     };
-    if (map.getPane("tilePane")) {
-      map.getPane("tilePane").style.filter = "";
+    if (mapContainerRef.current) {
+      mapContainerRef.current.style.backgroundColor = mapStyle === "satellite" ? "#0f172a" : theme.bg;
     }
-    tileLayerRef.current = L.tileLayer(urls[mapStyle] || urls.google, { maxZoom: 20 }).addTo(map);
-  }, [mapStyle, mapReady]);
+    if (map.getPane("tilePane")) {
+      map.getPane("tilePane").style.filter = mapStyle === "google"
+        ? theme.filter
+        : (isDarkDispatch && mapStyle === "street" ? "invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%)" : "");
+    }
+    tileLayerRef.current = L.tileLayer(urls[mapStyle] || theme.url, { maxZoom: 20 }).addTo(map);
+    if (typeof map.setOptions === "function") {
+      map.setOptions({ styles: isDarkDispatch ? JBC_DARK_DISPATCH_STYLE : JBC_LIGHT_LOGISTICS_STYLE });
+    }
+  }, [mapStyle, isDarkDispatch, mapReady]);
 
   d.useEffect(() => {
     const map = mapInstanceRef.current;
@@ -2066,7 +2088,27 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               border: manageZonesOpen ? "1px solid #dc2626" : "1px solid #fecaca",
               boxShadow: "0 1px 6px rgba(0,0,0,0.16)"
             }
-          }, `🚫 No-Entry Zones (${noEntryZones.length})`)
+          }, `🚫 No-Entry Zones (${noEntryZones.length})`),
+          h("button", {
+            type: "button",
+            onClick: toggleDarkDispatch,
+            title: isDarkDispatch ? "Switch to Light Logistics Map" : "Switch to Dark Dispatch Map",
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              fontSize: "12px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: isDarkDispatch ? "#0f172a" : "rgba(255,255,255,0.96)",
+              color: isDarkDispatch ? "#fbbf24" : "#334155",
+              border: isDarkDispatch ? "1px solid #334155" : "1px solid rgba(0,0,0,0.12)",
+              boxShadow: "0 1px 6px rgba(0,0,0,0.18)"
+            }
+          }, isDarkDispatch ? "🌙 Dark" : "☀️ Light")
         ),
         categoryFilter !== "ALL" && h(
           "div",
@@ -2187,6 +2229,21 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               }, m.label)
             )
           ),
+          h("button", {
+            type: "button",
+            onClick: () => { toggleDarkDispatch(); },
+            style: {
+              width: "100%",
+              padding: "6px",
+              borderRadius: "8px",
+              fontSize: "11px",
+              fontWeight: 700,
+              cursor: "pointer",
+              backgroundColor: isDarkDispatch ? "#0f172a" : "#f8fafc",
+              color: isDarkDispatch ? "#fbbf24" : "#334155",
+              border: isDarkDispatch ? "1px solid #334155" : "1px solid #e2e8f0"
+            }
+          }, isDarkDispatch ? "🌙 Dark Dispatch Mode (On)" : "☀️ Light Logistics Mode"),
           h("button", {
             type: "button",
             onClick: () => { setHeatmapEnabled((v) => !v); setLayersMenuOpen(false); },
