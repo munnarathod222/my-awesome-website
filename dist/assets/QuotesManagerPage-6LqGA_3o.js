@@ -1820,7 +1820,14 @@ function PublicCorridorRatesTab() {
           h("h3", { className: "text-base font-extrabold text-white" }, editingId ? "Edit Public Corridor Rates" : "Add Manual Corridor Rate Card (Shown on /quote)"),
           h("p", { className: "text-xs text-slate-400" }, "Enter exact ₹ rates per truck. Leave any truck blank to display 'Contact Desk / Get Rates' on /quote.")
         ),
-        editingId && h("button", { type: "button", onClick: resetForm, className: "px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer" }, "Cancel Edit")
+        h("div", { className: "flex items-center gap-2" },
+          !editingId && h("button", {
+            type: "button",
+            onClick: () => setForm({ ...form, origin: "Hyderabad Local", destination: "Hyderabad Local", distance_km: "35", is_featured: true }),
+            className: "px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+          }, "🏙️ + Hyderabad Local Preset"),
+          editingId && h("button", { type: "button", onClick: resetForm, className: "px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer" }, "Cancel Edit")
+        )
       ),
       h("div", { className: "grid grid-cols-1 sm:grid-cols-4 gap-3 items-end" },
         h("div", null,
