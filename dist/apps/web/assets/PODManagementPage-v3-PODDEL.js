@@ -172,6 +172,9 @@ function LorryReceiptsPodHubPage() {
   const [groupBySameAddress, setGroupBySameAddress] = useState(true);
   const [slipPreviewGroups, setSlipPreviewGroups] = useState([]);
   const [slipLayout, setSlipLayout] = useState("a4_4up"); // 'a4_4up' | 'thermal_4x6'
+  const [allCourierAddresses, setAllCourierAddresses] = useState([]);
+  const [editingSlipIdx, setEditingSlipIdx] = useState(-1);
+  const [slipEditDraft, setSlipEditDraft] = useState(null);
   const [shareBiltyData, setShareBiltyData] = useState(null);
   const [courierFilter, setCourierFilter] = useState("all");
   const [courierAddresses, setCourierAddresses] = useState([]);
@@ -1114,15 +1117,15 @@ function LorryReceiptsPodHubPage() {
     const grpTrips = group.trips || [];
     const primary = grpTrips[0] || {};
     const f = group.form || {
-      partner: primary.pod_courier_partner || primary.hpod_courier_name || "DTDC",
+      partner: primary.pod_courier_partner || primary.hpod_courier_name || "",
       awb: primary.pod_courier_awb || primary.hpod_tracking_number || "",
       date: primary.pod_courier_date || (primary.hpod_couriered_date ? primary.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
       recipient: primary.pod_courier_recipient || ""
     };
     const cl = getClientForTrip(primary);
-    const selAddr = group.addrObj || courierAddresses.find((a) => a.id === selectedCourierAddressId) || null;
-    const cName = selAddr?.company_name || getClientName(primary);
-    const addrLine1 = selAddr?.address_line1 || selAddr?.address || cl?.address || primary.destination || "";
+    const selAddr = group.addrObj || null;
+    const cName = selAddr?.company_name || group.clientName || getClientName(primary);
+    const addrLine1 = selAddr?.address_line1 || selAddr?.address || cl?.address || "";
     const addrLine2 = selAddr?.address_line2 || "";
     const city = selAddr?.city || cl?.city || "";
     const state = selAddr?.state || cl?.state || "";
@@ -1149,14 +1152,14 @@ function LorryReceiptsPodHubPage() {
     const isLargeManifest = totalPods >= 5;
     const uniqueTrucks = Array.from(new Set(tripManifest.map((m) => m.truck).filter(Boolean))).join(", ");
     const tripIdsStr = isLargeManifest ? `${grpTrips.length || totalPods} Trips` : Array.from(new Set(tripManifest.map((m) => m.tripId).filter(Boolean))).join(", ");
-    const lrStr = isLargeManifest ? `${totalPods} LRs Enclosed` : tripManifest.map((m) => m.clientRef ? `${m.lr} (${m.clientRef})` : m.lr).join(", ");
-    const partner = f.partner || "DTDC";
-    const awb = f.awb || "";
+    const lrStr = isLargeManifest ? `${totalPods} LRs Enclosed` : tripManifest.map((m) => m.clientRef && m.clientRef !== m.lr ? `${m.lr} (${m.clientRef})` : m.lr).join(", ");
+    const partner = (f.partner || "").trim();
+    const awb = (f.awb || "").trim();
     const date = f.date || (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
 
     const qrData = encodeURIComponent(
       "JAI BHAVANI CARGO | POD COURIER\nTO: " + cName + (city ? " (" + city + ")" : "") +
-      "\nAWB: " + (awb || "PENDING") +
+      (awb ? "\nAWB: " + awb : "") +
       "\nPODs (" + totalPods + "): " + tripManifest.map((m) => `${m.lr}/${m.tripId}`).join(", ")
     );
     const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + qrData;
@@ -1166,7 +1169,7 @@ function LorryReceiptsPodHubPage() {
       <div class="manifest-box">
         <div class="manifest-title">ENCLOSED LR / CLIENT CONSIGNMENT MANIFEST (${totalPods} PODs)</div>
         <div class="manifest-grid">
-          ${tripManifest.map((m) => `<div class="manifest-item"><strong>${m.lr}</strong>${m.clientRef ? ` · ${m.clientRef}` : ""} <span>(${m.tripId})</span></div>`).join("")}
+          ${tripManifest.map((m) => `<div class="manifest-item"><strong>${m.lr}</strong>${m.clientRef && m.clientRef !== m.lr ? ` · ${m.clientRef}` : ""} <span>(${m.tripId})</span></div>`).join("")}
         </div>
       </div>` : "";
 
@@ -1177,10 +1180,10 @@ function LorryReceiptsPodHubPage() {
             <h1 class="brand-title">JAI BHAVANI CARGO ${isMulti ? `<span class="pods-badge">${totalPods} PODs ENCLOSED</span>` : ""}</h1>
             <p class="brand-sub">Express Logistics & Fleet Contractors</p>
           </div>
-          <div class="courier-badge">
-            <div>${partner.toUpperCase()} COURIER</div>
+          ${(partner || awb) ? `<div class="courier-badge">
+            ${partner ? `<div>${partner.toUpperCase()} COURIER</div>` : ""}
             ${awb ? '<div style="font-family: monospace; font-size: 9.5px;">AWB: ' + awb + "</div>" : ""}
-          </div>
+          </div>` : ""}
         </div>
         <div class="ref-grid">
           <div class="ref-item"><strong>Date:</strong><span>${date}</span></div>
@@ -1284,31 +1287,109 @@ function LorryReceiptsPodHubPage() {
     printWin.document.close();
   };
 
-  const handlePrintCourierSlip = (trip, formOverride) => {
-    const bundled = trips.filter((t) => bundledTripIds.includes(t.id) && t.id !== trip.id);
-    setSlipPreviewGroups([{
-      trips: [trip, ...bundled],
-      extraLrs: extraLrInput,
-      form: formOverride || null,
-      addrObj: courierAddresses.find((a) => a.id === selectedCourierAddressId) || null
-    }]);
+  const fetchAllCourierAddresses = async () => {
+    try {
+      const list = await pb.collection("courier_addresses").getFullList({ sort: "-is_default", $autoCancel: false }).catch(() => []);
+      setAllCourierAddresses(list);
+      return list;
+    } catch {
+      return [];
+    }
   };
 
-  const handleOpenBulkSlips = () => {
+  useEffect(() => {
+    if (batchSlipModalOpen) {
+      fetchAllCourierAddresses();
+    }
+  }, [batchSlipModalOpen]);
+
+  const resolveAddressesForTrip = (trip, addrBook = allCourierAddresses) => {
+    const cl = getClientForTrip(trip);
+    const cName = getClientName(trip);
+    const cNorm = String(cName || "").trim().toLowerCase();
+    const matched = (addrBook || []).filter((a) => {
+      if (cl?.id && a.client_id === cl.id) return true;
+      if (cNorm && cNorm !== "direct consignment") {
+        const ac = String(a.company_name || "").trim().toLowerCase();
+        const an = String(a.client_name || "").trim().toLowerCase();
+        if (ac === cNorm || an === cNorm) return true;
+      }
+      return false;
+    });
+    const options = [...matched];
+    if (cl && (cl.address || cl.city || cl.state || cl.postal_code || cl.pincode || cl.phone)) {
+      options.push({
+        id: `__client_profile_${cl.id || cNorm}__`,
+        title: "Client Profile Address (Main)",
+        company_name: cl.company_name || cl.client_name || cName,
+        attention_to: cl.contact_person ? `${cl.contact_person} (Billing Desk)` : `${cName} Billing Desk`,
+        contact_person: cl.contact_person || "",
+        phone: cl.phone || "",
+        address_line1: cl.address || "",
+        address_line2: "",
+        city: cl.city || "",
+        state: cl.state || "",
+        pincode: cl.postal_code || cl.pincode || "",
+        is_default: matched.length === 0,
+        is_profile_fallback: true
+      });
+    }
+    const preferred =
+      (trip?.pod_courier_address_id && options.find((a) => a.id === trip.pod_courier_address_id)) ||
+      options.find((a) => a.is_default) ||
+      options[0] ||
+      null;
+    const hasValidAddress = Boolean(preferred && (preferred.address_line1 || preferred.address || preferred.city || preferred.pincode));
+    return { clientName: cName, client: cl, options, selectedAddr: preferred, hasValidAddress };
+  };
+
+  const buildSlipGroupFromTrips = (grpTrips, addrBook, formOverride = null, extraLrs = "", addrObjOverride = null) => {
+    const primary = grpTrips[0] || {};
+    const resolved = resolveAddressesForTrip(primary, addrBook);
+    const addrObj = addrObjOverride || resolved.selectedAddr;
+    const hasValidAddress = Boolean(addrObj && (addrObj.address_line1 || addrObj.address || addrObj.city || addrObj.pincode));
+    const form = formOverride || {
+      partner: primary.pod_courier_partner || primary.hpod_courier_name || "",
+      awb: primary.pod_courier_awb || primary.hpod_tracking_number || "",
+      date: primary.pod_courier_date || (primary.hpod_couriered_date ? primary.hpod_couriered_date.split(" ")[0].split("T")[0] : "") || (/* @__PURE__ */ new Date()).toISOString().split("T")[0],
+      recipient: primary.pod_courier_recipient || addrObj?.attention_to || addrObj?.contact_person || ""
+    };
+    return {
+      trips: grpTrips,
+      extraLrs,
+      form,
+      addrObj,
+      addrOptions: resolved.options,
+      clientName: addrObj?.company_name || resolved.clientName,
+      hasValidAddress
+    };
+  };
+
+  const handlePrintCourierSlip = (trip, formOverride) => {
+    const bundled = trips.filter((t) => bundledTripIds.includes(t.id) && t.id !== trip.id);
+    const selAddr = courierAddresses.find((a) => a.id === selectedCourierAddressId) || null;
+    setEditingSlipIdx(-1);
+    setSlipPreviewGroups([buildSlipGroupFromTrips([trip, ...bundled], courierAddresses, formOverride || null, extraLrInput, selAddr)]);
+  };
+
+  const handleOpenBulkSlips = async () => {
     const selected = filteredTrips.filter((t) => selectedTripIds.includes(t.id));
     if (selected.length === 0) return;
+    const addrBook = allCourierAddresses.length > 0 ? allCourierAddresses : await fetchAllCourierAddresses();
+    setEditingSlipIdx(-1);
     if (!groupBySameAddress) {
-      setSlipPreviewGroups(selected.map((tr) => ({ trips: [tr], extraLrs: "", form: null, addrObj: null })));
+      setSlipPreviewGroups(selected.map((tr) => buildSlipGroupFromTrips([tr], addrBook)));
       return;
     }
     const groupsMap = new Map();
     selected.forEach((tr) => {
-      const cl = getClientForTrip(tr);
-      const addrKey = [getClientName(tr), cl?.address || tr.destination || "", cl?.city || "", cl?.pincode || cl?.postal_code || ""].join("|").toLowerCase().trim();
+      const r = resolveAddressesForTrip(tr, addrBook);
+      const a = r.selectedAddr;
+      const addrKey = [r.clientName, a?.address_line1 || a?.address || "", a?.city || "", a?.pincode || ""].join("|").toLowerCase().trim();
       if (!groupsMap.has(addrKey)) groupsMap.set(addrKey, []);
       groupsMap.get(addrKey).push(tr);
     });
-    setSlipPreviewGroups(Array.from(groupsMap.values()).map((grp) => ({ trips: grp, extraLrs: "", form: null, addrObj: null })));
+    setSlipPreviewGroups(Array.from(groupsMap.values()).map((grp) => buildSlipGroupFromTrips(grp, addrBook)));
   };
   const handleSendCourierWhatsApp = (trip, formOverride) => {
     const f = formOverride || {
@@ -3739,9 +3820,12 @@ function LorryReceiptsPodHubPage() {
             if (list.length === 0) return /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center text-xs text-slate-500" }, "No matching trips found.");
             return list.map((tr) => {
               const isChk = batchSelectedIds.includes(tr.id);
-              const cl = getClientForTrip(tr);
-              const cName = getClientName(tr);
-              const addrPreview = [cl?.address || tr.destination, cl?.city, cl?.pincode || cl?.postal_code].filter(Boolean).join(", ");
+              const resolved = resolveAddressesForTrip(tr, allCourierAddresses);
+              const selA = resolved.selectedAddr;
+              const cName = resolved.clientName;
+              const addrPreview = selA
+                ? [selA.address_line1 || selA.address, selA.city, selA.pincode].filter(Boolean).join(", ")
+                : "";
               const lrVal = getLrNumber(tr);
               return /* @__PURE__ */ React.createElement(
                 "label",
@@ -3760,9 +3844,10 @@ function LorryReceiptsPodHubPage() {
                     /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" },
                       /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-amber-400" }, tr.trip_id || `TRIP-${String(tr.id).slice(-4)}`),
                       lrVal && /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300" }, `LR: ${lrVal}`),
-                      /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white truncate" }, cName)
+                      /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white truncate" }, cName),
+                      !resolved.hasValidAddress && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-red-400 text-[10px] font-bold" }, "No Courier Address")
                     ),
-                    /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400 truncate mt-0.5" }, addrPreview || tr.route || "Address from client profile")
+                    /* @__PURE__ */ React.createElement("div", { className: `text-[11px] truncate mt-0.5 ${resolved.hasValidAddress ? "text-slate-400" : "text-red-400/90"}` }, addrPreview || "Missing courier address — you can add it in Preview")
                   )
                 ),
                 /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-slate-500 shrink-0" }, tr.truck_number || "")
@@ -3777,20 +3862,23 @@ function LorryReceiptsPodHubPage() {
           /* @__PURE__ */ React.createElement("button", {
             type: "button",
             disabled: batchSelectedIds.length === 0,
-            onClick: () => {
+            onClick: async () => {
               const chosen = (trips || []).filter((t) => batchSelectedIds.includes(t.id));
               if (chosen.length === 0) return;
+              const addrBook = allCourierAddresses.length > 0 ? allCourierAddresses : await fetchAllCourierAddresses();
+              setEditingSlipIdx(-1);
               if (!batchGroupByAddr) {
-                setSlipPreviewGroups(chosen.map((tr) => ({ trips: [tr], extraLrs: "", form: null, addrObj: null })));
+                setSlipPreviewGroups(chosen.map((tr) => buildSlipGroupFromTrips([tr], addrBook)));
               } else {
                 const gm = new Map();
                 chosen.forEach((tr) => {
-                  const cl = getClientForTrip(tr);
-                  const k = [getClientName(tr), cl?.address || tr.destination || "", cl?.city || "", cl?.pincode || cl?.postal_code || ""].join("|").toLowerCase().trim();
+                  const r = resolveAddressesForTrip(tr, addrBook);
+                  const a = r.selectedAddr;
+                  const k = [r.clientName, a?.address_line1 || a?.address || "", a?.city || "", a?.pincode || ""].join("|").toLowerCase().trim();
                   if (!gm.has(k)) gm.set(k, []);
                   gm.get(k).push(tr);
                 });
-                setSlipPreviewGroups(Array.from(gm.values()).map((grp) => ({ trips: grp, extraLrs: "", form: null, addrObj: null })));
+                setSlipPreviewGroups(Array.from(gm.values()).map((grp) => buildSlipGroupFromTrips(grp, addrBook)));
               }
               setSlipLayout("a4_4up");
               setBatchSlipModalOpen(false);
@@ -3852,22 +3940,108 @@ function LorryReceiptsPodHubPage() {
             { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
             slipPreviewGroups.map((grp, idx) => {
               const podCount = grp.trips?.length || 1;
-              const lrSummary = grp.trips.map((t) => t.lr_number || t.lrNumber || t.client_ref_number || t.trip_number || `TRIP-${String(t.id).slice(-4)}`).join(", ");
+              const lrSummary = grp.trips.map((t) => getLrNumber(t) || t.trip_id || `TRIP-${String(t.id).slice(-4)}`).join(", ");
+              const a = grp.addrObj || {};
+              const fullAddr = [a.address_line1 || a.address, a.address_line2, a.city, a.state, a.pincode].filter(Boolean).join(", ");
+              const isEditingThis = editingSlipIdx === idx && slipEditDraft;
               return /* @__PURE__ */ React.createElement(
                 "div",
-                { key: idx, className: "p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs" },
+                { key: idx, className: `p-3.5 rounded-xl border space-y-2 text-xs ${grp.hasValidAddress ? "bg-slate-900 border-slate-800" : "bg-red-950/25 border-red-500/50"}` },
                 /* @__PURE__ */ React.createElement(
                   "div",
                   { className: "flex items-center justify-between gap-2" },
-                  /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white truncate" }, grp.clientName || "Client Billing Desk"),
-                  podCount > 1 && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold text-[10px] shrink-0" }, `${podCount} PODs ENCLOSED`)
+                  /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white truncate" }, a.company_name || grp.clientName || "Client Billing Desk"),
+                  /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
+                    podCount > 1 && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold text-[10px]" }, `${podCount} PODs`),
+                    /* @__PURE__ */ React.createElement("button", {
+                      type: "button",
+                      onClick: () => {
+                        if (isEditingThis) {
+                          setEditingSlipIdx(-1);
+                          setSlipEditDraft(null);
+                        } else {
+                          setEditingSlipIdx(idx);
+                          setSlipEditDraft({
+                            company_name: a.company_name || grp.clientName || "",
+                            attention_to: grp.form?.recipient || a.attention_to || a.contact_person || "",
+                            phone: a.phone || "",
+                            address_line1: a.address_line1 || a.address || "",
+                            city: a.city || "",
+                            state: a.state || "",
+                            pincode: a.pincode || "",
+                            partner: grp.form?.partner || "",
+                            awb: grp.form?.awb || ""
+                          });
+                        }
+                      },
+                      className: "px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                    }, isEditingThis ? "Close" : "✏️ Edit")
+                  )
                 ),
-                /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400 line-clamp-2" }, grp.address || "Address on file"),
-                /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-amber-400 break-words" }, `LRs: ${lrSummary}`),
-                podCount >= 5 && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-400 font-semibold" }, "Includes 2-column Enclosed LR / Client Consignment Manifest")
+                !isEditingThis && Array.isArray(grp.addrOptions) && grp.addrOptions.length > 1 && /* @__PURE__ */ React.createElement("select", {
+                  value: a.id || "",
+                  onChange: (ev) => {
+                    const picked = grp.addrOptions.find((o) => o.id === ev.target.value);
+                    if (!picked) return;
+                    setSlipPreviewGroups((prev) => prev.map((g, gi) => gi === idx ? {
+                      ...g,
+                      addrObj: picked,
+                      clientName: picked.company_name || g.clientName,
+                      hasValidAddress: Boolean(picked.address_line1 || picked.address || picked.city || picked.pincode)
+                    } : g));
+                  },
+                  className: "w-full h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white cursor-pointer"
+                }, grp.addrOptions.map((o) =>
+                  /* @__PURE__ */ React.createElement("option", { key: o.id, value: o.id }, `${o.title || o.company_name}: ${[o.address_line1 || o.address, o.city, o.pincode].filter(Boolean).join(", ")}`)
+                )),
+                isEditingThis ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2 pt-1 border-t border-slate-800" },
+                  /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.company_name, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, company_name: e.target.value }), placeholder: "Deliver To Company Name", className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" }),
+                  /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-1.5" },
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.attention_to, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, attention_to: e.target.value }), placeholder: "Attention / Contact", className: "h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" }),
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.phone, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, phone: e.target.value }), placeholder: "Phone Number", className: "h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" })
+                  ),
+                  /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.address_line1, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, address_line1: e.target.value }), placeholder: "Full Street / Plot Address *", className: "w-full h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" }),
+                  /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-1.5" },
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.city, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, city: e.target.value }), placeholder: "City", className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" }),
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.state, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, state: e.target.value }), placeholder: "State", className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" }),
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.pincode, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, pincode: e.target.value }), placeholder: "Pincode", className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" })
+                  ),
+                  /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-1.5" },
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.partner, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, partner: e.target.value }), placeholder: "Courier (e.g. DTDC)", className: "h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white" }),
+                    /* @__PURE__ */ React.createElement("input", { value: slipEditDraft.awb, onChange: (e) => setSlipEditDraft({ ...slipEditDraft, awb: e.target.value }), placeholder: "AWB / Tracking #", className: "h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-white font-mono" })
+                  ),
+                  /* @__PURE__ */ React.createElement("div", { className: "flex justify-end gap-1.5" },
+                    /* @__PURE__ */ React.createElement("button", {
+                      type: "button",
+                      onClick: () => {
+                        const updatedAddr = { ...a, ...slipEditDraft };
+                        const valid = Boolean(updatedAddr.address_line1 || updatedAddr.city || updatedAddr.pincode);
+                        setSlipPreviewGroups((prev) => prev.map((g, gi) => gi === idx ? {
+                          ...g,
+                          addrObj: updatedAddr,
+                          clientName: updatedAddr.company_name || g.clientName,
+                          hasValidAddress: valid,
+                          form: { ...(g.form || {}), partner: slipEditDraft.partner, awb: slipEditDraft.awb, recipient: slipEditDraft.attention_to }
+                        } : g));
+                        setEditingSlipIdx(-1);
+                        setSlipEditDraft(null);
+                      },
+                      className: "px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                    }, "Apply to Slip")
+                  )
+                ) : /* @__PURE__ */ React.createElement("div", { className: "space-y-1" },
+                  grp.hasValidAddress
+                    ? /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-300 leading-relaxed" }, fullAddr)
+                    : /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-bold text-red-400" }, "⚠️ Missing Courier Address — click ✏️ Edit to enter delivery address before printing."),
+                  a.phone && /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400" }, `📞 ${a.phone}`),
+                  (grp.form?.partner || grp.form?.awb) && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-mono text-cyan-400" }, `${(grp.form.partner || "COURIER").toUpperCase()}${grp.form.awb ? ` · AWB: ${grp.form.awb}` : ""}`),
+                  /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-amber-400 break-words" }, `LRs: ${lrSummary}`),
+                  podCount >= 5 && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-400 font-semibold" }, "Includes 2-column Enclosed LR / Client Consignment Manifest")
+                )
               );
             })
-          )
+          ),
+          slipPreviewGroups.some((g) => !g.hasValidAddress) && /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-red-500/10 border border-red-500/40 text-xs text-red-300 font-semibold" }, "⚠️ One or more slips are missing a verified courier address. Click ✏️ Edit on the red card(s) above to add the address before printing.")
         ),
         /* @__PURE__ */ React.createElement(
           "div",
@@ -3876,16 +4050,18 @@ function LorryReceiptsPodHubPage() {
             Button,
             {
               variant: "outline",
+              disabled: slipPreviewGroups.some((g) => !g.hasValidAddress),
               onClick: () => executeMultiSlipPrint(slipPreviewGroups, slipLayout),
-              className: "rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer"
+              className: "rounded-xl border-slate-700 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer disabled:opacity-40"
             },
             "Download PDF"
           ),
           /* @__PURE__ */ React.createElement(
             Button,
             {
+              disabled: slipPreviewGroups.some((g) => !g.hasValidAddress),
               onClick: () => executeMultiSlipPrint(slipPreviewGroups, slipLayout),
-              className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
+              className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer disabled:opacity-40"
             },
             "Print Now"
           )

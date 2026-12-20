@@ -377,8 +377,72 @@ function makeDivPin(L, locOrCat, label = "") {
 
 function makeRouteStopPin(L, letter, color = "#1a73e8") {
   const html =
-    `<div style="transform:translate(-50%,-50%);width:26px;height:26px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);color:#ffffff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;">${letter}</div>`;
+    `<div style="transform:translate(-50%,-50%);width:26px;height:26px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);color:#ffffff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:grab;">${letter}</div>`;
   return L.divIcon({ className: "jbc-stop-pin", html, iconSize: [0, 0], iconAnchor: [0, 0] });
+}
+
+function makeViaPin(L) {
+  const html =
+    `<div style="transform:translate(-50%,-50%);width:15px;height:15px;border-radius:9999px;background:#ffffff;border:3.5px solid #1a73e8;box-shadow:0 2px 6px rgba(0,0,0,0.45);cursor:grab;"></div>`;
+  return L.divIcon({ className: "jbc-via-pin", html, iconSize: [0, 0], iconAnchor: [0, 0] });
+}
+
+function makeDragHandleIcon(L) {
+  const html =
+    `<div style="transform:translate(-50%,-50%);width:14px;height:14px;border-radius:9999px;background:#ffffff;border:3px solid #1a73e8;box-shadow:0 2px 8px rgba(0,0,0,0.45);cursor:grab;pointer-events:auto;"></div>`;
+  return L.divIcon({ className: "jbc-drag-handle", html, iconSize: [0, 0], iconAnchor: [0, 0] });
+}
+
+function findClosestPointOnPolyline(latlng, coords) {
+  if (!Array.isArray(coords) || coords.length === 0) return null;
+  let bestDist = Infinity;
+  let bestIdx = 0;
+  let bestPt = coords[0];
+  const px = latlng.lat;
+  const py = latlng.lng;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const ax = coords[i][0], ay = coords[i][1];
+    const bx = coords[i + 1][0], by = coords[i + 1][1];
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 0 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + t * dx, cy = ay + t * dy;
+    const dist = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+      bestPt = [cx, cy];
+    }
+  }
+  return { index: bestIdx, point: bestPt, distSq: bestDist };
+}
+
+function findLegIndexForGeometryIndex(geomIdx, coords, validWps) {
+  if (!Array.isArray(validWps) || validWps.length <= 2) return 0;
+  // Find geometry index closest to each intermediate/endpoint waypoint in monotonic order
+  const wpGeomIndices = [];
+  let searchFrom = 0;
+  for (let w = 0; w < validWps.length; w++) {
+    const wp = validWps[w];
+    let bestI = searchFrom;
+    let bestD = Infinity;
+    for (let i = searchFrom; i < coords.length; i++) {
+      const d = (coords[i][0] - wp.lat) ** 2 + (coords[i][1] - wp.lng) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        bestI = i;
+      }
+    }
+    wpGeomIndices.push(bestI);
+    searchFrom = bestI;
+  }
+  for (let leg = 0; leg < wpGeomIndices.length - 1; leg++) {
+    if (geomIdx >= wpGeomIndices[leg] && geomIdx <= wpGeomIndices[leg + 1]) {
+      return leg;
+    }
+  }
+  return Math.max(0, validWps.length - 2);
 }
 
 function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
@@ -392,6 +456,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const tempMarkerRef = d.useRef(null);
   const debounceRef = d.useRef(null);
   const wpDebounceRef = d.useRef(null);
+  const skipFitBoundsRef = d.useRef(false);
+  const waypointsRef = d.useRef([]);
 
   const [isMobile, setIsMobile] = d.useState(() => typeof window !== "undefined" ? window.innerWidth < 768 : false);
   d.useEffect(() => {
@@ -463,6 +529,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [wpSuggestions, setWpSuggestions] = d.useState([]);
   const [routeResult, setRouteResult] = d.useState(null);
   const [routeLoading, setRouteLoading] = d.useState(false);
+  waypointsRef.current = waypoints;
   const VEHICLE_OPTIONS = ["32ft SXL", "24ft SXL", "20ft SXL", "14ft"];
   const [routeVehicleType, setRouteVehicleType] = d.useState("32ft SXL");
   const [noEntryZones, setNoEntryZones] = d.useState([]);
@@ -969,18 +1036,182 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     const casingColor = routeResult.allRoutesBlocked ? "#7f1d1d" : "#174ea6";
     const casing = L.polyline(routeResult.geometry, { color: casingColor, weight: 8, opacity: 0.85, lineCap: "round", lineJoin: "round" }).addTo(map);
     const inner = L.polyline(routeResult.geometry, { color: activeColor, weight: 5, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(map);
-    routeLayersRef.current.push(casing, inner);
+    // Invisible wider hit-target polyline so hovering/grabbing the route is effortless
+    const hitLine = L.polyline(routeResult.geometry, { color: "#000000", weight: 20, opacity: 0.01, interactive: true }).addTo(map);
+    routeLayersRef.current.push(casing, inner, hitLine);
 
     const validWps = waypoints.filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
-    validWps.forEach((w, idx) => {
-      const letter = String.fromCharCode(65 + idx);
-      const col = idx === 0 ? "#0f9d58" : idx === validWps.length - 1 ? "#d93025" : "#1a73e8";
-      const mk = L.marker([w.lat, w.lng], { icon: makeRouteStopPin(L, letter, col) }).addTo(map);
-      mk.bindTooltip(`${letter}: ${w.text || w.label}`, { direction: "top" });
+    let stopLetterIdx = 0;
+    validWps.forEach((w) => {
+      const isVia = Boolean(w.isCustomVia);
+      const isFirst = w.id === validWps[0]?.id;
+      const isLast = w.id === validWps[validWps.length - 1]?.id;
+      const letter = isVia ? "•" : String.fromCharCode(65 + stopLetterIdx++);
+      const col = isFirst ? "#0f9d58" : isLast ? "#d93025" : "#1a73e8";
+      const mk = L.marker([w.lat, w.lng], {
+        icon: isVia ? makeViaPin(L) : makeRouteStopPin(L, letter, col),
+        draggable: true,
+        zIndexOffset: isVia ? 600 : 700
+      }).addTo(map);
+      mk.bindTooltip(
+        isVia ? "Via Point · Drag to adjust · Click or right-click to remove" : `${letter}: ${w.text || w.label} (Drag to move)`,
+        { direction: "top" }
+      );
+      mk.on("dragstart", () => {
+        skipFitBoundsRef.current = true;
+      });
+      mk.on("dragend", (ev) => {
+        const pos = ev.target.getLatLng();
+        const cur = waypointsRef.current || [];
+        const nextWps = cur.map((item) =>
+          item.id === w.id
+            ? {
+                ...item,
+                lat: pos.lat,
+                lng: pos.lng,
+                text: item.isCustomVia ? `Via (${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)})` : item.text
+              }
+            : item
+        );
+        skipFitBoundsRef.current = true;
+        setWaypoints(nextWps);
+        calculateRoute(nextWps);
+      });
+      if (isVia) {
+        const removeVia = (ev) => {
+          if (ev?.originalEvent) ev.originalEvent.preventDefault();
+          const cur = waypointsRef.current || [];
+          const nextWps = cur.filter((item) => item.id !== w.id);
+          skipFitBoundsRef.current = true;
+          setWaypoints(nextWps);
+          calculateRoute(nextWps);
+        };
+        mk.on("click", removeVia);
+        mk.on("contextmenu", removeVia);
+      }
       routeLayersRef.current.push(mk);
     });
 
-    map.fitBounds(routeResult.geometry, { padding: [80, 80] });
+    // Google Maps-style Hover & Drag-to-Reroute on the active polyline
+    let dragState = null;
+    const hoverHandle = L.marker([0, 0], {
+      icon: makeDragHandleIcon(L),
+      interactive: true,
+      zIndexOffset: 900
+    });
+    let hoverVisible = false;
+
+    const showHoverAt = (latlng) => {
+      hoverHandle.setLatLng(latlng);
+      if (!hoverVisible) {
+        hoverHandle.addTo(map);
+        hoverHandle.bindTooltip("Drag to change route", { direction: "top", offset: [0, -10] });
+        routeLayersRef.current.push(hoverHandle);
+        hoverVisible = true;
+      }
+    };
+    const hideHover = () => {
+      if (dragState) return;
+      if (hoverVisible) {
+        map.removeLayer(hoverHandle);
+        hoverVisible = false;
+      }
+    };
+
+    const startRouteDrag = (startLatLng) => {
+      const closest = findClosestPointOnPolyline(startLatLng, routeResult.geometry);
+      if (!closest) return;
+      const curWps = (waypointsRef.current || []).filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng));
+      const legIdx = findLegIndexForGeometryIndex(closest.index, routeResult.geometry, curWps);
+      const fromWp = curWps[legIdx];
+      const toWp = curWps[legIdx + 1];
+      if (!fromWp || !toWp) return;
+
+      map.dragging.disable();
+      const previewLine = L.polyline(
+        [[fromWp.lat, fromWp.lng], closest.point, [toWp.lat, toWp.lng]],
+        { color: "#1a73e8", weight: 4, dashArray: "6, 8", opacity: 0.9 }
+      ).addTo(map);
+      routeLayersRef.current.push(previewLine);
+
+      dragState = { legIdx, fromWp, toWp, previewLine, lastLatLng: L.latLng(closest.point[0], closest.point[1]) };
+      showHoverAt(dragState.lastLatLng);
+    };
+
+    const onMapMouseMove = (ev) => {
+      if (dragState) {
+        dragState.lastLatLng = ev.latlng;
+        hoverHandle.setLatLng(ev.latlng);
+        dragState.previewLine.setLatLngs([
+          [dragState.fromWp.lat, dragState.fromWp.lng],
+          [ev.latlng.lat, ev.latlng.lng],
+          [dragState.toWp.lat, dragState.toWp.lng]
+        ]);
+        return;
+      }
+      const closest = findClosestPointOnPolyline(ev.latlng, routeResult.geometry);
+      if (!closest) return;
+      const p1 = map.latLngToContainerPoint(ev.latlng);
+      const p2 = map.latLngToContainerPoint(L.latLng(closest.point[0], closest.point[1]));
+      if (p1.distanceTo(p2) <= 16) {
+        showHoverAt(L.latLng(closest.point[0], closest.point[1]));
+      } else {
+        hideHover();
+      }
+    };
+
+    const finishRouteDrag = () => {
+      if (!dragState) return;
+      const { legIdx, previewLine, lastLatLng } = dragState;
+      dragState = null;
+      map.dragging.enable();
+      map.removeLayer(previewLine);
+      hideHover();
+
+      const cur = waypointsRef.current || [];
+      const validIds = cur.filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lng)).map((w) => w.id);
+      const anchorId = validIds[legIdx];
+      const insertAt = anchorId ? cur.findIndex((w) => w.id === anchorId) + 1 : 1;
+      const newVia = {
+        id: `via_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        label: "Via",
+        text: `Via (${lastLatLng.lat.toFixed(4)}, ${lastLatLng.lng.toFixed(4)})`,
+        lat: lastLatLng.lat,
+        lng: lastLatLng.lng,
+        isCustomVia: true
+      };
+      const nextWps = [...cur.slice(0, insertAt), newVia, ...cur.slice(insertAt)];
+      skipFitBoundsRef.current = true;
+      setWaypoints(nextWps);
+      calculateRoute(nextWps);
+    };
+
+    hitLine.on("mousedown", (ev) => {
+      if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+      startRouteDrag(ev.latlng);
+    });
+    hoverHandle.on("mousedown", (ev) => {
+      if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+      startRouteDrag(ev.latlng || hoverHandle.getLatLng());
+    });
+    map.on("mousemove", onMapMouseMove);
+    map.on("mouseup", finishRouteDrag);
+    window.addEventListener("mouseup", finishRouteDrag);
+
+    if (skipFitBoundsRef.current) {
+      skipFitBoundsRef.current = false;
+    } else {
+      map.fitBounds(routeResult.geometry, { padding: [80, 80] });
+    }
+
+    return () => {
+      map.off("mousemove", onMapMouseMove);
+      map.off("mouseup", finishRouteDrag);
+      window.removeEventListener("mouseup", finishRouteDrag);
+      if (dragState) {
+        map.dragging.enable();
+      }
+    };
   }, [routeResult, mapReady]);
 
   // Render No-Entry Zones ONLY when Route Search is active (matching vehicle) or Manage Zones is open
@@ -1980,7 +2211,18 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                       h("div", { style: { fontSize: "13px", fontWeight: 800, color: "#1e3a8a" } }, `${routeResult.distanceKm.toLocaleString()} km · ${formatDurationMins(routeResult.durationMins)}`),
                       h("div", { style: { fontSize: "10px", color: "#3b82f6" } }, `${waypoints.filter((w) => Number.isFinite(w.lat)).length} stops · ${routeVehicleType}`)
                     ),
-                    h("div", { style: { display: "flex", gap: "4px", flexShrink: 0 } },
+                    h("div", { style: { display: "flex", gap: "4px", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" } },
+                      waypoints.some((w) => w.isCustomVia) &&
+                        h("button", {
+                          type: "button",
+                          onClick: () => {
+                            const cleaned = waypoints.filter((w) => !w.isCustomVia);
+                            setWaypoints(cleaned);
+                            calculateRoute(cleaned);
+                          },
+                          style: { padding: "6px 8px", borderRadius: "8px", backgroundColor: "#fff7ed", color: "#c2410c", border: "1px solid #fdba74", fontSize: "11px", fontWeight: 700, cursor: "pointer" },
+                          title: "Remove all dragged Via points"
+                        }, "↩️ Reset Route"),
                       h("button", {
                         type: "button",
                         onClick: handlePrintMap,
@@ -2000,6 +2242,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
                       }, "Google Maps ↗")
                     )
                   ),
+                  h("div", { style: { fontSize: "10px", color: "#64748b", paddingLeft: "2px" } }, "💡 Drag anywhere on the blue route line to bend/customize via your preferred road."),
                   routeResult.rerouted &&
                     h("div", { style: { padding: "7px 10px", borderRadius: "10px", backgroundColor: "#fffbeb", border: "1px solid #fde68a", fontSize: "11px", fontWeight: 700, color: "#92400e", lineHeight: 1.35 } },
                       `⚠️ Auto-avoided No-Entry (${(routeResult.avoidedZones || []).map((z) => z.name).join(", ") || "Restricted Zone"})`,

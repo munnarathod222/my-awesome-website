@@ -38,6 +38,7 @@ export default function PublicQuotePortal() {
   const [origin, setOrigin] = d.useState("");
   const [destination, setDestination] = d.useState("");
   const [searched, setSearched] = d.useState(false);
+  const [fleetFilter, setFleetFilter] = d.useState("all");
 
   const [cityPickerFor, setCityPickerFor] = d.useState(null);
   const [citySearch, setCitySearch] = d.useState("");
@@ -69,7 +70,7 @@ export default function PublicQuotePortal() {
       const link = document.createElement("link");
       link.id = "jbc-quote-portal-css";
       link.rel = "stylesheet";
-      link.href = "/assets/quotePortal.css?v=20261220_tiles1";
+      link.href = "/assets/quotePortal.css?v=20261220_mob2";
       document.head.appendChild(link);
     }
     // Preload lite truck JPEGs (~10 KB each) for instant rendering
@@ -312,7 +313,7 @@ export default function PublicQuotePortal() {
                 "🏙️ Hyderabad Local (Intra-City)"
               )
             ),
-            h("span", { style: { fontSize: "11px", color: "#64748b" } }, tripScope === "local" ? "Select Hyderabad loading & unloading industrial hubs" : "Select origin & destination cities")
+            h("span", { className: "jbc-qp-scope-hint" }, tripScope === "local" ? "Select Hyderabad loading & unloading industrial hubs" : "Select origin & destination cities")
           ),
           h(
             "div",
@@ -359,8 +360,32 @@ export default function PublicQuotePortal() {
             ),
             h(
               "div",
+              { className: "jbc-qp-filter-strip" },
+              [
+                { id: "all", label: "🚛 All Fleet (6)" },
+                { id: "container", label: "📦 Closed Container" },
+                { id: "open", label: "🛣️ Open Body" },
+                { id: "32ft", label: "32ft SXL / MXL" },
+                { id: "mid", label: "17ft – 24ft" }
+              ].map((fc) =>
+                h("button", {
+                  key: fc.id,
+                  type: "button",
+                  onClick: () => setFleetFilter(fc.id),
+                  className: `jbc-qp-filter-chip ${fleetFilter === fc.id ? "active" : ""}`
+                }, fc.label)
+              )
+            ),
+            h(
+              "div",
               { className: "jbc-qp-truck-grid" },
-              VEHICLE_TIERS.map((tier) => {
+              VEHICLE_TIERS.filter((tier) => {
+                if (fleetFilter === "container") return tier.bodyLabel === "Closed Body";
+                if (fleetFilter === "open") return tier.bodyLabel === "Open Body";
+                if (fleetFilter === "32ft") return tier.key === "mxl_32" || tier.key === "sxl_32";
+                if (fleetFilter === "mid") return tier.key === "c_20_24" || tier.key === "open_19";
+                return true;
+              }).map((tier) => {
                 const rateObj = matchedCorridor?.rates?.[tier.key];
                 const price = Number(rateObj?.price || 0);
                 const rangeText = rateObj?.range_text || "";
@@ -566,17 +591,18 @@ export default function PublicQuotePortal() {
             h("button", { type: "submit", disabled: vndSubmitting, style: { width: "100%", height: "46px", borderRadius: "12px", backgroundColor: "#f59e0b", color: "#090d16", fontWeight: 700, fontSize: "14px", border: "none", cursor: "pointer" } }, vndSubmitting ? "Submitting..." : "Submit Vendorship Inquiry & Get Contact →")
           )),
 
-    // City / Hyderabad Hub Picker Modal
+    // City / Hyderabad Hub Picker Modal (Bottom Sheet on Mobile)
     cityPickerFor &&
       h(
         "div",
-        { style: { position: "fixed", inset: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.72)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
+        { className: "jbc-qp-modal-backdrop", onClick: () => setCityPickerFor(null) },
         h(
           "div",
-          { style: { width: "100%", maxWidth: "520px", borderRadius: "18px", border: "1px solid #334155", backgroundColor: "#0f172a", boxShadow: "0 24px 60px rgba(0,0,0,0.6)", overflow: "hidden", display: "flex", flexDirection: "column", maxHeight: "85vh" } },
+          { className: "jbc-qp-modal-sheet", onClick: (ev) => ev.stopPropagation() },
+          h("div", { className: "jbc-qp-sheet-handle" }),
           h(
             "div",
-            { style: { padding: "16px 20px", borderBottom: "1px solid #1e293b", display: "flex", alignItems: "center", justifyContent: "space-between" } },
+            { style: { padding: "14px 18px", borderBottom: "1px solid #1e293b", display: "flex", alignItems: "center", justifyContent: "space-between" } },
             h("h3", { style: { fontSize: "16px", fontWeight: 700, color: "#ffffff", margin: 0 } }, tripScope === "local" ? (cityPickerFor === "origin" ? "Select Hyderabad Loading Area" : "Select Hyderabad Drop Area") : (cityPickerFor === "origin" ? "Select Loading City" : "Select Unloading City")),
             h("button", { type: "button", onClick: () => setCityPickerFor(null), style: { border: "none", background: "transparent", color: "#94a3b8", fontSize: "16px", fontWeight: 700, cursor: "pointer" } }, "✕")
           ),
@@ -683,17 +709,18 @@ export default function PublicQuotePortal() {
         )
       ),
 
-    // Lead Capture -> Unlocks Call +91 7794072244 & WhatsApp Modal
+    // Lead Capture -> Unlocks Call +91 7794072244 & WhatsApp Modal (Bottom Sheet on Mobile)
     leadModal &&
       h(
         "div",
-        { style: { position: "fixed", inset: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
+        { className: "jbc-qp-modal-backdrop", onClick: () => setLeadModal(null) },
         h(
           "div",
-          { style: { width: "100%", maxWidth: "440px", borderRadius: "18px", border: "1px solid #334155", backgroundColor: "#0f172a", boxShadow: "0 24px 60px rgba(0,0,0,0.6)", overflow: "hidden" } },
+          { className: "jbc-qp-modal-sheet", onClick: (ev) => ev.stopPropagation(), style: { maxWidth: "460px", overflowY: "auto" } },
+          h("div", { className: "jbc-qp-sheet-handle" }),
           h(
             "div",
-            { style: { padding: "16px 20px", borderBottom: "1px solid #1e293b", backgroundColor: "#060b16", display: "flex", alignItems: "center", justifyContent: "space-between" } },
+            { style: { padding: "14px 18px", borderBottom: "1px solid #1e293b", backgroundColor: "#060b16", display: "flex", alignItems: "center", justifyContent: "space-between" } },
             h(
               "div",
               null,
@@ -726,6 +753,42 @@ export default function PublicQuotePortal() {
                 h("button", { type: "submit", disabled: leadSaving, style: { width: "100%", height: "44px", borderRadius: "12px", backgroundColor: "#2563eb", color: "#ffffff", fontWeight: 700, fontSize: "13.5px", border: "none", cursor: "pointer" } }, leadSaving ? "Saving..." : "Submit & Show Call / WhatsApp Number →")
               )
         )
-      )
+      ),
+
+    // Sticky Mobile Bottom Dispatch Bar
+    h(
+      "div",
+      { className: "jbc-qp-sticky-bar" },
+      h("a", {
+        href: "tel:+917794072244",
+        style: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "6px",
+          height: "44px",
+          borderRadius: "12px",
+          backgroundColor: "#059669",
+          color: "#ffffff",
+          fontSize: "13.5px",
+          fontWeight: 700,
+          textDecoration: "none"
+        }
+      }, "📞 Call Dispatch"),
+      h("button", {
+        type: "button",
+        onClick: () => openLeadModal(null, 0, "contact"),
+        style: {
+          height: "44px",
+          borderRadius: "12px",
+          backgroundColor: "#2563eb",
+          color: "#ffffff",
+          fontSize: "13.5px",
+          fontWeight: 700,
+          border: "none",
+          cursor: "pointer"
+        }
+      }, "💬 Instant Quote →")
+    )
   );
 }
