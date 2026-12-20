@@ -3106,6 +3106,7 @@ const runPocketBase = async () => {
     const expRecord = db.prepare("SELECT * FROM _collections WHERE name='expenses'").get();
     if (expRecord) {
       const fields = JSON.parse(expRecord.fields);
+      let expChanged = false;
       const hasField = fields.some(f => f.name === 'employee_id');
       if (!hasField) {
         logger.info("Migrating: Appending 'employee_id' field to PocketBase 'expenses' schema...");
@@ -3123,6 +3124,19 @@ const runPocketBase = async () => {
           system: false,
           type: "relation"
         });
+        expChanged = true;
+      }
+      const subF = fields.find(f => f.name === 'subcategory');
+      if (subF && Array.isArray(subF.values)) {
+        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'Courier / POD']) {
+          if (!subF.values.includes(sv)) { subF.values.push(sv); expChanged = true; }
+        }
+      }
+      const catF = fields.find(f => f.name === 'category');
+      if (catF && Array.isArray(catF.values)) {
+        if (!catF.values.includes('Trip Operational')) { catF.values.push('Trip Operational'); expChanged = true; }
+      }
+      if (expChanged) {
         db.prepare("UPDATE _collections SET fields = ? WHERE id = ?").run(JSON.stringify(fields), expRecord.id);
       }
     }
