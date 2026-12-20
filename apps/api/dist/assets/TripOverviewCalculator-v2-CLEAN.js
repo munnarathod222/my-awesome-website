@@ -105,70 +105,40 @@ s.useEffect(()=>{fetch("/api/locations?parent_category=FREIGHT_SITE").then(r=>r.
 s.useEffect(()=>{
   if(!mapOpen)return;
   let active=!0;
-  if(!mapsConfig.browserKey){
-    loadLeafletSdk().then((L)=>{
-      if(!active||!L||!mapDivRef.current)return;
-      if(!leafletMapRef.current){
-        mapDivRef.current.innerHTML="";
-        const lm=L.map(mapDivRef.current,{zoomControl:!0,attributionControl:!1}).setView([17.385,78.4867],6);
-        L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:19}).addTo(lm);
-        leafletMapRef.current=lm;
-        leafletLayerRef.current=L.layerGroup().addTo(lm);
-        setTimeout(()=>{try{lm.invalidateSize()}catch{}},120);
-      }
-      const lm=leafletMapRef.current,lg=leafletLayerRef.current;
-      if(lm&&lg){
-        lg.clearLayers();
-        const path=gmResult?.overviewPolyline?decodePolyline(gmResult.overviewPolyline):[];
-        const latLngs=path.map(pt=>[pt.lat,pt.lng]);
-        if(latLngs.length>0){
-          L.polyline(latLngs,{color:"#f59e0b",weight:4,opacity:.92}).addTo(lg);
-          const sPt=gmResult.originCoords?[gmResult.originCoords.lat,gmResult.originCoords.lng]:latLngs[0];
-          const ePt=gmResult.destinationCoords?[gmResult.destinationCoords.lat,gmResult.destinationCoords.lng]:latLngs[latLngs.length-1];
-          const mkIcon=(lbl,bg)=>L.divIcon({className:"",html:`<div style="width:24px;height:24px;border-radius:9999px;background:${bg};color:#020617;font-weight:900;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)">${lbl}</div>`,iconSize:[24,24],iconAnchor:[12,12]});
-          if(sPt)L.marker(sPt,{icon:mkIcon("A","#10b981")}).addTo(lg);
-          if(ePt)L.marker(ePt,{icon:mkIcon("B","#f59e0b")}).addTo(lg);
-          try{lm.fitBounds(L.latLngBounds(latLngs),{padding:[28,28]})}catch{}
-        }
-        setTimeout(()=>{try{lm.invalidateSize()}catch{}},80);
-      }
-    });
-    return()=>{active=!1};
-  }
-  loadGoogleMapsSdk(mapsConfig.browserKey).then((gmaps)=>{
-    if(!active||!gmaps)return;
-    if(originInputRef.current&&!originInputRef.current._acBound){
-      originInputRef.current._acBound=!0;
-      const ac=new gmaps.places.Autocomplete(originInputRef.current,{componentRestrictions:{country:"in"},fields:["formatted_address","name","geometry","place_id"]});
-      ac.addListener("place_changed",()=>{const p=ac.getPlace();const lbl=p?.formatted_address||p?.name||originInputRef.current?.value||"";if(lbl)setGmOrigin(lbl);});
+  loadLeafletSdk().then((L)=>{
+    if(!active||!L||!mapDivRef.current)return;
+    if(leafletMapRef.current&&leafletMapRef.current.getContainer()!==mapDivRef.current){
+      try{leafletMapRef.current.remove()}catch{}
+      leafletMapRef.current=null;
+      leafletLayerRef.current=null;
     }
-    if(destInputRef.current&&!destInputRef.current._acBound){
-      destInputRef.current._acBound=!0;
-      const ac=new gmaps.places.Autocomplete(destInputRef.current,{componentRestrictions:{country:"in"},fields:["formatted_address","name","geometry","place_id"]});
-      ac.addListener("place_changed",()=>{const p=ac.getPlace();const lbl=p?.formatted_address||p?.name||destInputRef.current?.value||"";if(lbl)setGmDest(lbl);});
+    if(!leafletMapRef.current){
+      mapDivRef.current.innerHTML="";
+      const lm=L.map(mapDivRef.current,{zoomControl:!0,attributionControl:!1}).setView([17.385,78.4867],6);
+      L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",{maxZoom:19}).addTo(lm);
+      leafletMapRef.current=lm;
+      leafletLayerRef.current=L.layerGroup().addTo(lm);
+      setTimeout(()=>{try{lm.invalidateSize()}catch{}},120);
     }
-    if(mapDivRef.current&&!mapInstanceRef.current){
-      mapInstanceRef.current=new gmaps.Map(mapDivRef.current,{center:{lat:17.385,lng:78.4867},zoom:5,styles:DARK_MAP_STYLES,disableDefaultUI:!0,zoomControl:!0});
-    }
-    if(mapInstanceRef.current&&gmResult?.overviewPolyline){
-      if(polylineRef.current)polylineRef.current.setMap(null);
-      markersRef.current.forEach(mk=>mk.setMap(null));
-      markersRef.current=[];
-      const path=decodePolyline(gmResult.overviewPolyline);
-      if(path.length>0){
-        polylineRef.current=new gmaps.Polyline({path,geodesic:!0,strokeColor:"#f59e0b",strokeOpacity:.92,strokeWeight:4,map:mapInstanceRef.current});
-        const bounds=new gmaps.LatLngBounds();
-        path.forEach(pt=>bounds.extend(pt));
-        mapInstanceRef.current.fitBounds(bounds,30);
-        const startPt=gmResult.originCoords||path[0];
-        const endPt=gmResult.destinationCoords||path[path.length-1];
-        if(startPt)markersRef.current.push(new gmaps.Marker({position:startPt,map:mapInstanceRef.current,label:{text:"A",color:"#020617",fontWeight:"bold"}}));
-        if(endPt)markersRef.current.push(new gmaps.Marker({position:endPt,map:mapInstanceRef.current,label:{text:"B",color:"#020617",fontWeight:"bold"}}));
+    const lm=leafletMapRef.current,lg=leafletLayerRef.current;
+    if(lm&&lg){
+      lg.clearLayers();
+      const path=gmResult?.overviewPolyline?decodePolyline(gmResult.overviewPolyline):[];
+      const latLngs=path.map(pt=>[pt.lat,pt.lng]);
+      if(latLngs.length>0){
+        L.polyline(latLngs,{color:"#f59e0b",weight:4,opacity:.92}).addTo(lg);
+        const sPt=gmResult.originCoords?[gmResult.originCoords.lat,gmResult.originCoords.lng]:latLngs[0];
+        const ePt=gmResult.destinationCoords?[gmResult.destinationCoords.lat,gmResult.destinationCoords.lng]:latLngs[latLngs.length-1];
+        const mkIcon=(lbl,bg)=>L.divIcon({className:"",html:`<div style="width:24px;height:24px;border-radius:9999px;background:${bg};color:#020617;font-weight:900;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)">${lbl}</div>`,iconSize:[24,24],iconAnchor:[12,12]});
+        if(sPt)L.marker(sPt,{icon:mkIcon("A","#10b981")}).addTo(lg);
+        if(ePt)L.marker(ePt,{icon:mkIcon("B","#f59e0b")}).addTo(lg);
+        try{lm.fitBounds(L.latLngBounds(latLngs),{padding:[28,28]})}catch{}
       }
+      setTimeout(()=>{try{lm.invalidateSize()}catch{}},80);
     }
   });
   return()=>{active=!1};
-},[mapsConfig.browserKey,mapOpen,gmResult]);
+},[mapOpen,gmResult]);
 const fetchCorridorBenchmark=async(orig,dest)=>{
   if(!orig||!dest){setCorridorBenchmark(null);return;}
   try{
