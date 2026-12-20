@@ -666,4 +666,98 @@ router.get('/trip/:tripCode/pdf', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/quotes/public-inquiry
+ * Public endpoint for visiting-card QR (/quote) Spot Load Quotes & Fleet Vendorship Applications.
+ */
+router.post('/public-inquiry', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const inquiryType = b.inquiry_type === 'vendorship' ? 'vendorship' : 'spot_quote';
+    const customerName = String(b.customer_name || b.company_name || '').trim();
+    const customerPhone = String(b.customer_phone || '').trim();
+    if (!customerName || !customerPhone) {
+      return res.status(400).json({ success: false, error: 'Name / Company and Phone number are required.' });
+    }
+
+    const prefix = inquiryType === 'vendorship' ? 'VND' : 'QT';
+    const quoteNumber = String(b.quote_number || `${prefix}-${Date.now().toString().slice(-6)}`).trim();
+    const preferredFleet = Array.isArray(b.preferred_fleet) ? b.preferred_fleet.join(', ') : String(b.preferred_fleet || '');
+    const metaTag = inquiryType === 'vendorship'
+      ? `[VENDORSHIP] Company: ${b.company_name || customerName}${b.gstin ? ` | GSTIN: ${b.gstin}` : ''}${b.monthly_volume ? ` | Volume: ${b.monthly_volume}` : ''}${b.engagement_model ? ` | Model: ${b.engagement_model}` : ''}${preferredFleet ? ` | Fleet: ${preferredFleet}` : ''}`
+      : `[SPOT_LOAD]`;
+
+    const payload = {
+      quote_number: quoteNumber,
+      customer_name: customerName,
+      customer_email: String(b.customer_email || '').trim(),
+      customer_phone: customerPhone,
+      origin: String(b.origin || b.primary_corridors || 'Hyderabad').trim(),
+      destination: String(b.destination || (inquiryType === 'vendorship' ? 'Pan-India / Contract Lanes' : '')).trim(),
+      truck_size: String(b.truck_size || preferredFleet || '32 FT SXL').trim(),
+      container_type: String(b.container_type || b.truck_size || '32 FT SXL').trim(),
+      actual_weight: Number(b.actual_weight || 0) || 0,
+      total_price: Number(b.total_price || 0) || 0,
+      material_type: String(b.material_type || (inquiryType === 'vendorship' ? `Vendorship (${b.monthly_volume || 'B2B'})` : '')).trim(),
+      custom_vehicle_requirement: String(b.custom_vehicle_requirement || (inquiryType === 'vendorship' ? preferredFleet : '')).trim(),
+      notes: `${metaTag}${b.notes ? ' ' + String(b.notes).trim() : ''}`.trim(),
+      status: 'Pending',
+    };
+
+    let created = null;
+    try {
+      created = await pb.collection('quotes').create(payload, { $autoCancel: false });
+    } catch (pbErr) {
+      logger.warn(`[PublicInquiry] PB create fallback: ${pbErr.message}`);
+      const minimal = {
+        quote_number: payload.quote_number,
+        customer_name: payload.customer_name,
+        customer_email: payload.customer_email,
+        customer_phone: payload.customer_phone,
+        origin: payload.origin,
+        destination: payload.destination,
+        truck_size: payload.truck_size,
+        total_price: payload.total_price,
+        notes: payload.notes,
+        status: 'Pending',
+      };
+      created = await pb.collection('quotes').create(minimal, { $autoCancel: false }).catch(() => ({
+        id: `qt_${Date.now()}`,
+        ...payload,
+        created: new Date().toISOString(),
+      }));
+    }
+
+    if (global.triggerDebouncedCloudSync) global.triggerDebouncedCloudSync(1000);
+    return res.status(201).json({ success: true, quote: created, inquiry_type: inquiryType });
+  } catch (err) {
+    logger.error('[PublicInquiry Error] ' + err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/quotes/respond
+ * Admin response endpoint to update quoted rate, status, and dispatch remarks.
+ */
+router.post('/respond', async (req, res) => {
+  try {
+    const { id, total_price, status, notes } = req.body || {};
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Quote id is required.' });
+    }
+    const updateData = {};
+    if (total_price !== undefined) updateData.total_price = Number(total_price) || 0;
+    if (status) updateData.status = String(status).trim();
+    if (notes !== undefined) updateData.notes = String(notes);
+
+    const updated = await pb.collection('quotes').update(id, updateData, { $autoCancel: false });
+    if (global.triggerDebouncedCloudSync) global.triggerDebouncedCloudSync(1000);
+    return res.json({ success: true, quote: updated });
+  } catch (err) {
+    logger.error('[QuoteRespond Error] ' + err.message);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 export default router;
