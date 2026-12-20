@@ -70,7 +70,7 @@ export default function PublicQuotePortal() {
       const link = document.createElement("link");
       link.id = "jbc-quote-portal-css";
       link.rel = "stylesheet";
-      link.href = "/assets/quotePortal.css?v=20261220_mob1";
+      link.href = "/assets/quotePortal.css?v=20261220_mob2";
       document.head.appendChild(link);
     }
     // Preload lite truck JPEGs (~10 KB each) for instant rendering
