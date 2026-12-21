@@ -7239,7 +7239,10 @@ if (staticPath) {
     etag: true,
     lastModified: true,
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html') || filePath.endsWith('index.html')) {
+      if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
+        // PWA service worker & manifest -> Never cache so browser detects updates immediately
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else if (filePath.endsWith('.html') || filePath.endsWith('index.html')) {
         // HTML entrypoint -> Revalidate with ETag to ensure latest version is detected immediately with 304 if unchanged
         res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       } else if (filePath.includes('/assets/docs/') || filePath.includes('\\assets\\docs\\')) {
