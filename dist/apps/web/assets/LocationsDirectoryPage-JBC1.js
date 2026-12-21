@@ -1,5 +1,5 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
-import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES, LEAFLET_TILE_FALLBACKS } from "./mapStyles.js?v=20261221_fix5";
+import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES, LEAFLET_TILE_FALLBACKS } from "./mapStyles.js?v=20261221_fix6";
 import { PrintSummaryHeader, PrintSummaryFooter, PrintMapDeck } from "./PrintSummarySheet.js?v=20261220_printzoom1";
 
 const h = d.createElement;
@@ -722,7 +722,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     const nextLayer = L.tileLayer(primaryUrl, {
       maxNativeZoom: 18,
       maxZoom: 20,
-      attribution: mapStyle === "satellite" ? "Esri World Imagery" : "Map data © OpenStreetMap & CARTO"
+      attribution: mapStyle === "satellite" ? "Esri World Imagery" : "Map data"
     }).addTo(map);
     const fallbackChain = (LEAFLET_TILE_FALLBACKS || []).filter((u) => u !== primaryUrl);
     let fallbackIdx = 0;

@@ -64,19 +64,19 @@ export const JBC_DARK_DISPATCH_STYLE = [
 
 export const LEAFLET_DISPATCH_THEMES = {
   light: {
-    url: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+    url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     bg: '#f1f5f9',
     filter: 'contrast(1.03) saturate(0.95)',
   },
   dark: {
-    url: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+    url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     bg: '#0f172a',
-    filter: 'none',
+    filter: 'invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(0.8)',
   },
 };
 
 export const LEAFLET_TILE_FALLBACKS = [
-  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
   'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 ];
