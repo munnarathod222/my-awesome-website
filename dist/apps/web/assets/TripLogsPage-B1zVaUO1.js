@@ -1269,11 +1269,11 @@ function _DispatchComplianceSection({ formData, setFormData, ReactModule, jsx })
       reader.onload = (ev) => {
         const dUrl = ev.target.result;
         if (type === 'lr') {
-          setFormData({ ...formData, lr_file_url: dUrl });
+          setFormData(prev => ({ ...prev, lr_file_url: dUrl }));
         } else if (type === 'invoice') {
-          setFormData({ ...formData, invoice_file_url: dUrl });
+          setFormData(prev => ({ ...prev, invoice_file_url: dUrl }));
         } else if (type === 'eway') {
-          setFormData({ ...formData, eway_bill_file_url: dUrl });
+          setFormData(prev => ({ ...prev, eway_bill_file_url: dUrl }));
         }
       };
       reader.readAsDataURL(comp);

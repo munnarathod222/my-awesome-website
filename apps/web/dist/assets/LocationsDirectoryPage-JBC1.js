@@ -683,8 +683,15 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       if (mapContainerRef.current) mapContainerRef.current.style.backgroundColor = initTheme.bg;
       const layer = L.tileLayer(initTheme.url, {
         maxZoom: 20,
+        subdomains: "abcd",
         attribution: "Map data"
       }).addTo(map);
+      layer.on("tileerror", () => {
+        if (!layer._jbcFallbackApplied) {
+          layer._jbcFallbackApplied = true;
+          layer.setUrl("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+        }
+      });
       tileLayerRef.current = layer;
 
       map.on("contextmenu", (ev) => {
@@ -708,7 +715,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     const urls = {
       google: theme.url,
       street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      satellite: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+      satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     };
     if (mapContainerRef.current) {
       mapContainerRef.current.style.backgroundColor = mapStyle === "satellite" ? "#0f172a" : theme.bg;
@@ -718,7 +725,14 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         ? theme.filter
         : (isDarkDispatch && mapStyle === "street" ? "invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%)" : "");
     }
-    tileLayerRef.current = L.tileLayer(urls[mapStyle] || theme.url, { maxZoom: 20 }).addTo(map);
+    const nextLayer = L.tileLayer(urls[mapStyle] || theme.url, { maxZoom: 20, subdomains: "abcd" }).addTo(map);
+    nextLayer.on("tileerror", () => {
+      if (!nextLayer._jbcFallbackApplied) {
+        nextLayer._jbcFallbackApplied = true;
+        nextLayer.setUrl("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+      }
+    });
+    tileLayerRef.current = nextLayer;
     if (typeof map.setOptions === "function") {
       map.setOptions({ styles: isDarkDispatch ? JBC_DARK_DISPATCH_STYLE : JBC_LIGHT_LOGISTICS_STYLE });
     }

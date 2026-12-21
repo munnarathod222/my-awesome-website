@@ -66,7 +66,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
       imgSrc: ["'self'", "data:", "blob:", "https://*", "https://maps.googleapis.com", "https://maps.gstatic.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
-      connectSrc: ["'self'", "http://127.0.0.1:8090", "http://localhost:3001", "https://api.render.com", "https://*.supabase.co", "https://*.aisensy.com", "https://d3mkw6s8thqya7.cloudfront.net", "https://api.ocr.space", "https://*.ocr.space", "https://maps.googleapis.com", "https://unpkg.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://ifsc.razorpay.com"],
+      connectSrc: ["'self'", "http://127.0.0.1:8090", "http://localhost:3001", "https://api.render.com", "https://*.supabase.co", "https://*.aisensy.com", "https://d3mkw6s8thqya7.cloudfront.net", "https://api.ocr.space", "https://*.ocr.space", "https://maps.googleapis.com", "https://unpkg.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://ifsc.razorpay.com", "https://api.qrserver.com"],
       frameSrc: ["'self'"],
       objectSrc: ["'none'"],
     },
@@ -1411,7 +1411,24 @@ const initDatabaseIndexes = async (dbFilePath) => {
           { name: 'detention_hours', type: 'number', id: 'num_det_hrs_tot', help: 'Calculated billable detention hours' },
           { name: 'detention_amount', type: 'number', id: 'num_det_amt_tot', help: 'Calculated billable detention charge in INR' },
           { name: 'detention_status', type: 'text', id: 'txt_det_status_flag', help: 'Status of dock detention' },
-          { name: 'tracking_token', type: 'text', id: 'txt_tr_token_sec', help: 'Cryptographic secure token for tracking' }
+          { name: 'tracking_token', type: 'text', id: 'txt_tr_token_sec', help: 'Cryptographic secure token for tracking' },
+          { name: 'lr_file_url', type: 'text', id: 'txt_lr_file_url', help: 'LR document URL or data URI' },
+          { name: 'invoice_number', type: 'text', id: 'txt_invoice_num', help: 'Commercial invoice number' },
+          { name: 'invoice_value', type: 'number', id: 'num_invoice_val', help: 'Commercial invoice value' },
+          { name: 'invoice_file_url', type: 'text', id: 'txt_invoice_file_url', help: 'Commercial invoice document URL or data URI' },
+          { name: 'eway_bill_number', type: 'text', id: 'txt_eway_num', help: 'E-Way bill number' },
+          { name: 'eway_bill_no', type: 'text', id: 'txt_eway_no', help: 'E-Way bill number alias' },
+          { name: 'eway_expiry_date', type: 'text', id: 'txt_eway_exp', help: 'E-Way bill expiry date' },
+          { name: 'eway_bill_file_url', type: 'text', id: 'txt_eway_file_url', help: 'E-Way bill document URL or data URI' },
+          { name: 'delivery_deadline', type: 'text', id: 'txt_deliv_deadline', help: 'Delivery SLA deadline' },
+          { name: 'late_delivery_reason', type: 'text', id: 'txt_late_reason', help: 'Late delivery reason' },
+          { name: 'is_sealed', type: 'bool', id: 'bool_is_sealed', help: 'Container sealed flag' },
+          { name: 'seal_number', type: 'text', id: 'txt_seal_num', help: 'Container seal number' },
+          { name: 'seal_numbers', type: 'json', id: 'json_seal_nums', help: 'Container seal numbers array' },
+          { name: 'seal_photo_url', type: 'text', id: 'txt_seal_photo_url', help: 'Seal photo URL or data URI' },
+          { name: 'gps_tracking_link', type: 'text', id: 'txt_gps_link', help: 'Live GPS tracking link' },
+          { name: 'gps_validity_days', type: 'number', id: 'num_gps_days', help: 'GPS link validity in days' },
+          { name: 'gps_link_expiry', type: 'text', id: 'txt_gps_exp', help: 'GPS link expiry timestamp' }
         ];
         for (const df of detentionFields) {
           if (!col.fields.some(f => f.name === df.name)) {
@@ -2793,7 +2810,21 @@ const runPocketBase = async () => {
       { name: 'dispatched_time', id: 'date_dispatched_time' },
       { name: 'delivered_time', id: 'date_delivered_time' },
       { name: 'pickup_time', id: 'date_pickup_time' },
-      { name: 'delivery_eta', id: 'date_delivery_eta' }
+      { name: 'delivery_eta', id: 'date_delivery_eta' },
+      { name: 'lr_file_url', id: 'txt_lr_file_url' },
+      { name: 'invoice_number', id: 'txt_invoice_num' },
+      { name: 'invoice_file_url', id: 'txt_invoice_file_url' },
+      { name: 'eway_bill_number', id: 'txt_eway_num' },
+      { name: 'eway_bill_no', id: 'txt_eway_no' },
+      { name: 'eway_expiry_date', id: 'txt_eway_exp' },
+      { name: 'eway_bill_file_url', id: 'txt_eway_file_url' },
+      { name: 'delivery_deadline', id: 'txt_deliv_deadline' },
+      { name: 'late_delivery_reason', id: 'txt_late_reason' },
+      { name: 'seal_number', id: 'txt_seal_num' },
+      { name: 'seal_numbers', id: 'json_seal_nums' },
+      { name: 'seal_photo_url', id: 'txt_seal_photo_url' },
+      { name: 'gps_tracking_link', id: 'txt_gps_link' },
+      { name: 'gps_link_expiry', id: 'txt_gps_exp' }
     ];
     timelineFieldsToAdd.forEach(f => {
       if (!cols.includes(f.name)) {

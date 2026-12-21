@@ -483,10 +483,16 @@ export function savePaymentAccountImage(buffer, originalName = 'image.png') {
   const ext = extMatch ? `.${extMatch[1]}` : '.png';
   const safeName = `pa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
   const fullPath = path.join(PAYMENT_IMG_DIR, safeName);
-  fs.writeFileSync(fullPath, buffer);
+  try {
+    fs.writeFileSync(fullPath, buffer);
+  } catch (_) {}
+  const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+    : ext === '.webp' ? 'image/webp'
+    : ext === '.gif' ? 'image/gif'
+    : 'image/png';
   return {
     filename: safeName,
-    url: `/api/user/payment-accounts/files/${safeName}`,
+    url: `data:${mime};base64,${buffer.toString('base64')}`,
   };
 }
 

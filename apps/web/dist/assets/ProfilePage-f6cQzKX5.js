@@ -568,22 +568,72 @@ import { f as Vs } from "./downloadUtils-2aSgxB0V.js";
 
 const h = n.createElement;
 
+function getUpiQrFallbackUrl(acc) {
+  if (!acc?.upi_id) return "";
+  const pa = String(acc.upi_id).trim();
+  const pn = String(acc.account_holder || "JAI BHAVANI CARGO").trim();
+  const upiUri = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&cu=INR`;
+  return `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=12&data=${encodeURIComponent(upiUri)}`;
+}
+
+function getEffectiveQrUrl(acc, brokenMap = {}) {
+  if (!acc) return "";
+  const uploaded = acc.phonepe_qr_url && !brokenMap[acc.phonepe_qr_url] ? acc.phonepe_qr_url : "";
+  return uploaded || getUpiQrFallbackUrl(acc);
+}
+
+async function fetchQrPngBlob(qrUrl) {
+  if (!qrUrl) return null;
+  const resp = await fetch(qrUrl);
+  if (!resp.ok) return null;
+  const rawBlob = await resp.blob();
+  if (rawBlob.type === "image/png") return rawBlob;
+  return await new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    const objUrl = URL.createObjectURL(rawBlob);
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || 420;
+        canvas.height = img.naturalHeight || 420;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob((png) => { URL.revokeObjectURL(objUrl); resolve(png || rawBlob); }, "image/png");
+      } catch { URL.revokeObjectURL(objUrl); resolve(rawBlob); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(objUrl); resolve(rawBlob); };
+    img.src = objUrl;
+  });
+}
+
 function formatPaymentShareText(acc) {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const abs = (u) => (!u ? "" : u.startsWith("http") ? u : `${origin}${u}`);
-  const lines = [
-    `*JAI BHAVANI CARGO — Bank & Payment Details*`,
-    acc.account_holder ? `Account Holder: ${acc.account_holder}` : "",
-    acc.bank_name ? `Bank Name: ${acc.bank_name}${acc.branch_name ? ` (${acc.branch_name})` : ""}` : "",
-    acc.account_number ? `A/C No: ${acc.account_number}` : "",
-    acc.ifsc_code ? `IFSC Code: ${acc.ifsc_code}` : "",
-    acc.upi_id ? `UPI ID: ${acc.upi_id}` : "",
-    acc.upi_mobile ? `PhonePe / Mobile: ${acc.upi_mobile}` : "",
-    acc.address ? `Address: ${acc.address}` : "",
-    acc.phonepe_qr_url ? `PhonePe QR: ${abs(acc.phonepe_qr_url)}` : "",
-    acc.cheque_leaf_url ? `Cheque Leaf: ${abs(acc.cheque_leaf_url)}` : "",
+  const upiLines = [
+    acc.upi_id ? `• UPI ID: ${acc.upi_id}` : "",
+    acc.upi_mobile ? `• PhonePe / GPay No: ${acc.upi_mobile}` : "",
   ].filter(Boolean);
-  return lines.join("\n");
+  const bankLines = [
+    acc.account_holder ? `• Name: ${acc.account_holder}` : "",
+    acc.bank_name ? `• Bank: ${acc.bank_name}${acc.branch_name ? ` (${acc.branch_name})` : ""}` : "",
+    acc.account_number ? `• A/C No: ${acc.account_number}` : "",
+    acc.ifsc_code ? `• IFSC: ${acc.ifsc_code}` : "",
+    acc.address ? `• Address: ${acc.address}` : "",
+  ].filter(Boolean);
+  const sections = [
+    `Payment Details from *JAI BHAVANI CARGO*:`,
+    ``,
+    `📲 Please pay using the QR code above (or via UPI / Bank below):`,
+  ];
+  if (upiLines.length > 0) {
+    sections.push(``, `*UPI Payment Details:*`, ...upiLines);
+  }
+  if (bankLines.length > 0) {
+    sections.push(``, `*Bank Transfer Details:*`, ...bankLines);
+  }
+  sections.push(``, `Thank you!`);
+  return sections.join("\n");
 }
 
 function PaymentSettingsTab() {
@@ -597,6 +647,7 @@ function PaymentSettingsTab() {
   const [previewImg, setPreviewImg] = n.useState(null);
   const [shareModalAcc, setShareModalAcc] = n.useState(null);
   const [transporterPhone, setTransporterPhone] = n.useState("");
+  const [brokenImgs, setBrokenImgs] = n.useState({});
   const [form, setForm] = n.useState({
     label: "",
     account_holder: "",
@@ -764,13 +815,32 @@ function PaymentSettingsTab() {
     const text = formatPaymentShareText(acc);
     try {
       await navigator.clipboard.writeText(text);
-      m.success("Payment details & image links copied!");
+      m.success("Payment details copied!");
     } catch {
       m.error("Could not copy to clipboard");
     }
   };
 
-  const handleWhatsAppShare = (acc, phone = "") => {
+  const handleCopyQrImage = async (acc, silent = false) => {
+    const qrUrl = getEffectiveQrUrl(acc, brokenImgs);
+    if (!qrUrl) {
+      if (!silent) m.error("No QR image or UPI ID available");
+      return false;
+    }
+    try {
+      const pngBlob = await fetchQrPngBlob(qrUrl);
+      if (pngBlob && navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+        m.success("QR image copied! Paste (Ctrl+V) in WhatsApp.");
+        return true;
+      }
+    } catch (_) {}
+    if (!silent) m.error("Could not copy QR image — use Download QR or Share QR");
+    return false;
+  };
+
+  const handleWhatsAppShare = async (acc, phone = "") => {
+    await handleCopyQrImage(acc, true);
     const text = encodeURIComponent(formatPaymentShareText(acc));
     const digits = String(phone || "").replace(/\D/g, "");
     const target = digits.length === 10 ? `91${digits}` : digits;
@@ -786,16 +856,21 @@ function PaymentSettingsTab() {
     }
     try {
       const files = [];
-      for (const [url, name] of [
-        [acc.phonepe_qr_url, `${(acc.bank_name || "payment").replace(/\s+/g, "_")}_PhonePe_QR.png`],
-        [acc.cheque_leaf_url, `${(acc.bank_name || "payment").replace(/\s+/g, "_")}_Cheque_Leaf.png`],
-      ]) {
-        if (!url) continue;
+      const qrUrl = getEffectiveQrUrl(acc, brokenImgs);
+      if (qrUrl) {
         try {
-          const resp = await fetch(url);
+          const blob = await fetchQrPngBlob(qrUrl);
+          if (blob) {
+            files.push(new File([blob], `${(acc.bank_name || "JBC").replace(/\s+/g, "_")}_UPI_QR.png`, { type: "image/png" }));
+          }
+        } catch (_) {}
+      }
+      if (acc.cheque_leaf_url && !brokenImgs[acc.cheque_leaf_url]) {
+        try {
+          const resp = await fetch(acc.cheque_leaf_url);
           if (resp.ok) {
             const blob = await resp.blob();
-            files.push(new File([blob], name, { type: blob.type || "image/png" }));
+            files.push(new File([blob], `${(acc.bank_name || "JBC").replace(/\s+/g, "_")}_Cheque_Leaf.png`, { type: blob.type || "image/png" }));
           }
         } catch (_) {}
       }
@@ -871,22 +946,36 @@ function PaymentSettingsTab() {
               // Body: QR + Cheque Thumbnails & Account Details
               h("div", { className: "flex flex-col sm:flex-row gap-4" },
                 h("div", { className: "flex sm:flex-col gap-2 shrink-0" },
-                  acc.phonepe_qr_url
+                  getEffectiveQrUrl(acc, brokenImgs)
                     ? h("button", {
                         type: "button",
-                        onClick: () => setPreviewImg({ title: `${acc.bank_name} — PhonePe / UPI QR`, url: acc.phonepe_qr_url }),
+                        onClick: () => setPreviewImg({ title: `${acc.bank_name} — PhonePe / UPI QR`, url: getEffectiveQrUrl(acc, brokenImgs) }),
                         className: "w-20 h-20 rounded-xl bg-white p-1 border border-slate-700 overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500",
                         title: "Click to view PhonePe QR"
-                      }, h("img", { src: acc.phonepe_qr_url, alt: "PhonePe QR", className: "w-full h-full object-contain" }))
+                      }, h("img", {
+                        src: getEffectiveQrUrl(acc, brokenImgs),
+                        alt: "PhonePe QR",
+                        className: "w-full h-full object-contain",
+                        onError: () => {
+                          if (acc.phonepe_qr_url && !brokenImgs[acc.phonepe_qr_url]) {
+                            setBrokenImgs((prev) => ({ ...prev, [acc.phonepe_qr_url]: true }));
+                          }
+                        }
+                      }))
                     : h("div", { className: "w-20 h-20 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center px-1" }, "No QR"),
-                  acc.cheque_leaf_url
+                  acc.cheque_leaf_url && !brokenImgs[acc.cheque_leaf_url]
                     ? h("button", {
                         type: "button",
                         onClick: () => setPreviewImg({ title: `${acc.bank_name} — Cheque Leaf`, url: acc.cheque_leaf_url }),
                         className: "w-20 h-14 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500",
                         title: "Click to view Cheque Leaf"
-                      }, h("img", { src: acc.cheque_leaf_url, alt: "Cheque Leaf", className: "w-full h-full object-cover" }))
-                    : h("div", { className: "w-20 h-14 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center px-1" }, "No Cheque")
+                      }, h("img", {
+                        src: acc.cheque_leaf_url,
+                        alt: "Cheque Leaf",
+                        className: "w-full h-full object-cover",
+                        onError: () => setBrokenImgs((prev) => ({ ...prev, [acc.cheque_leaf_url]: true }))
+                      }))
+                    : h("div", { className: "w-20 h-14 rounded-xl bg-slate-950 border border-dashed border-slate-700 flex flex-col items-center justify-center text-[10px] text-slate-500 text-center px-1" }, acc.cheque_leaf_url ? "Re-upload" : "No Cheque")
                 ),
                 h("div", { className: "flex-1 min-w-0 text-xs space-y-1 text-slate-300" },
                   acc.upi_id && h("div", null, h("span", { className: "text-slate-400" }, "UPI: "), h("span", { className: "font-bold text-white" }, acc.upi_id)),
@@ -1007,27 +1096,41 @@ function PaymentSettingsTab() {
           ),
           h("button", { type: "button", onClick: () => setShareModalAcc(null), className: "text-slate-400 hover:text-white text-lg cursor-pointer" }, "✕")
         ),
+        h("div", { className: "flex items-center gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800" },
+          getEffectiveQrUrl(shareModalAcc, brokenImgs)
+            ? h("img", { src: getEffectiveQrUrl(shareModalAcc, brokenImgs), alt: "UPI QR", className: "w-20 h-20 rounded-lg bg-white p-1 object-contain shrink-0" })
+            : null,
+          h("div", { className: "text-[11px] text-slate-300 space-y-1" },
+            h("div", { className: "font-bold text-white" }, "QR Image + Formatted Caption"),
+            h("div", { className: "text-slate-400" }, "On mobile, tap Share QR + Text to send the QR image directly on WhatsApp. On desktop, Send on WhatsApp copies the QR image so you can paste (Ctrl+V) it above the message.")
+          )
+        ),
         h("div", null,
           h(c, null, "Transporter WhatsApp Number (Optional)"),
           h(d, { value: transporterPhone, onChange: (ev) => setTransporterPhone(ev.target.value), placeholder: "Leave empty to pick contact in WhatsApp", className: "mt-1 bg-slate-950 border-slate-800 text-white font-mono" })
         ),
-        h("pre", { className: "p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 whitespace-pre-wrap break-words max-h-48 overflow-y-auto" }, formatPaymentShareText(shareModalAcc)),
+        h("pre", { className: "p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 whitespace-pre-wrap break-words max-h-40 overflow-y-auto" }, formatPaymentShareText(shareModalAcc)),
         h("div", { className: "flex flex-wrap gap-2 pt-1" },
+          h(p, {
+            type: "button",
+            onClick: () => handleNativeShareWithImages(shareModalAcc),
+            className: "flex-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer"
+          }, "📤 Share QR + Text"),
           h(p, {
             type: "button",
             onClick: () => handleWhatsAppShare(shareModalAcc, transporterPhone),
             className: "flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
-          }, "💬 Send on WhatsApp"),
+          }, "💬 WhatsApp"),
+          h(p, {
+            type: "button",
+            onClick: () => handleCopyQrImage(shareModalAcc),
+            className: "rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
+          }, "🖼️ Copy QR"),
           h(p, {
             type: "button",
             onClick: () => handleCopyShare(shareModalAcc),
             className: "rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
-          }, "📋 Copy Text"),
-          h(p, {
-            type: "button",
-            onClick: () => handleNativeShareWithImages(shareModalAcc),
-            className: "rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold cursor-pointer"
-          }, "📤 Share Images")
+          }, "📋 Copy Text")
         )
       )
     ),
