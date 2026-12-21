@@ -64,13 +64,13 @@ export const JBC_DARK_DISPATCH_STYLE = [
 
 export const LEAFLET_DISPATCH_THEMES = {
   light: {
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     bg: '#f1f5f9',
     filter: 'contrast(1.03) saturate(0.95)',
   },
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     bg: '#0f172a',
-    filter: 'none',
+    filter: 'invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(0.8)',
   },
 };
