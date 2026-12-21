@@ -690,7 +690,15 @@
 /* Mobile-First Responsive Overhaul */
 @media (max-width: 767px) {
   .jbc-qp-wrap {
+    padding-top: 4px;
     padding-bottom: 84px;
+  }
+  a[href*="wa.me/"].fixed,
+  button.fixed[aria-label*="WhatsApp"],
+  div.fixed.bottom-4.right-4,
+  div.fixed.bottom-5.right-5,
+  div.fixed.bottom-6.right-6 {
+    bottom: 76px !important;
   }
   .jbc-qp-header {
     gap: 12px;

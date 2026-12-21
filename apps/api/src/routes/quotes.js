@@ -1,4 +1,5 @@
 import express from 'express';
+import { withTtlCache, invalidateTtlPrefix } from '../utils/ttlCache.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -878,7 +879,8 @@ async function writeCorridorRatesList(list) {
 
 router.get('/public-corridor-rates', async (req, res) => {
   try {
-    const corridors = await readCorridorRatesList();
+    const corridors = await withTtlCache('public-corridor-rates', 60000, () => readCorridorRatesList());
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     return res.json({ success: true, corridors });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
@@ -918,6 +920,7 @@ router.post('/public-corridor-rates', async (req, res) => {
     if (idx >= 0) list[idx] = item;
     else list.unshift(item);
     await writeCorridorRatesList(list);
+    invalidateTtlPrefix('public-corridor-rates');
     return res.json({ success: true, corridor: item, corridors: list });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
@@ -929,6 +932,7 @@ router.delete('/public-corridor-rates/:id', async (req, res) => {
     const list = await readCorridorRatesList();
     const next = list.filter((x) => String(x.id) !== String(req.params.id));
     await writeCorridorRatesList(next);
+    invalidateTtlPrefix('public-corridor-rates');
     return res.json({ success: true, corridors: next });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });

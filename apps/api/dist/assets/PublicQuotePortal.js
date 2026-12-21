@@ -70,15 +70,10 @@ export default function PublicQuotePortal() {
       const link = document.createElement("link");
       link.id = "jbc-quote-portal-css";
       link.rel = "stylesheet";
-      link.href = "/assets/quotePortal.css?v=20261220_mob2";
+      link.href = "/assets/quotePortal.css?v=20261221_qperf1";
       document.head.appendChild(link);
     }
-    // Preload lite truck JPEGs (~10 KB each) for instant rendering
-    VEHICLE_TIERS.forEach((t) => {
-      const img = new Image();
-      img.src = t.img;
-    });
-    fetch("/api/quotes/public-corridor-rates?t=" + Date.now())
+    fetch("/api/quotes/public-corridor-rates")
       .then((r) => r.json())
       .then((j) => {
         if (j && j.success && Array.isArray(j.corridors)) {
@@ -397,7 +392,7 @@ export default function PublicQuotePortal() {
                     { className: "jbc-qp-tile-stage" },
                     h("span", { className: "jbc-qp-tile-badge-left" }, tier.bodyLabel),
                     h("span", { className: "jbc-qp-tile-badge-right" }, "● GPS"),
-                    h("img", { src: tier.img, alt: tier.name, className: "jbc-qp-tile-img", decoding: "async" })
+                    h("img", { src: tier.img, alt: tier.name, className: "jbc-qp-tile-img", loading: "lazy", decoding: "async" })
                   ),
                   h(
                     "div",
