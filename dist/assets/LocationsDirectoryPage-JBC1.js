@@ -1,5 +1,5 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
-import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261221_fix4";
+import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES, LEAFLET_TILE_FALLBACKS } from "./mapStyles.js?v=20261221_fix5";
 import { PrintSummaryHeader, PrintSummaryFooter, PrintMapDeck } from "./PrintSummarySheet.js?v=20261220_printzoom1";
 
 const h = d.createElement;
@@ -200,16 +200,20 @@ function loadLeaflet() {
   if (window.L && window.L.map && window.L.markerClusterGroup) return Promise.resolve(window.L);
   if (leafletPromise) return leafletPromise;
   leafletPromise = new Promise((resolve, reject) => {
-    const appendCss = (id, href) => {
-      if (!document.getElementById(id)) {
-        const link = document.createElement("link");
-        link.id = id;
-        link.rel = "stylesheet";
-        link.href = href;
-        document.head.appendChild(link);
-      }
-    };
-    appendCss("jbc-leaflet-css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css");
+    const appendCss = (id, href) => new Promise((res) => {
+      const existing = document.getElementById(id);
+      if (existing) return res();
+      const link = document.createElement("link");
+      link.id = id;
+      link.rel = "stylesheet";
+      link.href = href;
+      const done = () => res();
+      link.onload = done;
+      link.onerror = done;
+      setTimeout(done, 1500);
+      document.head.appendChild(link);
+    });
+    const cssReady = appendCss("jbc-leaflet-css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css");
     appendCss("jbc-mc-css", "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css");
     appendCss("jbc-mc-def-css", "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css");
     if (!document.getElementById("jbc-map-2026-css")) {
@@ -235,12 +239,13 @@ function loadLeaflet() {
       document.head.appendChild(st);
     }
     const loadCluster = () => {
-      if (window.L?.markerClusterGroup) return resolve(window.L);
+      const finish = () => cssReady.then(() => resolve(window.L || null));
+      if (window.L?.markerClusterGroup) return finish();
       const mc = document.createElement("script");
       mc.src = "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js";
       mc.async = true;
-      mc.onload = () => resolve(window.L || null);
-      mc.onerror = () => resolve(window.L || null);
+      mc.onload = finish;
+      mc.onerror = finish;
       document.head.appendChild(mc);
     };
     if (window.L && window.L.map) {
@@ -681,18 +686,6 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       });
       const initTheme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
       if (mapContainerRef.current) mapContainerRef.current.style.backgroundColor = initTheme.bg;
-      const layer = L.tileLayer(initTheme.url, {
-        maxNativeZoom: 18,
-        maxZoom: 20,
-        attribution: "Map data"
-      }).addTo(map);
-      layer.on("tileerror", () => {
-        if (!layer._jbcFallbackApplied) {
-          layer._jbcFallbackApplied = true;
-          layer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}");
-        }
-      });
-      tileLayerRef.current = layer;
 
       map.on("contextmenu", (ev) => {
         if (!ev?.latlng) return;
@@ -709,27 +702,37 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   d.useEffect(() => {
     const map = mapInstanceRef.current;
     const L = window.L;
-    if (!map || !L) return;
+    if (!map || !L || !mapReady) return;
     if (tileLayerRef.current) map.removeLayer(tileLayerRef.current);
     const theme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
     const urls = {
       google: theme.url,
-      street: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     };
+    const primaryUrl = urls[mapStyle] || theme.url;
     if (mapContainerRef.current) {
       mapContainerRef.current.style.backgroundColor = mapStyle === "satellite" ? "#0f172a" : theme.bg;
     }
     if (map.getPane("tilePane")) {
       map.getPane("tilePane").style.filter = mapStyle === "google"
-        ? theme.filter
+        ? (theme.filter === "none" ? "" : theme.filter)
         : (isDarkDispatch && mapStyle === "street" ? "invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%)" : "");
     }
-    const nextLayer = L.tileLayer(urls[mapStyle] || theme.url, { maxNativeZoom: 18, maxZoom: 20 }).addTo(map);
+    const nextLayer = L.tileLayer(primaryUrl, {
+      maxNativeZoom: 18,
+      maxZoom: 20,
+      attribution: mapStyle === "satellite" ? "Esri World Imagery" : "Map data © OpenStreetMap & CARTO"
+    }).addTo(map);
+    const fallbackChain = (LEAFLET_TILE_FALLBACKS || []).filter((u) => u !== primaryUrl);
+    let fallbackIdx = 0;
+    let errCount = 0;
     nextLayer.on("tileerror", () => {
-      if (!nextLayer._jbcFallbackApplied) {
-        nextLayer._jbcFallbackApplied = true;
-        nextLayer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}");
+      errCount += 1;
+      if (errCount >= 3 && fallbackIdx < fallbackChain.length) {
+        errCount = 0;
+        const nextUrl = fallbackChain[fallbackIdx++];
+        nextLayer.setUrl(nextUrl);
       }
     });
     tileLayerRef.current = nextLayer;
