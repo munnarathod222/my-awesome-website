@@ -1672,7 +1672,326 @@ function ClientPortalSupportTab({client, trips, currentUser, preselectedTrip, on
   ] });
 }
 
-function at(){const{currentUser:i}=Ve(),[portalTab,setPortalTab]=c.useState("completed"),[issueTrip,setIssueTrip]=c.useState(null),{isAdmin:$,isSuperAdmin:I}=ze(),[je,setJe]=Fe(),Ne=je.get("clientId"),[G,ve]=c.useState([]),[J,X]=c.useState(""),[x,_e]=c.useState(null),[h,ye]=c.useState([]),[Ce,Z]=c.useState(!0),[z,we]=c.useState(""),[g,ke]=c.useState(null),[sealModalTrip,setSealModalTrip]=c.useState(null),[De,ee]=c.useState(!1),[Se,F]=c.useState(!1),[v,Le]=c.useState(null),[S,q]=c.useState(""),[Me,Te]=c.useState("18"),[B,te]=c.useState("Monthly (1 Month)"),[se]=c.useState([{id:"LANE-101",route:"Hyderabad → Mumbai",origin:"Hyderabad, TS",destination:"Mumbai, MH",benchmark_rate:48e3,ai_rate:49500,distance_km:710,required_truck:"32 FT Container SXL",contract_duration:"Weekly (7 Days)"},{id:"LANE-102",route:"Bengaluru → Delhi NCR",origin:"Bengaluru, KA",destination:"Delhi NCR",benchmark_rate:85e3,ai_rate:87200,distance_km:1740,required_truck:"40 FT High Cube Trailer",contract_duration:"Monthly (1 Month)"},{id:"LANE-103",route:"Chennai → Kolkata",origin:"Chennai, TN",destination:"Kolkata, WB",benchmark_rate:62e3,ai_rate:61500,distance_km:1660,required_truck:"24 FT Open Body",contract_duration:"3 Months (Quarterly)"},{id:"LANE-104",route:"Ahmedabad → Hyderabad",origin:"Ahmedabad, GJ",destination:"Hyderabad, TS",benchmark_rate:54e3,ai_rate:55800,distance_km:1210,required_truck:"32 FT Multi-Axle",contract_duration:"6 Months (Half-Yearly)"},{id:"LANE-105",route:"Mumbai → Delhi NCR",origin:"Mumbai, MH",destination:"Delhi NCR",benchmark_rate:92e3,ai_rate:94e3,distance_km:1420,required_truck:"32 FT SXL Container",contract_duration:"1 Year (Annual)"}]),Pe=async()=>{if(!(!S||!v))try{await N.collection("trip_logs").create({route:v.route,start_location:v.origin,end_location:v.destination,cargo_type:`${B} Contract Load`,revenue:Number(S),trip_status:"Bidding Open",notes:`Client Contract Bid: ₹${S} (${B}) for ${v.route} by ${x?.client_name||i?.email}`},{$autoCancel:!1}).catch(()=>null),w.success(`Bid of ₹${Number(S).toLocaleString("en-IN")} (${B}) submitted for ${v.route}! Admin will review your bid.`),F(!1),q("")}catch(t){console.error("Bid submission error:",t),w.error("Could not submit bid")}},W=async(t=null)=>{Z(!0);try{let o=[];if($||I)try{o=await N.collection("clients").getFullList({sort:"client_name",$autoCancel:!1})}catch(a){console.warn("[ClientPortalPage] Could not list all clients:",a?.message)}ve(o);let s=null;if($||I){const a=t||J||Ne;a&&o.length>0&&(s=o.find(u=>u.id===a)),!s&&o.length>0&&(s=o[0])}else{if(i?.client_id&&(s=await N.collection("clients").getOne(i.client_id,{$autoCancel:!1}).catch(()=>null)),!s&&i?.id&&(s=await N.collection("clients").getFirstListItem(`portal_user_id = "${i.id}"`,{$autoCancel:!1}).catch(()=>null)),!s&&i?.email){const a=(i.email||"").toLowerCase().trim();s=await N.collection("clients").getFirstListItem(`email = "${a}"`,{$autoCancel:!1}).catch(()=>null)}if(!s&&(i?.name||i?.company)){const a=(i.name||"").toLowerCase().trim(),u=(i.company||"").toLowerCase().trim(),k=u?`company_name ~ "${u}" || client_name ~ "${u}"`:`client_name ~ "${a}" || company_name ~ "${a}"`;s=await N.collection("clients").getFirstListItem(k,{$autoCancel:!1}).catch(()=>null)}s||(s={id:i?.id?`client-${i.id}`:"client-custom",client_name:i?.name||i?.username||"Client Account",company_name:i?.company||i?.name||"Logistics Division",email:i?.email||"client@company.com",phone:i?.phone_number||i?.phone||"+91 7794072244",contact_person:i?.name||"Supply Chain Manager",gst_number:i?.gst_number||"36AAACR9823P1Z5",address:"Corporate Logistics Depot"})}_e(s),s&&X(s.id);let _=[];try{s?.id&&!s.id.startsWith("client-")&&(_=await N.collection("trip_logs").getFullList({filter:`client_id = "${s.id}" || client_name ~ "${s.client_name}"`,sort:"-date",$autoCancel:!1}).catch(()=>[])),_.length===0&&(_=await N.collection("trip_logs").getFullList({sort:"-date",$autoCancel:!1}).catch(()=>[]))}catch(a){console.warn("[ClientPortalPage] Could not fetch trip_logs:",a?.message)}const f=s?.id,d=(s?.client_name||"").trim().toLowerCase(),L=(s?.company_name||"").trim().toLowerCase(),E=(s?.email||"").trim().toLowerCase(),n=_.filter(a=>{if(!s)return!1;const u=a.client_id||a.expand?.client_id?.id;if(u&&f&&u===f)return!0;const k=(a.client_name||a.client||a.expand?.client_id?.client_name||"").trim().toLowerCase(),R=(a.company_name||a.expand?.client_id?.company_name||"").trim().toLowerCase();if(d&&(k===d||R===d)||L&&(k===L||R===L))return!0;const re=(a.client_email||a.email||"").trim().toLowerCase();return!!(E&&re&&re===E)});let finalTrips = n;
+function ClientPortalBillingTab({ client, trips = [] }) {
+  const [period, setPeriod] = c.useState("all"); // all | this_month | last_month | custom
+  const [dateFrom, setDateFrom] = c.useState("");
+  const [dateTo, setDateTo] = c.useState("");
+  const [payReqs, setPayReqs] = c.useState([]);
+  const [companyInfo, setCompanyInfo] = c.useState(null);
+  const [bankAcc, setBankAcc] = c.useState(null);
+  const [invoiceModalRow, setInvoiceModalRow] = c.useState(null);
+
+  c.useEffect(() => {
+    let cancelled = false;
+    const cid = client?.id && !String(client.id).startsWith("client-") ? client.id : "";
+    if (cid) {
+      N.collection("payment_requests").getFullList({ filter: `client_id = "${cid}"`, sort: "-created", $autoCancel: false })
+        .then((res) => { if (!cancelled && Array.isArray(res)) setPayReqs(res); })
+        .catch(() => {});
+    }
+    N.collection("company_settings").getOne("companysettings", { $autoCancel: false })
+      .then((res) => { if (!cancelled && res) setCompanyInfo(res); })
+      .catch(() => {});
+
+    const hdrs = { "Content-Type": "application/json" };
+    try {
+      const raw = localStorage.getItem("pocketbase_auth");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.token && parsed.model) {
+          hdrs["Authorization"] = "Bearer " + btoa(unescape(encodeURIComponent(JSON.stringify({ token: parsed.token, record: parsed.model }))));
+        } else if (parsed.token) {
+          hdrs["Authorization"] = "Bearer " + parsed.token;
+        }
+      }
+    } catch {}
+    fetch("/api/user/payment-accounts", { headers: hdrs, credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.success && Array.isArray(d.accounts) && d.accounts.length > 0) {
+          const def = d.accounts.find((a) => a.is_default || a.id === d.defaultAccountId) || d.accounts[0];
+          setBankAcc(def);
+        }
+      })
+      .catch(() => {});
+
+    return () => { cancelled = true; };
+  }, [client?.id]);
+
+  const payReqByTripId = c.useMemo(() => {
+    const map = new Map();
+    payReqs.forEach((pr) => {
+      if (pr.trip_id) map.set(pr.trip_id, pr);
+    });
+    return map;
+  }, [payReqs]);
+
+  const billedRows = c.useMemo(() => {
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth();
+    const lastMDate = new Date(curY, curM - 1, 1);
+    const lastY = lastMDate.getFullYear();
+    const lastM = lastMDate.getMonth();
+
+    return (trips || [])
+      .filter((t) => {
+        const st = String(t.trip_status || "").toLowerCase();
+        const isDeliveredOrBilled = st === "delivered" || st === "completed" || Number(t.revenue || t.freight_amount || 0) > 0;
+        if (!isDeliveredOrBilled) return false;
+        const dStr = t.date || t.start_date || t.created;
+        const dObj = dStr ? new Date(dStr) : null;
+        if (!dObj || isNaN(dObj.getTime())) return period === "all";
+        if (period === "this_month") return dObj.getFullYear() === curY && dObj.getMonth() === curM;
+        if (period === "last_month") return dObj.getFullYear() === lastY && dObj.getMonth() === lastM;
+        if (period === "custom") {
+          if (dateFrom && dObj < new Date(dateFrom)) return false;
+          if (dateTo) {
+            const end = new Date(dateTo);
+            end.setHours(23, 59, 59, 999);
+            if (dObj > end) return false;
+          }
+        }
+        return true;
+      })
+      .map((t) => {
+        const pr = payReqByTripId.get(t.id) || null;
+        const gross = Number(t.revenue || t.freight_amount || pr?.amount || 0);
+        const adv = Number(t.advance_received_from_client || 0);
+        const tollDed = Number(t.toll_deduction || 0);
+        const tds = Number(t.tds_amount || t.tds_deducted || pr?.tds_amount || 0);
+        const prStatus = String(pr?.status || "").toLowerCase();
+        const tripPaySt = String(t.client_payment_status || t.client_balance_status || "").toLowerCase();
+        const isFullyPaid = prStatus === "paid" || tripPaySt === "received" || tripPaySt === "paid" || tripPaySt === "received on pod";
+        const netReceivedPr = Number(pr?.net_received_amount || 0);
+        const paid = isFullyPaid ? Math.max(gross - tds, adv + netReceivedPr) : (adv + tollDed + netReceivedPr);
+        const balance = isFullyPaid ? 0 : Math.max(0, gross - paid - tds);
+        const statusLabel = balance === 0 ? "Settled / Paid" : (paid > 0 ? "Part-Paid" : "Due");
+        const invNo = pr?.invoice_number || pr?.invoice_no || t.lr_number || t.trip_id || ("INV-" + String(t.id).slice(-5).toUpperCase());
+        return {
+          trip: t,
+          pr,
+          id: t.id,
+          invoiceId: invNo,
+          tripCode: t.trip_id || String(t.id).slice(0, 8),
+          date: t.date || t.start_date || t.created,
+          vehicle: t.truck_number || "—",
+          route: String(t.route || ((t.start_location || "") && (t.end_location || "") ? `${t.start_location} → ${t.end_location}` : "—")).replace(/\s*(?:->|-->|→)\s*/g, " → "),
+          gross,
+          paid,
+          tds,
+          balance,
+          statusLabel
+        };
+      });
+  }, [trips, payReqByTripId, period, dateFrom, dateTo]);
+
+  const totals = c.useMemo(() => {
+    let billed = 0, settled = 0, tds = 0, payable = 0;
+    billedRows.forEach((r) => {
+      billed += r.gross;
+      settled += r.paid;
+      tds += r.tds;
+      if (r.balance > 0) payable += r.balance;
+    });
+    return { billed, settled, tds, payable };
+  }, [billedRows]);
+
+  const gstin = companyInfo?.company_gstin || companyInfo?.gstin || "36AAACR9823P1Z5";
+  const pan = companyInfo?.pan || gstin.slice(2, 12) || "AAACR9823P";
+  const remBankName = bankAcc?.bank_name || companyInfo?.bank_name || "HDFC BANK";
+  const remAccHolder = bankAcc?.account_holder || companyInfo?.account_name || companyInfo?.company_name || "JAI BHAVANI CARGO";
+  const remAccNo = bankAcc?.account_number || companyInfo?.account_number || "50200117182677";
+  const remIfsc = bankAcc?.ifsc_code || companyInfo?.ifsc_code || "HDFC0004480";
+  const remBranch = bankAcc?.branch_name || companyInfo?.branch_name || "Ghatkesar Branch";
+  const remUpi = bankAcc?.upi_id || "7794072244@ibl";
+
+  const handleCopyBank = () => {
+    const txt = [
+      `Beneficiary: ${remAccHolder}`,
+      `Bank: ${remBankName} (${remBranch})`,
+      `A/C No: ${remAccNo}`,
+      `IFSC: ${remIfsc}`,
+      `UPI ID: ${remUpi}`,
+      `GSTIN: ${gstin} | PAN: ${pan}`
+    ].join("\n");
+    navigator.clipboard.writeText(txt).then(() => w.success("Bank & GST remittance details copied!")).catch(() => w.error("Could not copy"));
+  };
+
+  const handleExportCsv = () => {
+    if (billedRows.length === 0) { w.error("No billing records to export"); return; }
+    const headers = ["Trip / Invoice ID", "Date", "Vehicle No", "Route", "Gross Freight (INR)", "Advance / Paid (INR)", "TDS Credit (INR)", "Balance Due (INR)", "Payment Status"];
+    const csvRows = billedRows.map((r) => [
+      `"${r.invoiceId}"`,
+      r.date ? C(new Date(r.date), "yyyy-MM-dd") : "",
+      `"${r.vehicle}"`,
+      `"${r.route}"`,
+      r.gross,
+      r.paid,
+      r.tds,
+      r.balance,
+      `"${r.statusLabel}"`
+    ].join(","));
+    const csv = "data:text/csv;charset=utf-8," + encodeURIComponent([headers.join(","), ...csvRows].join("\n"));
+    const a = document.createElement("a");
+    a.href = csv;
+    a.download = `Billing_Statement_${(client?.client_name || "Client").replace(/\s+/g, "_")}_${C(new Date(), "yyyyMMdd")}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    w.success("Statement CSV exported!");
+  };
+
+  const handlePrintPdf = () => {
+    const win = window.open("", "_blank", "width=980,height=780");
+    if (!win) { w.error("Allow popups to print statement PDF"); return; }
+    const rowsHtml = billedRows.map((r) => `
+      <tr>
+        <td><strong>${r.invoiceId}</strong><div style="font-size:10px;color:#64748b">${r.tripCode}</div></td>
+        <td>${r.date ? C(new Date(r.date), "dd MMM yyyy") : "—"}</td>
+        <td>${r.vehicle}</td>
+        <td>${r.route}</td>
+        <td style="text-align:right">₹${r.gross.toLocaleString("en-IN")}</td>
+        <td style="text-align:right">₹${r.paid.toLocaleString("en-IN")}</td>
+        <td style="text-align:right;font-weight:700;color:${r.balance > 0 ? "#dc2626" : "#059669"}">₹${r.balance.toLocaleString("en-IN")}</td>
+        <td>${r.statusLabel}</td>
+      </tr>`).join("");
+    win.document.write(`<!doctype html><html><head><title>Billing Statement - ${client?.client_name || "Client"}</title>
+      <style>body{font-family:Inter,Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{margin:0 0 4px;font-size:20px}.meta{color:#475569;margin-bottom:16px}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}.kpi{border:1px solid #cbd5e1;border-radius:8px;padding:10px}.kpi span{font-size:10px;color:#64748b;text-transform:uppercase;font-weight:700}.kpi strong{display:block;font-size:16px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #e2e8f0;padding:8px;text-align:left}th{background:#f8fafc;font-size:11px}.bank{border:1px solid #cbd5e1;border-radius:8px;padding:12px;background:#f8fafc;font-size:11.5px}</style></head><body>
+      <h1>JAI BHAVANI CARGO — Corporate Billing Statement</h1>
+      <div class="meta">Client: <strong>${client?.client_name || "Client"}</strong> · Generated: ${C(new Date(), "dd MMM yyyy HH:mm")} · GSTIN: ${gstin}</div>
+      <div class="kpis">
+        <div class="kpi"><span>Total Billed Freight</span><strong>₹${totals.billed.toLocaleString("en-IN")}</strong></div>
+        <div class="kpi"><span>Amount Settled</span><strong>₹${totals.settled.toLocaleString("en-IN")}</strong></div>
+        <div class="kpi"><span>TDS Credit</span><strong>₹${totals.tds.toLocaleString("en-IN")}</strong></div>
+        <div class="kpi"><span>Net Balance Payable</span><strong style="color:#dc2626">₹${totals.payable.toLocaleString("en-IN")}</strong></div>
+      </div>
+      <table><thead><tr><th>Trip / Invoice</th><th>Date</th><th>Vehicle</th><th>Route</th><th style="text-align:right">Gross Freight</th><th style="text-align:right">Paid</th><th style="text-align:right">Balance Due</th><th>Status</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center">No records</td></tr>'}</tbody></table>
+      <div class="bank"><strong>Remittance Details:</strong> ${remAccHolder} · ${remBankName} (${remBranch}) · A/C: <strong>${remAccNo}</strong> · IFSC: <strong>${remIfsc}</strong> · UPI: <strong>${remUpi}</strong></div>
+      <script>setTimeout(()=>window.print(),300);</script></body></html>`);
+    win.document.close();
+  };
+
+  return e.jsxs("div", { className: "space-y-6", children: [
+    e.jsxs("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 rounded-2xl p-4", children: [
+      e.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [
+        [
+          ["all", "All Time"],
+          ["this_month", "This Month"],
+          ["last_month", "Last Month"],
+          ["custom", "Custom Range"]
+        ].map(([id, lbl]) => e.jsx("button", {
+          type: "button",
+          onClick: () => setPeriod(id),
+          className: "px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer " + (period === id ? "bg-violet-600 border-violet-500 text-white" : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"),
+          children: lbl
+        }, id)),
+        period === "custom" && e.jsxs("div", { className: "flex items-center gap-2", children: [
+          e.jsx("input", { type: "date", value: dateFrom, onChange: (ev) => setDateFrom(ev.target.value), className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" }),
+          e.jsx("span", { className: "text-xs text-slate-400", children: "to" }),
+          e.jsx("input", { type: "date", value: dateTo, onChange: (ev) => setDateTo(ev.target.value), className: "h-8 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" })
+        ] })
+      ] }),
+      e.jsxs("div", { className: "flex items-center gap-2", children: [
+        e.jsxs(j, { variant: "outline", size: "sm", onClick: handleExportCsv, className: "rounded-xl border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 text-xs font-bold", children: [e.jsx(le, { className: "w-3.5 h-3.5 mr-1.5" }), "Export CSV"] }),
+        e.jsx(j, { size: "sm", onClick: handlePrintPdf, className: "rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold", children: "🖨️ Print Statement PDF" })
+      ] })
+    ] }),
+
+    e.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4", children: [
+      e.jsx(y, { className: "bg-slate-900/90 border-slate-800 rounded-2xl", children: e.jsxs(M, { className: "p-4 space-y-1", children: [
+        e.jsx("div", { className: "text-[11px] font-bold uppercase tracking-wider text-slate-400", children: "Total Billed Freight" }),
+        e.jsx("div", { className: "text-2xl font-black text-white font-mono", children: T(totals.billed) }),
+        e.jsx("div", { className: "text-[11px] text-slate-400", children: `${billedRows.length} billed consignment(s)` })
+      ] }) }),
+      e.jsx(y, { className: "bg-slate-900/90 border-emerald-500/30 rounded-2xl", children: e.jsxs(M, { className: "p-4 space-y-1", children: [
+        e.jsx("div", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-400", children: "Amount Received / Settled" }),
+        e.jsx("div", { className: "text-2xl font-black text-emerald-400 font-mono", children: T(totals.settled) }),
+        e.jsx("div", { className: "text-[11px] text-slate-400", children: "Cleared advances & settlements" })
+      ] }) }),
+      e.jsx(y, { className: "bg-slate-900/90 border-cyan-500/30 rounded-2xl", children: e.jsxs(M, { className: "p-4 space-y-1", children: [
+        e.jsx("div", { className: "text-[11px] font-bold uppercase tracking-wider text-cyan-400", children: "TDS Credit" }),
+        e.jsx("div", { className: "text-2xl font-black text-cyan-400 font-mono", children: T(totals.tds) }),
+        e.jsx("div", { className: "text-[11px] text-slate-400", children: "Tax deducted at source" })
+      ] }) }),
+      e.jsx(y, { className: "bg-slate-900/90 border-rose-500/30 rounded-2xl", children: e.jsxs(M, { className: "p-4 space-y-1", children: [
+        e.jsx("div", { className: "text-[11px] font-bold uppercase tracking-wider text-rose-400", children: "Net Balance Payable" }),
+        e.jsx("div", { className: "text-2xl font-black text-rose-400 font-mono", children: T(totals.payable) }),
+        e.jsx("div", { className: "text-[11px] text-slate-400", children: totals.payable > 0 ? `${billedRows.filter((r) => r.balance > 0).length} invoice(s) pending` : "All dues settled ✓" })
+      ] }) })
+    ] }),
+
+    e.jsx("div", { className: "rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden", children: e.jsx("div", { className: "overflow-x-auto", children: e.jsxs(U, { children: [
+      e.jsx(H, { className: "bg-slate-900", children: e.jsxs(b, { children: [
+        e.jsx(l, { className: "pl-5 font-semibold", children: "Trip / Invoice ID" }),
+        e.jsx(l, { className: "font-semibold", children: "Date" }),
+        e.jsx(l, { className: "font-semibold", children: "Vehicle No." }),
+        e.jsx(l, { className: "font-semibold", children: "Route" }),
+        e.jsx(l, { className: "text-right font-semibold", children: "Gross Freight (₹)" }),
+        e.jsx(l, { className: "text-right font-semibold", children: "Advance / Paid (₹)" }),
+        e.jsx(l, { className: "text-right font-semibold", children: "Balance Due (₹)" }),
+        e.jsx(l, { className: "text-center font-semibold", children: "Payment Status" }),
+        e.jsx(l, { className: "pr-5 text-right font-semibold", children: "Invoice" })
+      ] }) }),
+      e.jsx(V, { children: billedRows.length === 0
+        ? e.jsx(b, { children: e.jsx(r, { colSpan: 9, className: "text-center py-10 text-slate-400 text-xs", children: "No billed consignments found for the selected period." }) })
+        : billedRows.map((row) => e.jsxs(b, { className: "hover:bg-slate-800/40", children: [
+            e.jsxs(r, { className: "pl-5 font-mono text-xs", children: [
+              e.jsx("div", { className: "font-bold text-white", children: row.invoiceId }),
+              e.jsx("div", { className: "text-[10px] text-slate-400", children: row.tripCode })
+            ] }),
+            e.jsx(r, { className: "text-xs text-slate-300 whitespace-nowrap", children: row.date ? C(new Date(row.date), "dd MMM yyyy") : "—" }),
+            e.jsx(r, { className: "font-mono text-xs font-bold text-slate-200 whitespace-nowrap", children: row.vehicle }),
+            e.jsx(r, { className: "text-xs text-slate-200", children: row.route }),
+            e.jsx(r, { className: "text-right font-mono text-xs font-semibold text-white", children: T(row.gross) }),
+            e.jsx(r, { className: "text-right font-mono text-xs text-emerald-400", children: T(row.paid) }),
+            e.jsx(r, { className: "text-right font-mono text-xs font-bold " + (row.balance > 0 ? "text-rose-400" : "text-emerald-400"), children: T(row.balance) }),
+            e.jsx(r, { className: "text-center", children: row.balance === 0
+              ? e.jsx(p, { className: "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold", children: "✓ Settled / Paid" })
+              : row.paid > 0
+              ? e.jsx(p, { className: "bg-amber-500/15 text-amber-300 border border-amber-500/40 text-[10px] font-bold", children: "Part-Paid" })
+              : e.jsx(p, { className: "bg-rose-500/15 text-rose-300 border border-rose-500/40 text-[10px] font-bold", children: "Due" })
+            }),
+            e.jsx(r, { className: "pr-5 text-right", children: e.jsx(j, { size: "sm", variant: "outline", onClick: () => setInvoiceModalRow(row), className: "h-7 px-2.5 rounded-lg border-slate-700 text-[11px] font-bold text-slate-200 hover:bg-slate-800", children: "View / Print" }) })
+          ] }, row.id))
+      })
+    ] }) }) }),
+
+    e.jsxs("div", { className: "rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 via-slate-900 to-slate-900 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4", children: [
+      e.jsxs("div", { className: "space-y-1.5 text-xs", children: [
+        e.jsx("div", { className: "text-sm font-extrabold text-white flex items-center gap-2", children: ["🏦 Remittance & Tax Details — ", remAccHolder] }),
+        e.jsxs("div", { className: "flex flex-wrap gap-x-5 gap-y-1 text-slate-300 font-mono", children: [
+          e.jsxs("span", { children: ["Bank: ", e.jsx("strong", { className: "text-white", children: `${remBankName} (${remBranch})` })] }),
+          e.jsxs("span", { children: ["A/C: ", e.jsx("strong", { className: "text-cyan-300", children: remAccNo })] }),
+          e.jsxs("span", { children: ["IFSC: ", e.jsx("strong", { className: "text-white", children: remIfsc })] }),
+          e.jsxs("span", { children: ["UPI: ", e.jsx("strong", { className: "text-emerald-300", children: remUpi })] }),
+          e.jsxs("span", { children: ["GSTIN: ", e.jsx("strong", { className: "text-amber-300", children: gstin })] }),
+          e.jsxs("span", { children: ["PAN: ", e.jsx("strong", { className: "text-slate-200", children: pan })] })
+        ] })
+      ] }),
+      e.jsx(j, { type: "button", onClick: handleCopyBank, className: "rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 shrink-0 cursor-pointer", children: "📋 Copy Bank Details" })
+    ] }),
+
+    invoiceModalRow && e.jsx(he, { open: !!invoiceModalRow, onOpenChange: (o) => { if (!o) setInvoiceModalRow(null); }, children: e.jsxs(pe, { className: "w-[95vw] max-w-lg bg-slate-950 border-slate-800 rounded-2xl p-5 space-y-4 text-xs", children: [
+      e.jsxs(be, { children: [
+        e.jsxs(ge, { className: "text-lg font-bold text-white", children: ["Freight Invoice — ", invoiceModalRow.invoiceId] }),
+        e.jsx(fe, { children: `${invoiceModalRow.route} · Vehicle ${invoiceModalRow.vehicle}` })
+      ] }),
+      e.jsxs("div", { className: "p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2", children: [
+        e.jsxs("div", { className: "flex justify-between", children: [e.jsx("span", { className: "text-slate-400", children: "Trip ID" }), e.jsx("span", { className: "font-mono font-bold text-white", children: invoiceModalRow.tripCode })] }),
+        e.jsxs("div", { className: "flex justify-between", children: [e.jsx("span", { className: "text-slate-400", children: "Gross Freight" }), e.jsx("span", { className: "font-mono font-bold text-white", children: T(invoiceModalRow.gross) })] }),
+        e.jsxs("div", { className: "flex justify-between", children: [e.jsx("span", { className: "text-slate-400", children: "Advance / Paid" }), e.jsx("span", { className: "font-mono font-bold text-emerald-400", children: T(invoiceModalRow.paid) })] }),
+        e.jsxs("div", { className: "flex justify-between border-t border-slate-800 pt-2", children: [e.jsx("span", { className: "font-bold text-white", children: "Net Balance Due" }), e.jsx("span", { className: "font-mono font-black text-rose-400", children: T(invoiceModalRow.balance) })] })
+      ] }),
+      e.jsxs("div", { className: "flex justify-end gap-2", children: [
+        e.jsx(j, { variant: "outline", onClick: () => setInvoiceModalRow(null), className: "rounded-xl", children: "Close" }),
+        e.jsx(j, { onClick: handlePrintPdf, className: "rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold", children: "🖨️ Print / Download PDF" })
+      ] })
+    ] }) })
+  ] });
+}
+
+function at(){const{currentUser:i}=Ve(),[portalTab,setPortalTab]=c.useState(()=>{const t=new URLSearchParams(typeof window!=="undefined"?window.location.search:"").get("tab");return t?(t==="shipments"?"completed":t):"overview";}),[issueTrip,setIssueTrip]=c.useState(null),{isAdmin:$,isSuperAdmin:I}=ze(),[je,setJe]=Fe(),Ne=je.get("clientId"),[G,ve]=c.useState([]),[J,X]=c.useState(""),[x,_e]=c.useState(null),[h,ye]=c.useState([]),[Ce,Z]=c.useState(!0),[z,we]=c.useState(""),[g,ke]=c.useState(null),[sealModalTrip,setSealModalTrip]=c.useState(null),[De,ee]=c.useState(!1),[Se,F]=c.useState(!1),[v,Le]=c.useState(null),[S,q]=c.useState(""),[Me,Te]=c.useState("18"),[B,te]=c.useState("Monthly (1 Month)"),[se]=c.useState([{id:"LANE-101",route:"Hyderabad → Mumbai",origin:"Hyderabad, TS",destination:"Mumbai, MH",benchmark_rate:48e3,ai_rate:49500,distance_km:710,required_truck:"32 FT Container SXL",contract_duration:"Weekly (7 Days)"},{id:"LANE-102",route:"Bengaluru → Delhi NCR",origin:"Bengaluru, KA",destination:"Delhi NCR",benchmark_rate:85e3,ai_rate:87200,distance_km:1740,required_truck:"40 FT High Cube Trailer",contract_duration:"Monthly (1 Month)"},{id:"LANE-103",route:"Chennai → Kolkata",origin:"Chennai, TN",destination:"Kolkata, WB",benchmark_rate:62e3,ai_rate:61500,distance_km:1660,required_truck:"24 FT Open Body",contract_duration:"3 Months (Quarterly)"},{id:"LANE-104",route:"Ahmedabad → Hyderabad",origin:"Ahmedabad, GJ",destination:"Hyderabad, TS",benchmark_rate:54e3,ai_rate:55800,distance_km:1210,required_truck:"32 FT Multi-Axle",contract_duration:"6 Months (Half-Yearly)"},{id:"LANE-105",route:"Mumbai → Delhi NCR",origin:"Mumbai, MH",destination:"Delhi NCR",benchmark_rate:92e3,ai_rate:94e3,distance_km:1420,required_truck:"32 FT SXL Container",contract_duration:"1 Year (Annual)"}]),Pe=async()=>{if(!(!S||!v))try{await N.collection("trip_logs").create({route:v.route,start_location:v.origin,end_location:v.destination,cargo_type:`${B} Contract Load`,revenue:Number(S),trip_status:"Bidding Open",notes:`Client Contract Bid: ₹${S} (${B}) for ${v.route} by ${x?.client_name||i?.email}`},{$autoCancel:!1}).catch(()=>null),w.success(`Bid of ₹${Number(S).toLocaleString("en-IN")} (${B}) submitted for ${v.route}! Admin will review your bid.`),F(!1),q("")}catch(t){console.error("Bid submission error:",t),w.error("Could not submit bid")}},W=async(t=null)=>{Z(!0);try{let o=[];if($||I)try{o=await N.collection("clients").getFullList({sort:"client_name",$autoCancel:!1})}catch(a){console.warn("[ClientPortalPage] Could not list all clients:",a?.message)}ve(o);let s=null;if($||I){const a=t||J||Ne;a&&o.length>0&&(s=o.find(u=>u.id===a)),!s&&o.length>0&&(s=o[0])}else{if(i?.client_id&&(s=await N.collection("clients").getOne(i.client_id,{$autoCancel:!1}).catch(()=>null)),!s&&i?.id&&(s=await N.collection("clients").getFirstListItem(`portal_user_id = "${i.id}"`,{$autoCancel:!1}).catch(()=>null)),!s&&i?.email){const a=(i.email||"").toLowerCase().trim();s=await N.collection("clients").getFirstListItem(`email = "${a}"`,{$autoCancel:!1}).catch(()=>null)}if(!s&&(i?.name||i?.company)){const a=(i.name||"").toLowerCase().trim(),u=(i.company||"").toLowerCase().trim(),k=u?`company_name ~ "${u}" || client_name ~ "${u}"`:`client_name ~ "${a}" || company_name ~ "${a}"`;s=await N.collection("clients").getFirstListItem(k,{$autoCancel:!1}).catch(()=>null)}s||(s={id:i?.id?`client-${i.id}`:"client-custom",client_name:i?.name||i?.username||"Client Account",company_name:i?.company||i?.name||"Logistics Division",email:i?.email||"client@company.com",phone:i?.phone_number||i?.phone||"+91 7794072244",contact_person:i?.name||"Supply Chain Manager",gst_number:i?.gst_number||"36AAACR9823P1Z5",address:"Corporate Logistics Depot"})}_e(s),s&&X(s.id);let _=[];try{s?.id&&!s.id.startsWith("client-")&&(_=await N.collection("trip_logs").getFullList({filter:`client_id = "${s.id}" || client_name ~ "${s.client_name}"`,sort:"-date",$autoCancel:!1}).catch(()=>[])),_.length===0&&(_=await N.collection("trip_logs").getFullList({sort:"-date",$autoCancel:!1}).catch(()=>[]))}catch(a){console.warn("[ClientPortalPage] Could not fetch trip_logs:",a?.message)}const f=s?.id,d=(s?.client_name||"").trim().toLowerCase(),L=(s?.company_name||"").trim().toLowerCase(),E=(s?.email||"").trim().toLowerCase(),n=_.filter(a=>{if(!s)return!1;const u=a.client_id||a.expand?.client_id?.id;if(u&&f&&u===f)return!0;const k=(a.client_name||a.client||a.expand?.client_id?.client_name||"").trim().toLowerCase(),R=(a.company_name||a.expand?.client_id?.company_name||"").trim().toLowerCase();if(d&&(k===d||R===d)||L&&(k===L||R===L))return!0;const re=(a.client_email||a.email||"").trim().toLowerCase();return!!(E&&re&&re===E)});let finalTrips = n;
 if (finalTrips.length === 0) {
   try {
     const qp = new URLSearchParams({
@@ -1761,7 +2080,7 @@ ye(finalTrips)}catch(o){console.error("[ClientPortalPage] Error loading portal d
   ke({...t,podFiles:urls,activePodIndex:0,podUrl:urls.length>0?urls[0]:null});
   ee(!0);
 },Ie=()=>{if(h.length===0){w.error("No freight logs available to export");return}const t=["Trip ID","Date","Vehicle No","Route","Driver","Trip Status","Total Freight (INR)","Advance Paid (INR)","Payment Status"],o=h.map(d=>[d.trip_id||d.id,d.date?C(new Date(d.date),"yyyy-MM-dd"):d.start_date?C(new Date(d.start_date),"yyyy-MM-dd"):"",d.truck_number||"",`"${d.route||""}"`,`"${d.driver_name||""}"`,d.trip_status||"",d.revenue||d.freight_amount||0,d.advance_received_from_client||0,d.client_payment_status||"Pending"]),s="data:text/csv;charset=utf-8,"+[t.join(","),...o.map(d=>d.join(","))].join(`
-`),_=encodeURI(s),f=document.createElement("a");f.setAttribute("href",_),f.setAttribute("download",`Freight_Statement_${x?.client_name||"Client"}_${C(new Date,"yyyyMMdd")}.csv`),document.body.appendChild(f),f.click(),document.body.removeChild(f),w.success("Freight log exported successfully")};return Ce?e.jsx("div",{className:"h-full w-full flex items-center justify-center p-12",children:e.jsx(qe,{text:"Loading client portal statement & shipments..."})}):e.jsxs(We.div,{initial:{opacity:0,y:10},animate:{opacity:1,y:0},transition:{duration:.35},className:"p-4 sm:p-6 md:p-8 max-w-[1600px] mx-auto w-full space-y-7 pb-28",children:[e.jsx(Be,{children:e.jsx("title",{children:"Client Portal | Jai Bhavani Cargo"})}),e.jsxs("div",{className:"relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900/95 to-slate-950 border border-slate-800 p-6 sm:p-7 shadow-2xl",children:[
+`),_=encodeURI(s),f=document.createElement("a");f.setAttribute("href",_),f.setAttribute("download",`Freight_Statement_${x?.client_name||"Client"}_${C(new Date,"yyyyMMdd")}.csv`),document.body.appendChild(f),f.click(),document.body.removeChild(f),w.success("Freight log exported successfully")};return Ce?e.jsx("div",{className:"h-full w-full flex items-center justify-center p-12",children:e.jsx(qe,{text:"Loading client portal statement & shipments..."})}):e.jsxs(We.div,{initial:{opacity:0,y:10},animate:{opacity:1,y:0},transition:{duration:.35},className:"p-4 sm:p-6 md:p-8 max-w-[1600px] mx-auto w-full space-y-7 pb-28",children:[e.jsx(Be,{children:e.jsx("title",{children:"Client Portal | Jai Bhavani Cargo"})}),portalTab==="overview"&&e.jsxs(e.Fragment,{children:[e.jsxs("div",{className:"relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900/95 to-slate-950 border border-slate-800 p-6 sm:p-7 shadow-2xl",children:[
   e.jsx("div",{className:"absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"}),
   e.jsx("div",{className:"absolute bottom-0 left-1/3 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"}),
   e.jsxs("div",{className:"relative z-10 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6",children:[
@@ -1868,6 +2187,7 @@ e.jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm
       e.jsx(p,{className:m.payableAmount>0?"bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px]":"bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px]",children:m.payableAmount>0?(m.unpaidCount + " Invoices Due"):"Settled ✓"})
     ]})
   ]})})
+]}),
 ]}),
 /* ── Main Freight Statement Tabs ── */
 e.jsx(y,{className:"border-border/50 shadow-soft bg-card rounded-2xl overflow-hidden",children:e.jsxs(Ye,{value:portalTab,onValueChange:setPortalTab,defaultValue:"completed",className:"w-full",children:[
@@ -2173,6 +2493,7 @@ e.jsx(A,{value:"upcoming",className:"p-0 m-0",children:e.jsx("div",{className:"o
 
   
   e.jsx(A,{value:"overview",className:"p-0 m-0",children:e.jsx(ClientPortalOverviewTab,{client:x,trips:h,stats:m,onNavigate:(tb)=>{setPortalTab(tb);setJe({tab:tb==="completed"?"shipments":tb});},onViewPod:(t) => { const pf = jbcGetTripPodFiles(t); if (pf.length > 0) { ke({ ...t, podUrl: pf[0], podFiles: pf, activePodIndex: 0 }); ee(!0); } },onViewSeal:(t) => setSealModalTrip(t)})}),
+  e.jsx(A,{value:"billing",className:"p-5 m-0",children:e.jsx(ClientPortalBillingTab,{client:x,trips:h})}),
   e.jsx(A,{value:"pod_vault",className:"p-0 m-0",children:e.jsx(ClientPortalPodVaultTab,{trips:h,onViewPod:(t) => { const pf = jbcGetTripPodFiles(t); if (pf.length > 0) { ke({ ...t, podUrl: pf[0], podFiles: pf, activePodIndex: 0 }); ee(!0); } },onViewSeal:(t) => setSealModalTrip(t)})}),
   e.jsx(A,{value:"my_bookings",className:"p-0 m-0",children:e.jsx(ClientPortalBookTruckTab,{client:x,currentUser:i,initialMode:"single"})}),
   e.jsx(A,{value:"analytics",className:"p-0 m-0",children:e.jsx(ClientPortalAnalyticsTab,{trips:h})}),
