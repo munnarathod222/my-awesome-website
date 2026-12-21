@@ -65,8 +65,8 @@ app.use(helmet({
       scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://d3mkw6s8thqya7.cloudfront.net", "https://*.aisensy.com", "https://maps.googleapis.com", "https://maps.gstatic.com", "https://unpkg.com"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "blob:", "https://*", "https://maps.googleapis.com", "https://maps.gstatic.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
-      connectSrc: ["'self'", "http://127.0.0.1:8090", "http://localhost:3001", "https://api.render.com", "https://*.supabase.co", "https://*.aisensy.com", "https://d3mkw6s8thqya7.cloudfront.net", "https://api.ocr.space", "https://*.ocr.space", "https://maps.googleapis.com", "https://unpkg.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://ifsc.razorpay.com", "https://api.qrserver.com"],
+      imgSrc: ["'self'", "data:", "blob:", "https://*", "https://maps.googleapis.com", "https://maps.gstatic.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://tile.openstreetmap.org", "https://server.arcgisonline.com"],
+      connectSrc: ["'self'", "data:", "blob:", "http://127.0.0.1:8090", "http://localhost:3001", "https://api.render.com", "https://*.supabase.co", "https://*.aisensy.com", "https://d3mkw6s8thqya7.cloudfront.net", "https://api.ocr.space", "https://*.ocr.space", "https://maps.googleapis.com", "https://unpkg.com", "https://*.basemaps.cartocdn.com", "https://*.tile.openstreetmap.org", "https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://ifsc.razorpay.com", "https://api.qrserver.com"],
       frameSrc: ["'self'"],
       objectSrc: ["'none'"],
     },
@@ -1431,13 +1431,14 @@ const initDatabaseIndexes = async (dbFilePath) => {
           { name: 'gps_link_expiry', type: 'text', id: 'txt_gps_exp', help: 'GPS link expiry timestamp' }
         ];
         for (const df of detentionFields) {
-          if (!col.fields.some(f => f.name === df.name)) {
+          const existing = col.fields.find(f => f.name === df.name);
+          if (!existing) {
             col.fields.push({
               autogeneratePattern: '',
               help: df.help,
               hidden: false,
               id: df.id,
-              max: null,
+              max: df.type === 'text' ? 0 : null,
               min: null,
               name: df.name,
               pattern: '',
@@ -1446,6 +1447,9 @@ const initDatabaseIndexes = async (dbFilePath) => {
               system: false,
               type: df.type
             });
+            changed = true;
+          } else if (df.type === 'text' && existing.max && existing.max > 0) {
+            existing.max = 0;
             changed = true;
           }
         }

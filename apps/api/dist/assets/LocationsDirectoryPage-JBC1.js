@@ -1,5 +1,5 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
-import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261221_osm1";
+import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES } from "./mapStyles.js?v=20261221_fix4";
 import { PrintSummaryHeader, PrintSummaryFooter, PrintMapDeck } from "./PrintSummarySheet.js?v=20261220_printzoom1";
 
 const h = d.createElement;
@@ -682,14 +682,14 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
       const initTheme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
       if (mapContainerRef.current) mapContainerRef.current.style.backgroundColor = initTheme.bg;
       const layer = L.tileLayer(initTheme.url, {
-        maxNativeZoom: 19,
+        maxNativeZoom: 18,
         maxZoom: 20,
         attribution: "Map data"
       }).addTo(map);
       layer.on("tileerror", () => {
         if (!layer._jbcFallbackApplied) {
           layer._jbcFallbackApplied = true;
-          layer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}");
+          layer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}");
         }
       });
       tileLayerRef.current = layer;
@@ -714,7 +714,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     const theme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
     const urls = {
       google: theme.url,
-      street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      street: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     };
     if (mapContainerRef.current) {
@@ -725,11 +725,11 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
         ? theme.filter
         : (isDarkDispatch && mapStyle === "street" ? "invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%)" : "");
     }
-    const nextLayer = L.tileLayer(urls[mapStyle] || theme.url, { maxNativeZoom: 19, maxZoom: 20 }).addTo(map);
+    const nextLayer = L.tileLayer(urls[mapStyle] || theme.url, { maxNativeZoom: 18, maxZoom: 20 }).addTo(map);
     nextLayer.on("tileerror", () => {
       if (!nextLayer._jbcFallbackApplied) {
         nextLayer._jbcFallbackApplied = true;
-        nextLayer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}");
+        nextLayer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}");
       }
     });
     tileLayerRef.current = nextLayer;

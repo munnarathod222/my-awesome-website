@@ -1032,7 +1032,7 @@ async function _compressImage(file) {
       const img = new Image();
       img.onload = () => {
         let { width, height } = img;
-        const max = 2048;
+        const max = 1200;
         if (width > max || height > max) {
           if (width > height) {
             height = Math.round((height * max) / width);
@@ -1054,7 +1054,7 @@ async function _compressImage(file) {
           } else {
             resolve(file);
           }
-        }, 'image/jpeg', 0.82);
+        }, 'image/jpeg', 0.72);
       };
       img.onerror = () => resolve(file);
       img.src = e.target.result;
@@ -1811,7 +1811,7 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
     }finally{
       b(!1);
     }
-  })()},[n,s,d]);
+  })()},[n,s]);
 
   const I=async m=>{
     if(m.preventDefault(),!!s){

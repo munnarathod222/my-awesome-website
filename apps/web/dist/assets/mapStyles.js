@@ -64,12 +64,12 @@ export const JBC_DARK_DISPATCH_STYLE = [
 
 export const LEAFLET_DISPATCH_THEMES = {
   light: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     bg: '#f1f5f9',
     filter: 'contrast(1.03) saturate(0.95)',
   },
   dark: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     bg: '#0f172a',
     filter: 'invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(0.8)',
   },

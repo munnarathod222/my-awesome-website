@@ -582,11 +582,28 @@ function getEffectiveQrUrl(acc, brokenMap = {}) {
   return uploaded || getUpiQrFallbackUrl(acc);
 }
 
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl).split(",");
+  const mimeMatch = (parts[0] || "").match(/data:([^;]+);base64/);
+  const mime = mimeMatch ? mimeMatch[1] : "image/png";
+  const binStr = atob(parts[1] || "");
+  const len = binStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
 async function fetchQrPngBlob(qrUrl) {
   if (!qrUrl) return null;
-  const resp = await fetch(qrUrl);
-  if (!resp.ok) return null;
-  const rawBlob = await resp.blob();
+  let rawBlob = null;
+  if (String(qrUrl).startsWith("data:")) {
+    rawBlob = dataUrlToBlob(qrUrl);
+  } else {
+    const resp = await fetch(qrUrl);
+    if (!resp.ok) return null;
+    rawBlob = await resp.blob();
+  }
+  if (!rawBlob) return null;
   if (rawBlob.type === "image/png") return rawBlob;
   return await new Promise((resolve) => {
     const img = new Image();
@@ -837,6 +854,42 @@ function PaymentSettingsTab() {
     } catch (_) {}
     if (!silent) m.error("Could not copy QR image — use Download QR or Share QR");
     return false;
+  };
+
+  const handleWhatsAppApiSend = async (acc, phone = "") => {
+    const digits = String(phone || "").replace(/\D/g, "");
+    const target = digits.length === 10 ? `91${digits}` : digits;
+    if (target.length < 10) {
+      m.error("Enter a 10-digit WhatsApp number to send via API");
+      return;
+    }
+    try {
+      const qrMediaUrl = `${window.location.origin}/api/user/payment-accounts/${acc.id}/qr.png`;
+      const caption = formatPaymentShareText(acc);
+      const res = await fetch("/hcgi/api/whatsapp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: target,
+          recipientPhone: target,
+          recipientName: "Transporter",
+          userName: "Transporter",
+          campaignName: "payment_details_qr",
+          messageText: caption,
+          text: caption,
+          rawText: caption,
+          media: { url: qrMediaUrl, filename: "JBC_Payment_QR.png" },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        m.success(`Payment QR & details sent to +${target}!`);
+      } else {
+        m.error(data?.error || "WhatsApp API send failed — use Share QR + Text or WhatsApp Web");
+      }
+    } catch (err) {
+      m.error(err?.message || "WhatsApp API send failed");
+    }
   };
 
   const handleWhatsAppShare = async (acc, phone = "") => {
@@ -1121,6 +1174,11 @@ function PaymentSettingsTab() {
             onClick: () => handleWhatsAppShare(shareModalAcc, transporterPhone),
             className: "flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
           }, "💬 WhatsApp"),
+          transporterPhone.replace(/\D/g, "").length >= 10 && h(p, {
+            type: "button",
+            onClick: () => handleWhatsAppApiSend(shareModalAcc, transporterPhone),
+            className: "rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer"
+          }, "⚡ Send API"),
           h(p, {
             type: "button",
             onClick: () => handleCopyQrImage(shareModalAcc),

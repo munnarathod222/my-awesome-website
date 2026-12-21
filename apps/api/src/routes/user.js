@@ -652,6 +652,29 @@ router.post('/2fa/verify-step', pocketbaseAuth, async (req, res) => {
 });
 
 // ── Multi-Account Payment Settings (Bank, Cheque Leaf, PhonePe QR) ──────────
+router.get('/payment-accounts/:id/qr.png', async (req, res) => {
+  try {
+    const accounts = await getPaymentAccounts();
+    const acc = accounts.find((a) => String(a.id) === String(req.params.id));
+    if (!acc) return res.status(404).send('Account not found');
+    const qr = String(acc.phonepe_qr_url || '');
+    const m = qr.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+    if (m) {
+      const buf = Buffer.from(m[2], 'base64');
+      res.setHeader('Content-Type', m[1]);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.send(buf);
+    }
+    if (acc.upi_id) {
+      const upiUri = `upi://pay?pa=${encodeURIComponent(String(acc.upi_id).trim())}&pn=${encodeURIComponent(String(acc.account_holder || 'JAI BHAVANI CARGO').trim())}&cu=INR`;
+      return res.redirect(`https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=12&data=${encodeURIComponent(upiUri)}`);
+    }
+    return res.status(404).send('QR not available');
+  } catch (err) {
+    return res.status(500).send('Failed to load QR');
+  }
+});
+
 router.get('/payment-accounts/files/:filename', (req, res) => {
   try {
     const filePath = getPaymentAccountImagePath(req.params.filename);
