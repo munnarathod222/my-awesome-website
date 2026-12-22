@@ -485,7 +485,8 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [mapReady, setMapReady] = d.useState(false);
   const [mapStyle, setMapStyle] = d.useState("google");
   const [isDarkDispatch, setIsDarkDispatch] = d.useState(() => {
-    try { return typeof window !== "undefined" && window.localStorage.getItem("jbc_locations_dark_dispatch") === "true"; } catch { return false; }
+    try { if (typeof window !== "undefined") window.localStorage.removeItem("jbc_locations_dark_dispatch"); } catch {}
+    return false;
   });
   const toggleDarkDispatch = () => {
     setIsDarkDispatch((prev) => {
@@ -722,20 +723,18 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     const L = window.L;
     if (!map || !L || !mapReady) return;
     if (tileLayerRef.current) map.removeLayer(tileLayerRef.current);
-    const theme = isDarkDispatch ? LEAFLET_DISPATCH_THEMES.dark : LEAFLET_DISPATCH_THEMES.light;
+    const theme = LEAFLET_DISPATCH_THEMES.light;
     const urls = {
-      google: theme.url,
+      google: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
       street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      satellite: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
     };
-    const primaryUrl = urls[mapStyle] || theme.url;
+    const primaryUrl = urls[mapStyle] || urls.google;
     if (mapContainerRef.current) {
-      mapContainerRef.current.style.backgroundColor = mapStyle === "satellite" ? "#0f172a" : theme.bg;
+      mapContainerRef.current.style.backgroundColor = mapStyle === "satellite" ? "#0f172a" : "#e5e3df";
     }
     if (map.getPane("tilePane")) {
-      map.getPane("tilePane").style.filter = mapStyle === "google"
-        ? (theme.filter === "none" ? "" : theme.filter)
-        : (isDarkDispatch && mapStyle === "street" ? "invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%)" : "");
+      map.getPane("tilePane").style.filter = "";
     }
     const nextLayer = L.tileLayer(primaryUrl, {
       maxNativeZoom: 18,
@@ -755,7 +754,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     });
     tileLayerRef.current = nextLayer;
     if (typeof map.setOptions === "function") {
-      map.setOptions({ styles: isDarkDispatch ? JBC_DARK_DISPATCH_STYLE : JBC_LIGHT_LOGISTICS_STYLE });
+      map.setOptions({ styles: [] });
     }
   }, [mapStyle, isDarkDispatch, mapReady]);
 

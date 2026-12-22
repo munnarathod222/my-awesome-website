@@ -19,7 +19,7 @@ function calcOrrToll(o,d,v="bus_2axle",t="single"){
   return{singleFare:s,returnFare24h:r,selectedFare:t==="return24h"?r:s,savings:sav,origin:ORR_IC[oi],destination:ORR_IC[di]};
 }
 
-const DARK_MAP_STYLES=[{elementType:"geometry",stylers:[{color:"#0f172a"}]},{elementType:"labels.text.stroke",stylers:[{color:"#0f172a"}]},{elementType:"labels.text.fill",stylers:[{color:"#94a3b8"}]},{featureType:"road",elementType:"geometry",stylers:[{color:"#1e293b"}]},{featureType:"road.highway",elementType:"geometry",stylers:[{color:"#f59e0b"}]},{featureType:"road.highway",elementType:"geometry.stroke",stylers:[{color:"#78350f"}]},{featureType:"water",elementType:"geometry",stylers:[{color:"#020617"}]}];
+const DARK_MAP_STYLES=[];
 let gmSdkPromise=null;
 function loadGoogleMapsSdk(key){
   if(!key)return Promise.resolve(null);
