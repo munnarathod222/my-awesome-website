@@ -1429,7 +1429,21 @@ const initDatabaseIndexes = async (dbFilePath) => {
           { name: 'seal_photo_url', type: 'text', id: 'txt_seal_photo_url', help: 'Seal photo URL or data URI' },
           { name: 'gps_tracking_link', type: 'text', id: 'txt_gps_link', help: 'Live GPS tracking link' },
           { name: 'gps_validity_days', type: 'number', id: 'num_gps_days', help: 'GPS link validity in days' },
-          { name: 'gps_link_expiry', type: 'text', id: 'txt_gps_exp', help: 'GPS link expiry timestamp' }
+          { name: 'gps_link_expiry', type: 'text', id: 'txt_gps_exp', help: 'GPS link expiry timestamp' },
+          { name: 'origin_location_id', type: 'text', id: 'txt_orig_loc_id', help: 'Linked Locations Directory pickup pin ID' },
+          { name: 'destination_location_id', type: 'text', id: 'txt_dest_loc_id', help: 'Linked Locations Directory delivery pin ID' },
+          { name: 'origin_location_name', type: 'text', id: 'txt_orig_loc_name', help: 'Linked pickup pin name' },
+          { name: 'destination_location_name', type: 'text', id: 'txt_dest_loc_name', help: 'Linked delivery pin name' },
+          { name: 'start_location_map_link', type: 'text', id: 'txt_start_map_link', help: 'Pickup Google Maps link' },
+          { name: 'end_location_map_link', type: 'text', id: 'txt_end_map_link', help: 'Delivery Google Maps link' },
+          { name: 'origin_lat', type: 'number', id: 'num_orig_lat', help: 'Pickup pin latitude' },
+          { name: 'origin_lng', type: 'number', id: 'num_orig_lng', help: 'Pickup pin longitude' },
+          { name: 'destination_lat', type: 'number', id: 'num_dest_lat', help: 'Delivery pin latitude' },
+          { name: 'destination_lng', type: 'number', id: 'num_dest_lng', help: 'Delivery pin longitude' },
+          { name: 'loading_supervisor_phone', type: 'text', id: 'txt_load_sup_phone', help: 'Pickup gate/supervisor phone' },
+          { name: 'unloading_supervisor_phone', type: 'text', id: 'txt_unload_sup_phone', help: 'Delivery gate/supervisor phone' },
+          { name: 'loading_gate_notes', type: 'text', id: 'txt_load_gate_notes', help: 'Pickup gate notes' },
+          { name: 'unloading_gate_notes', type: 'text', id: 'txt_unload_gate_notes', help: 'Delivery gate notes' }
         ];
         for (const df of detentionFields) {
           const existing = col.fields.find(f => f.name === df.name);
@@ -2829,7 +2843,21 @@ const runPocketBase = async () => {
       { name: 'seal_numbers', id: 'json_seal_nums' },
       { name: 'seal_photo_url', id: 'txt_seal_photo_url' },
       { name: 'gps_tracking_link', id: 'txt_gps_link' },
-      { name: 'gps_link_expiry', id: 'txt_gps_exp' }
+      { name: 'gps_link_expiry', id: 'txt_gps_exp' },
+      { name: 'origin_location_id', id: 'txt_orig_loc_id' },
+      { name: 'destination_location_id', id: 'txt_dest_loc_id' },
+      { name: 'origin_location_name', id: 'txt_orig_loc_name' },
+      { name: 'destination_location_name', id: 'txt_dest_loc_name' },
+      { name: 'start_location_map_link', id: 'txt_start_map_link' },
+      { name: 'end_location_map_link', id: 'txt_end_map_link' },
+      { name: 'origin_lat', id: 'num_orig_lat' },
+      { name: 'origin_lng', id: 'num_orig_lng' },
+      { name: 'destination_lat', id: 'num_dest_lat' },
+      { name: 'destination_lng', id: 'num_dest_lng' },
+      { name: 'loading_supervisor_phone', id: 'txt_load_sup_phone' },
+      { name: 'unloading_supervisor_phone', id: 'txt_unload_sup_phone' },
+      { name: 'loading_gate_notes', id: 'txt_load_gate_notes' },
+      { name: 'unloading_gate_notes', id: 'txt_unload_gate_notes' }
     ];
     timelineFieldsToAdd.forEach(f => {
       if (!cols.includes(f.name)) {

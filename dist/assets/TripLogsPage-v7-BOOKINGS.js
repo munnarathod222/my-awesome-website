@@ -2288,11 +2288,26 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
     seal_photo_url:"",
     gps_tracking_link:"",
     gps_validity_days:2,
-    gps_link_expiry:""
+    gps_link_expiry:"",
+    origin_location_id:"",
+    destination_location_id:"",
+    origin_location_name:"",
+    destination_location_name:"",
+    start_location_map_link:"",
+    end_location_map_link:"",
+    origin_lat:null,
+    origin_lng:null,
+    destination_lat:null,
+    destination_lng:null,
+    loading_supervisor_phone:"",
+    unloading_supervisor_phone:"",
+    loading_gate_notes:"",
+    unloading_gate_notes:""
   });
   const[j,C]=a.useState(()=>os(1,1));
   const[driverCorridorMap,setDriverCorridorMap]=a.useState({});
-  a.useEffect(()=>{if(!n)return;fetch("/api/driver/corridor-stats").then(res=>res.json()).then(data=>{if(data&&data.success&&data.byDriverId)setDriverCorridorMap(data.byDriverId)}).catch(()=>{})},[n]);
+  const[dirLocs,setDirLocs]=a.useState([]);
+  a.useEffect(()=>{if(!n)return;fetch("/api/driver/corridor-stats").then(res=>res.json()).then(data=>{if(data&&data.success&&data.byDriverId)setDriverCorridorMap(data.byDriverId)}).catch(()=>{});fetch("/api/locations").then(res=>res.json()).then(data=>{if(data&&data.success&&Array.isArray(data.data))setDirLocs(data.data)}).catch(()=>{})},[n]);
 
   a.useEffect(()=>{(async()=>{
     if(!n||!s)return;
@@ -2360,7 +2375,21 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
         seal_photo_url:v.seal_photo_file?D.files.getUrl(v,v.seal_photo_file):(v.seal_photo_url||""),seal_photo_file_raw:null,seal_photo_removed:!1,
         gps_tracking_link:v.gps_tracking_link||"",
         gps_validity_days:v.gps_validity_days||2,
-        gps_link_expiry:v.gps_link_expiry||""
+        gps_link_expiry:v.gps_link_expiry||"",
+        origin_location_id:v.origin_location_id||"",
+        destination_location_id:v.destination_location_id||"",
+        origin_location_name:v.origin_location_name||"",
+        destination_location_name:v.destination_location_name||"",
+        start_location_map_link:v.start_location_map_link||"",
+        end_location_map_link:v.end_location_map_link||"",
+        origin_lat:v.origin_lat||null,
+        origin_lng:v.origin_lng||null,
+        destination_lat:v.destination_lat||null,
+        destination_lng:v.destination_lng||null,
+        loading_supervisor_phone:v.loading_supervisor_phone||"",
+        unloading_supervisor_phone:v.unloading_supervisor_phone||"",
+        loading_gate_notes:v.loading_gate_notes||"",
+        unloading_gate_notes:v.unloading_gate_notes||""
       });
       Array.isArray(v.trip_stops)&&v.trip_stops.length>0?C(v.trip_stops):Array.isArray(v.milestones_schedule)&&v.milestones_schedule.length>0?C(v.milestones_schedule):C(os(v.total_docks_count||1,v.total_drops_count||1));
     }catch(v){
@@ -2432,7 +2461,21 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
           seal_photo_url:(r.seal_photo_url&&!r.seal_photo_url.startsWith("blob:")&&!r.seal_photo_url.startsWith("data:")&&!r.seal_photo_removed)?r.seal_photo_url:"",
           gps_tracking_link:r.gps_tracking_link||"",
           gps_validity_days:parseInt(r.gps_validity_days)||2,
-          gps_link_expiry:r.gps_link_expiry||""
+          gps_link_expiry:r.gps_link_expiry||"",
+          origin_location_id:r.origin_location_id||"",
+          destination_location_id:r.destination_location_id||"",
+          origin_location_name:r.origin_location_name||"",
+          destination_location_name:r.destination_location_name||"",
+          start_location_map_link:r.start_location_map_link||"",
+          end_location_map_link:r.end_location_map_link||"",
+          origin_lat:r.origin_lat||null,
+          origin_lng:r.origin_lng||null,
+          destination_lat:r.destination_lat||null,
+          destination_lng:r.destination_lng||null,
+          loading_supervisor_phone:r.loading_supervisor_phone||"",
+          unloading_supervisor_phone:r.unloading_supervisor_phone||"",
+          loading_gate_notes:r.loading_gate_notes||"",
+          unloading_gate_notes:r.unloading_gate_notes||""
         };
         if(r.seal_photo_file_raw){const _sfd=new FormData();_sfd.append("seal_photo_file",r.seal_photo_file_raw);await D.collection("trip_logs").update(s,_sfd,{$autoCancel:!1});}else if(r.seal_photo_removed){await D.collection("trip_logs").update(s,{seal_photo_file:""},{$autoCancel:!1}).catch(()=>{});}
         await D.collection("trip_logs").update(s,v,{$autoCancel:!1}).catch(async _err=>{
@@ -2573,6 +2616,22 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
               e.jsxs("div",{className:"flex items-center gap-1.5 pt-0.5",children:[
                 e.jsx("span",{className:"text-[10px] text-muted-foreground mr-1",children:"Quick adjust:"}),
                 [6,12,24].map(hrs=>e.jsxs("button",{type:"button",onClick:()=>{const base=r.delivery_eta?new Date(r.delivery_eta):(r.pickup_time?new Date(r.pickup_time):new Date());if(isNaN(base.getTime()))return;const next=new Date(base.getTime()+hrs*3600000),pad=n=>String(n).padStart(2,"0"),fmt=`${next.getFullYear()}-${pad(next.getMonth()+1)}-${pad(next.getDate())}T${pad(next.getHours())}:${pad(next.getMinutes())}`;x({...r,delivery_eta:fmt})},className:"px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/25 hover:bg-cyan-500/20 transition-colors",children:["+",hrs,"h"]},hrs))
+              ]})
+            ]}),
+
+            // 12. Locations Directory Pins (for Driver GPS Navigation Share)
+            e.jsxs("div",{className:"space-y-1.5 md:col-span-2",children:[
+              e.jsx(z,{htmlFor:"edit-orig-loc-pin",className:"text-xs font-semibold text-sky-400",children:"📍 Loading / Pickup Pin (Locations Directory)"}),
+              e.jsxs("select",{id:"edit-orig-loc-pin",value:r.origin_location_id||"",onChange:m=>{const loc=dirLocs.find(l0=>l0.id===m.target.value);if(!loc){x({...r,origin_location_id:"",origin_location_name:"",origin_lat:null,origin_lng:null,start_location_map_link:"",loading_supervisor_phone:"",loading_gate_notes:""});return;}const pin=`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}${loc.google_place_id?`&query_place_id=${encodeURIComponent(loc.google_place_id)}`:""}`;x({...r,origin_location_id:loc.id,origin_location_name:loc.name,origin_lat:Number(loc.lat)||null,origin_lng:Number(loc.lng)||null,start_location_map_link:pin,loading_supervisor_phone:loc.contact_phone||loc.supervisor_phone||"",loading_gate_notes:loc.gate_notes||""});},className:"w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground",children:[
+                e.jsx("option",{value:"",children:"-- Select Loading Hub Pin (Optional) --"}),
+                dirLocs.map(l0=>e.jsx("option",{value:l0.id,children:`${l0.name}${l0.city?` (${l0.city})`:""}`},l0.id))
+              ]})
+            ]}),
+            e.jsxs("div",{className:"space-y-1.5 md:col-span-2",children:[
+              e.jsx(z,{htmlFor:"edit-dest-loc-pin",className:"text-xs font-semibold text-emerald-400",children:"🎯 Unloading / Delivery Pin (Locations Directory)"}),
+              e.jsxs("select",{id:"edit-dest-loc-pin",value:r.destination_location_id||"",onChange:m=>{const loc=dirLocs.find(l0=>l0.id===m.target.value);if(!loc){x({...r,destination_location_id:"",destination_location_name:"",destination_lat:null,destination_lng:null,end_location_map_link:"",unloading_supervisor_phone:"",unloading_gate_notes:""});return;}const pin=`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}${loc.google_place_id?`&query_place_id=${encodeURIComponent(loc.google_place_id)}`:""}`;x({...r,destination_location_id:loc.id,destination_location_name:loc.name,destination_lat:Number(loc.lat)||null,destination_lng:Number(loc.lng)||null,end_location_map_link:pin,unloading_supervisor_phone:loc.contact_phone||loc.supervisor_phone||"",unloading_gate_notes:loc.gate_notes||""});},className:"w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground",children:[
+                e.jsx("option",{value:"",children:"-- Select Delivery Pin (Optional) --"}),
+                dirLocs.map(l0=>e.jsx("option",{value:l0.id,children:`${l0.name}${l0.city?` (${l0.city})`:""}`},l0.id))
               ]})
             ]})
           ]})

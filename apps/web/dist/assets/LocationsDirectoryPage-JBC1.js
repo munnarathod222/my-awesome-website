@@ -517,6 +517,9 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
   const [heatmapEnabled, setHeatmapEnabled] = d.useState(false);
   const [heatmapDays, setHeatmapDays] = d.useState(90);
   const [heatmapData, setHeatmapData] = d.useState({ corridors: [], heatPoints: [], summary: null });
+  const [driversList, setDriversList] = d.useState([]);
+  const [sendDriverLoc, setSendDriverLoc] = d.useState(null);
+  const [selectedDriverId, setSelectedDriverId] = d.useState("");
 
   // Search Box State
   const [searchQuery, setSearchQuery] = d.useState("");
@@ -649,6 +652,21 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     fetchLocations();
     fetchHeatmap(heatmapDays);
     fetchNoEntryZones();
+    fetch("/api/collections/employees/records?perPage=300", { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((j) => {
+        const items = Array.isArray(j?.items) ? j.items : [];
+        const bad = new Set(["terminated", "abscond", "left", "archived", "inactive"]);
+        const active = items.filter((emp) => {
+          if (!emp || emp.deleted_at) return false;
+          const st = String(emp.active_status || emp.status || "active").trim().toLowerCase();
+          if (bad.has(st) || emp.is_active === false || emp.active === false) return false;
+          const et = String(emp.employee_type || "").trim().toLowerCase();
+          return (!et || et === "driver" || et === "drivers") && (emp.phone || emp.mobile || emp.contact || emp.whatsapp || emp.phone_number);
+        }).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+        setDriversList(active);
+      })
+      .catch(() => {});
     const timer = setInterval(() => setLiveTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
   }, []);
@@ -2757,6 +2775,7 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
             fMeta.parent_category === "FREIGHT_SITE" && h("button", { type: "button", onClick: () => handleCreateTripFromLoc(floatingLoc), style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#4f46e5", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🚛 Trip"),
             phone && h("a", { href: `tel:${phone}`, style: { flex: 1, height: "34px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 8px", borderRadius: "10px", backgroundColor: "#16a34a", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap" } }, "📞 Gate"),
             h("a", { href: `https://wa.me/?text=${encodeURIComponent(buildShareText(floatingLoc))}`, target: "_blank", rel: "noreferrer", style: { flex: 1, height: "34px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 8px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap" } }, "💬 WA"),
+            h("button", { type: "button", onClick: () => { setSendDriverLoc(floatingLoc); setSelectedDriverId(""); }, title: "Send Location Pin to Driver", style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#0284c7", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🚛 Driver"),
             h("button", { type: "button", onClick: handlePrintMap, title: "Print Map & Directions", style: { height: "34px", padding: "0 10px", borderRadius: "10px", backgroundColor: "#0f172a", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "🖨️ Print"),
             h("button", { type: "button", onClick: () => { setSelectedLoc(floatingLoc); setFloatingLoc(null); setLoadContactMenuOpen(false); }, style: { flex: 1, height: "34px", padding: "0 8px", borderRadius: "10px", backgroundColor: "#1a73e8", color: "#ffffff", border: "none", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } }, "Details →")
           )
@@ -2818,7 +2837,12 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
               target: "_blank",
               rel: "noreferrer",
               style: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "3px", padding: "8px 4px", borderRadius: "12px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontWeight: 700, fontSize: "11px" }
-            }, h("span", null, "💬"), h("span", null, "WhatsApp"))
+            }, h("span", null, "💬"), h("span", null, "WhatsApp")),
+            h("button", {
+              type: "button",
+              onClick: () => { setSendDriverLoc(selectedLoc); setSelectedDriverId(""); },
+              style: { gridColumn: "1 / -1", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "9px 10px", borderRadius: "12px", backgroundColor: "#0284c7", color: "#ffffff", border: "none", fontWeight: 700, fontSize: "12px", cursor: "pointer" }
+            }, "🚛 Send Location Pin to Driver (WhatsApp)")
           ),
 
           selectedLoc.linked_contact_id && h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderRadius: "10px", backgroundColor: "#ecfeff", border: "1px solid #a5f3fc", color: "#0e7490", fontSize: "11px", fontWeight: 700 } },
@@ -2949,6 +2973,53 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
           )
         )
       ),
+
+    // Send Location to Driver Modal
+    sendDriverLoc &&
+      (() => {
+        const drv = driversList.find((x) => x.id === selectedDriverId);
+        const rawPh = String(drv?.phone || drv?.mobile || drv?.contact || drv?.whatsapp || drv?.phone_number || "").replace(/\D/g, "");
+        const waPh = rawPh.length === 10 ? "91" + rawPh : rawPh;
+        const msgText = buildShareText(sendDriverLoc);
+        return h(
+          "div",
+          { className: "jbc-no-print", style: { position: "fixed", inset: 0, zIndex: 9999, backgroundColor: "rgba(15,23,42,0.65)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" } },
+          h("div", { className: "jbc-loc-modal", style: { backgroundColor: "#ffffff", color: "#0f172a", borderRadius: "18px", maxWidth: "460px", width: "100%", padding: "20px", display: "flex", flexDirection: "column", gap: "12px", fontSize: "12px", boxShadow: "0 20px 50px rgba(0,0,0,0.3)" } },
+            h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #f1f5f9", paddingBottom: "10px" } },
+              h("h3", { style: { fontSize: "15px", fontWeight: 800, color: "#0f172a", margin: 0 } }, "🚛 Send Location Pin to Driver"),
+              h("button", { type: "button", onClick: () => setSendDriverLoc(null), style: { background: "transparent", border: "none", color: "#64748b", fontSize: "16px", cursor: "pointer" } }, "✕")
+            ),
+            h("div", { style: { padding: "8px 10px", borderRadius: "10px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontWeight: 700, color: "#0f172a" } }, `📍 ${sendDriverLoc.name}${sendDriverLoc.city ? ` (${sendDriverLoc.city})` : ""}`),
+            h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+              h("label", { style: { fontSize: "11px", fontWeight: 700, color: "#475569" } }, "Select Active Driver"),
+              h("select", {
+                value: selectedDriverId,
+                onChange: (ev) => setSelectedDriverId(ev.target.value),
+                style: { width: "100%", height: "38px", borderRadius: "10px", padding: "0 10px", fontSize: "12px" }
+              },
+                h("option", { value: "" }, "-- Choose Driver --"),
+                driversList.map((d0) => h("option", { key: d0.id, value: d0.id }, `${d0.name || d0.full_name} · ${d0.phone || d0.mobile || d0.whatsapp || ""}`))
+              )
+            ),
+            h("div", { style: { padding: "10px", borderRadius: "10px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "11px", color: "#334155", whiteSpace: "pre-wrap", maxHeight: "170px", overflowY: "auto", lineHeight: 1.45 } }, msgText),
+            h("div", { style: { display: "flex", gap: "8px", justifyContent: "flex-end", paddingTop: "4px" } },
+              h("button", { type: "button", onClick: () => setSendDriverLoc(null), style: { padding: "8px 14px", borderRadius: "10px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#334155", fontWeight: 700, cursor: "pointer" } }, "Cancel"),
+              h("button", {
+                type: "button",
+                onClick: async () => { try { await navigator.clipboard.writeText(msgText); showNotice("Copied pin message!"); } catch (_) {} },
+                style: { padding: "8px 14px", borderRadius: "10px", border: "1px solid #cbd5e1", backgroundColor: "#f1f5f9", color: "#0f172a", fontWeight: 700, cursor: "pointer" }
+              }, "📋 Copy"),
+              h("a", {
+                href: waPh ? `https://wa.me/${waPh}?text=${encodeURIComponent(msgText)}` : `https://wa.me/?text=${encodeURIComponent(msgText)}`,
+                target: "_blank",
+                rel: "noreferrer",
+                onClick: () => setTimeout(() => setSendDriverLoc(null), 300),
+                style: { padding: "8px 16px", borderRadius: "10px", backgroundColor: "#0d9488", color: "#ffffff", textDecoration: "none", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: "5px" }
+              }, waPh ? `💬 Send to ${drv?.name || "Driver"}` : "💬 Open WhatsApp")
+            )
+          )
+        );
+      })(),
 
     // Save / Edit Modal
     formOpen &&
