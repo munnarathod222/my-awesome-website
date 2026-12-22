@@ -39,6 +39,7 @@ import fleetCustodyRouter from './fleetCustody.js';
 import bankReconciliationRouter from './bankReconciliation.js';
 import mapsRouter from './maps.js';
 import routesRouter from './routes.js';
+import podCourierRouter from './podCourier.js';
 
 const router = Router();
 
@@ -58,6 +59,8 @@ export default () => {
     router.use('/api/maps', mapsRouter);
     router.use('/routes', routesRouter);
     router.use('/api/routes', routesRouter);
+    router.use('/pod-courier', podCourierRouter);
+    router.use('/api/pod-courier', podCourierRouter);
     router.use('/owner-inbox', ownerInboxRouter);
     router.use('/api/owner-inbox', ownerInboxRouter);
     router.use('/tickets', ticketsRouter);

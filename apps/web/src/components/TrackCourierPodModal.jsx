@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Package, ExternalLink, Copy, Check, Clock, Calendar, 
   Building2, MapPin, Phone, Truck, ShieldCheck, X
@@ -15,11 +15,33 @@ export default function TrackCourierPodModal({
   trip = {}
 }) {
   const [copied, setCopied] = useState(false);
+  const [liveTrack, setLiveTrack] = useState(null);
+  const [loadingLive, setLoadingLive] = useState(false);
+
+  const trackingNo = trip?.pod_courier_awb || trip?.pod_courier_tracking_no || trip?.courier_docket_no || '—';
+
+  useEffect(() => {
+    if (!isOpen || !trip?.shiprocket_awb || !trackingNo || trackingNo === '—') {
+      setLiveTrack(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingLive(true);
+    fetch(`/api/pod-courier/track/${encodeURIComponent(trackingNo)}`)
+      .then(r => r.json())
+      .then(d => {
+        if (!cancelled && d.success && d.tracking) setLiveTrack(d.tracking);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingLive(false);
+      });
+    return () => { cancelled = true; };
+  }, [isOpen, trip?.shiprocket_awb, trackingNo]);
 
   if (!isOpen || !trip) return null;
 
   const courierName = trip.pod_courier_partner || trip.pod_courier_name || 'Courier Partner';
-  const trackingNo = trip.pod_courier_awb || trip.pod_courier_tracking_no || trip.courier_docket_no || '—';
   const rawDate = trip.pod_courier_date || trip.pod_courier_dispatch_date;
   const dispatchDate = rawDate
     ? new Date(rawDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -111,11 +133,27 @@ export default function TrackCourierPodModal({
         </div>
 
         {/* ── Status Timeline Indicator ─────────────────────────────── */}
-        <div className="mt-4 p-3 rounded-xl bg-slate-900/50 border border-slate-800 flex items-center gap-3">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-          <p className="text-xs text-slate-300">
-            Original hard-copy consignment notes and physical invoices were dispatched. Tracking details are synchronized.
-          </p>
+        <div className="mt-4 p-3 rounded-xl bg-slate-900/50 border border-slate-800 space-y-2">
+          <div className="flex items-center gap-3">
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
+            <p className="text-xs text-slate-300">
+              {liveTrack?.shipment_status
+                ? `Live Shiprocket Status: ${liveTrack.shipment_status}${liveTrack.etd ? ` (ETA: ${liveTrack.etd})` : ''}`
+                : loadingLive
+                ? 'Fetching live Shiprocket tracking updates...'
+                : 'Original hard-copy consignment notes and physical invoices were dispatched. Tracking details are synchronized.'}
+            </p>
+          </div>
+          {liveTrack?.activities?.length > 0 && (
+            <div className="max-h-36 overflow-y-auto space-y-1.5 pt-2 border-t border-slate-800/80">
+              {liveTrack.activities.slice(0, 5).map((act, idx) => (
+                <div key={idx} className="text-[11px] flex items-start justify-between gap-2 text-slate-300">
+                  <span className="truncate font-medium">{act.activity || act.status}</span>
+                  <span className="text-[10px] text-slate-500 font-mono shrink-0">{act.location || act.date}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── Action Buttons ────────────────────────────────────────── */}

@@ -1443,7 +1443,13 @@ const initDatabaseIndexes = async (dbFilePath) => {
           { name: 'loading_supervisor_phone', type: 'text', id: 'txt_load_sup_phone', help: 'Pickup gate/supervisor phone' },
           { name: 'unloading_supervisor_phone', type: 'text', id: 'txt_unload_sup_phone', help: 'Delivery gate/supervisor phone' },
           { name: 'loading_gate_notes', type: 'text', id: 'txt_load_gate_notes', help: 'Pickup gate notes' },
-          { name: 'unloading_gate_notes', type: 'text', id: 'txt_unload_gate_notes', help: 'Delivery gate notes' }
+          { name: 'unloading_gate_notes', type: 'text', id: 'txt_unload_gate_notes', help: 'Delivery gate notes' },
+          { name: 'shiprocket_order_id', type: 'text', id: 'txt_sr_order_id', help: 'Shiprocket order ID for POD courier' },
+          { name: 'shiprocket_shipment_id', type: 'text', id: 'txt_sr_ship_id', help: 'Shiprocket shipment ID for POD courier' },
+          { name: 'shiprocket_awb', type: 'text', id: 'txt_sr_awb', help: 'Shiprocket AWB tracking code' },
+          { name: 'shiprocket_courier_name', type: 'text', id: 'txt_sr_courier', help: 'Shiprocket assigned courier partner' },
+          { name: 'shiprocket_label_url', type: 'text', id: 'txt_sr_label_url', help: 'Shiprocket shipping label PDF URL' },
+          { name: 'shiprocket_last_status', type: 'text', id: 'txt_sr_last_status', help: 'Latest Shiprocket webhook tracking status' }
         ];
         for (const df of detentionFields) {
           const existing = col.fields.find(f => f.name === df.name);
@@ -2857,7 +2863,13 @@ const runPocketBase = async () => {
       { name: 'loading_supervisor_phone', id: 'txt_load_sup_phone' },
       { name: 'unloading_supervisor_phone', id: 'txt_unload_sup_phone' },
       { name: 'loading_gate_notes', id: 'txt_load_gate_notes' },
-      { name: 'unloading_gate_notes', id: 'txt_unload_gate_notes' }
+      { name: 'unloading_gate_notes', id: 'txt_unload_gate_notes' },
+      { name: 'shiprocket_order_id', id: 'txt_sr_order_id' },
+      { name: 'shiprocket_shipment_id', id: 'txt_sr_ship_id' },
+      { name: 'shiprocket_awb', id: 'txt_sr_awb' },
+      { name: 'shiprocket_courier_name', id: 'txt_sr_courier' },
+      { name: 'shiprocket_label_url', id: 'txt_sr_label_url' },
+      { name: 'shiprocket_last_status', id: 'txt_sr_last_status' }
     ];
     timelineFieldsToAdd.forEach(f => {
       if (!cols.includes(f.name)) {

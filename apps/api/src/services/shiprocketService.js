@@ -1,0 +1,305 @@
+import logger from '../utils/logger.js';
+
+const SHIPROCKET_BASE = 'https://apiv2.shiprocket.in/v1/external';
+
+let cachedToken = null;
+let tokenExpiresAt = 0;
+
+export function getShiprocketConfig() {
+  const email = String(process.env.SHIPROCKET_API_EMAIL || '').trim();
+  const password = String(process.env.SHIPROCKET_API_PASSWORD || '').trim();
+  const pickupLocation = String(process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary').trim();
+  const defaultPickupPincode = String(process.env.SHIPROCKET_DEFAULT_PICKUP_PINCODE || '500070').trim();
+  const webhookToken = String(process.env.SHIPROCKET_WEBHOOK_TOKEN || '').trim();
+
+  return {
+    configured: Boolean(email && password),
+    email,
+    password,
+    pickupLocation,
+    defaultPickupPincode,
+    webhookToken
+  };
+}
+
+export async function getAuthToken(forceRefresh = false) {
+  const cfg = getShiprocketConfig();
+  if (!cfg.configured) {
+    throw new Error('Shiprocket API credentials are not configured (SHIPROCKET_API_EMAIL / SHIPROCKET_API_PASSWORD).');
+  }
+
+  if (!forceRefresh && cachedToken && Date.now() < tokenExpiresAt) {
+    return cachedToken;
+  }
+
+  const res = await fetch(`${SHIPROCKET_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: cfg.email, password: cfg.password })
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.token) {
+    throw new Error(data.message || `Shiprocket auth failed (HTTP ${res.status})`);
+  }
+
+  cachedToken = data.token;
+  // Shiprocket tokens are valid for 10 days (240 hours); refresh after 9 days
+  tokenExpiresAt = Date.now() + 9 * 24 * 60 * 60 * 1000;
+  return cachedToken;
+}
+
+async function shiprocketRequest(path, { method = 'GET', body = null, retryAuth = true } = {}) {
+  const token = await getAuthToken(false);
+  const res = await fetch(`${SHIPROCKET_BASE}${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+
+  if (res.status === 401 && retryAuth) {
+    cachedToken = null;
+    tokenExpiresAt = 0;
+    const freshToken = await getAuthToken(true);
+    const retryRes = await fetch(`${SHIPROCKET_BASE}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${freshToken}`
+      },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const retryData = await retryRes.json().catch(() => ({}));
+    if (!retryRes.ok) {
+      throw new Error(retryData.message || `Shiprocket API error (HTTP ${retryRes.status})`);
+    }
+    return retryData;
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = data.message || (data.errors ? JSON.stringify(data.errors) : `Shiprocket API error (HTTP ${res.status})`);
+    throw new Error(errMsg);
+  }
+  return data;
+}
+
+export async function getPickupLocations() {
+  const data = await shiprocketRequest('/settings/company/pickup');
+  return data?.data?.shipping_address || [];
+}
+
+export async function checkServiceability({ pickupPostcode, deliveryPostcode, weight = 0.25 }) {
+  const cfg = getShiprocketConfig();
+  const pickup = String(pickupPostcode || cfg.defaultPickupPincode).replace(/\D/g, '').slice(0, 6);
+  const delivery = String(deliveryPostcode || '').replace(/\D/g, '').slice(0, 6);
+
+  if (delivery.length !== 6) {
+    throw new Error('Valid 6-digit delivery pincode is required to check Shiprocket rates.');
+  }
+
+  const qs = new URLSearchParams({
+    pickup_postcode: pickup,
+    delivery_postcode: delivery,
+    weight: String(Math.max(0.1, Number(weight) || 0.25)),
+    cod: '0'
+  });
+
+  const data = await shiprocketRequest(`/courier/serviceability/?${qs.toString()}`);
+  const rawList = data?.data?.available_courier_companies || [];
+
+  const couriers = rawList
+    .map(c => ({
+      courier_company_id: c.courier_company_id,
+      courier_name: c.courier_name,
+      rate: Number(c.rate || c.freight_charge || 0),
+      freight_charge: Number(c.freight_charge || 0),
+      etd: c.etd || '',
+      estimated_delivery_days: c.estimated_delivery_days || '',
+      rating: Number(c.rating || 0),
+      is_surface: Boolean(c.is_surface),
+      recommended: c.courier_company_id === data?.data?.recommended_courier_company_id
+    }))
+    .sort((a, b) => a.rate - b.rate);
+
+  return {
+    pickup_postcode: pickup,
+    delivery_postcode: delivery,
+    recommended_courier_company_id: data?.data?.recommended_courier_company_id || null,
+    couriers
+  };
+}
+
+function sanitizePhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length >= 10) return digits.slice(-10);
+  return '9440072244';
+}
+
+function formatShiprocketDate(d = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export async function bookPodShipment({
+  orderId,
+  pickupLocation,
+  recipient = {},
+  weight = 0.25,
+  length = 25,
+  breadth = 18,
+  height = 2,
+  courierCompanyId = null,
+  notes = ''
+}) {
+  const cfg = getShiprocketConfig();
+  const chosenPickup = String(pickupLocation || cfg.pickupLocation || 'Primary').trim();
+
+  const fullName = String(recipient.attention_to || recipient.contact_person || recipient.company_name || 'Billing Desk').trim();
+  const nameParts = fullName.split(/\s+/);
+  const firstName = nameParts[0] || 'Billing';
+  const lastName = nameParts.slice(1).join(' ') || 'Desk';
+
+  const addrLine1 = String(recipient.address_line1 || recipient.address || `${recipient.company_name || 'Client'} Office`).trim();
+  const safeAddr = addrLine1.length < 5 ? `${addrLine1}, Billing Desk` : addrLine1;
+
+  const orderPayload = {
+    order_id: orderId,
+    order_date: formatShiprocketDate(),
+    pickup_location: chosenPickup,
+    comment: notes ? String(notes).slice(0, 200) : 'Original POD & Lorry Receipt Documents',
+    billing_customer_name: firstName,
+    billing_last_name: lastName,
+    billing_address: safeAddr,
+    billing_address_2: String(recipient.address_line2 || '').trim(),
+    billing_city: String(recipient.city || 'Hyderabad').trim(),
+    billing_pincode: String(recipient.pincode || '').replace(/\D/g, '').slice(0, 6),
+    billing_state: String(recipient.state || 'Telangana').trim(),
+    billing_country: 'India',
+    billing_email: String(recipient.email || 'dispatch@jaibhavanicargo.com').trim(),
+    billing_phone: sanitizePhone(recipient.phone),
+    shipping_is_billing: true,
+    order_items: [
+      {
+        name: 'Original POD & Lorry Receipt Packet',
+        sku: 'JBC-POD-DOC',
+        units: 1,
+        selling_price: '100',
+        discount: '',
+        tax: '',
+        hsn: 4901
+      }
+    ],
+    payment_method: 'Prepaid',
+    sub_total: 100,
+    length: Number(length) || 25,
+    breadth: Number(breadth) || 18,
+    height: Number(height) || 2,
+    weight: Math.max(0.1, Number(weight) || 0.25)
+  };
+
+  if (orderPayload.billing_pincode.length !== 6) {
+    throw new Error('Recipient 6-digit pincode is required to book via Shiprocket.');
+  }
+
+  // 1. Create Adhoc Order
+  const orderRes = await shiprocketRequest('/orders/create/adhoc', {
+    method: 'POST',
+    body: orderPayload
+  });
+
+  const srOrderId = orderRes.order_id;
+  const shipmentId = orderRes.shipment_id;
+
+  if (!shipmentId) {
+    throw new Error(`Shiprocket order created (${srOrderId || 'unknown'}) but no shipment_id returned.`);
+  }
+
+  // 2. Assign AWB
+  const awbPayload = { shipment_id: shipmentId };
+  if (courierCompanyId) {
+    awbPayload.courier_id = Number(courierCompanyId);
+  }
+  const awbRes = await shiprocketRequest('/courier/assign/awb', {
+    method: 'POST',
+    body: awbPayload
+  });
+
+  const awbData = awbRes?.response?.data || awbRes?.data || {};
+  const awbCode = awbData.awb_code || '';
+  const courierName = awbData.courier_name || 'Shiprocket';
+  const assignedCourierId = awbData.courier_company_id || courierCompanyId || null;
+
+  if (!awbCode) {
+    throw new Error(awbRes?.message || 'Shiprocket failed to assign an AWB number.');
+  }
+
+  // 3. Schedule Pickup (best-effort)
+  let pickupScheduled = false;
+  let pickupWarning = '';
+  try {
+    await shiprocketRequest('/courier/generate/pickup', {
+      method: 'POST',
+      body: { shipment_id: [shipmentId] }
+    });
+    pickupScheduled = true;
+  } catch (err) {
+    pickupWarning = err.message;
+    logger.warn(`[Shiprocket] Pickup scheduling notice for shipment ${shipmentId}: ${err.message}`);
+  }
+
+  // 4. Generate Label PDF URL (best-effort)
+  let labelUrl = '';
+  try {
+    const labelRes = await shiprocketRequest('/courier/generate/label', {
+      method: 'POST',
+      body: { shipment_id: [shipmentId] }
+    });
+    labelUrl = labelRes.label_url || '';
+  } catch (err) {
+    logger.warn(`[Shiprocket] Label generation notice for shipment ${shipmentId}: ${err.message}`);
+  }
+
+  return {
+    order_id: srOrderId,
+    shipment_id: shipmentId,
+    awb_code: awbCode,
+    courier_name: courierName,
+    courier_company_id: assignedCourierId,
+    label_url: labelUrl,
+    pickup_scheduled: pickupScheduled,
+    pickup_warning: pickupWarning
+  };
+}
+
+export async function trackByAwb(awb) {
+  const cleanAwb = String(awb || '').trim();
+  if (!cleanAwb) {
+    throw new Error('AWB number is required for tracking.');
+  }
+  const data = await shiprocketRequest(`/courier/track/awb/${encodeURIComponent(cleanAwb)}`);
+  const trackingData = data?.tracking_data || {};
+  const shipmentTrack = Array.isArray(trackingData.shipment_track) ? trackingData.shipment_track[0] : null;
+  const activities = Array.isArray(trackingData.shipment_track_activities) ? trackingData.shipment_track_activities : [];
+
+  return {
+    awb: cleanAwb,
+    track_status: trackingData.track_status,
+    shipment_status: shipmentTrack?.current_status || '',
+    courier_name: shipmentTrack?.courier_name || '',
+    etd: trackingData.etd || shipmentTrack?.edd || '',
+    delivered_date: shipmentTrack?.delivered_date || '',
+    origin: shipmentTrack?.origin || '',
+    destination: shipmentTrack?.destination || '',
+    track_url: trackingData.track_url || '',
+    activities: activities.map(a => ({
+      date: a.date || '',
+      status: a.status || '',
+      activity: a.activity || '',
+      location: a.location || ''
+    }))
+  };
+}

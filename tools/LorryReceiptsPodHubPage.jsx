@@ -161,6 +161,12 @@ function LorryReceiptsPodHubPage() {
     isDelivered: false
   });
   const [savingCourier, setSavingCourier] = useState(false);
+  const [srRates, setSrRates] = useState([]);
+  const [srLoadingRates, setSrLoadingRates] = useState(false);
+  const [srBooking, setSrBooking] = useState(false);
+  const [srSelectedCourierId, setSrSelectedCourierId] = useState(null);
+  const [srBookedLabelUrl, setSrBookedLabelUrl] = useState("");
+  const [srError, setSrError] = useState("");
   const [courierFilter, setCourierFilter] = useState("all");
   const [courierAddresses, setCourierAddresses] = useState([]);
   const [selectedCourierAddressId, setSelectedCourierAddressId] = useState("");
@@ -859,6 +865,10 @@ function LorryReceiptsPodHubPage() {
   const handleOpenCourierModal = async (trip) => {
     setCourierModalTrip(trip);
     setShowAddCourierAddr(false);
+    setSrRates([]);
+    setSrSelectedCourierId(null);
+    setSrBookedLabelUrl(trip.shiprocket_label_url || "");
+    setSrError("");
     const cl = getClientForTrip(trip);
     const client = getClientName(trip);
     setCourierForm({
@@ -984,6 +994,98 @@ function LorryReceiptsPodHubPage() {
       toast.error("Failed to save address: " + (err?.message || "Error"));
     } finally {
       setSavingNewCourierAddr(false);
+    }
+  };
+
+  const handleCheckShiprocketRates = async () => {
+    const selAddr = courierAddresses.find(a => a.id === selectedCourierAddressId) || courierAddresses[0] || null;
+    const pincode = String(selAddr?.pincode || "").replace(/\D/g, "").slice(0, 6);
+    if (pincode.length !== 6) {
+      setSrError("Selected address needs a valid 6-digit pincode to check Shiprocket rates.");
+      return;
+    }
+    setSrLoadingRates(true);
+    setSrError("");
+    try {
+      const res = await fetch("/api/pod-courier/rates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delivery_postcode: pincode, weight: 0.25 })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to fetch Shiprocket rates");
+      }
+      const topRates = (data.couriers || []).slice(0, 6);
+      setSrRates(topRates);
+      const rec = topRates.find(c => c.recommended) || topRates[0] || null;
+      setSrSelectedCourierId(rec ? rec.courier_company_id : null);
+      if (topRates.length === 0) {
+        setSrError("No serviceable Shiprocket couriers found for pincode " + pincode);
+      }
+    } catch (err) {
+      setSrError(err.message || "Shiprocket rate check failed");
+    } finally {
+      setSrLoadingRates(false);
+    }
+  };
+
+  const handleBookShiprocket = async () => {
+    if (!courierModalTrip) return;
+    const selAddr = courierAddresses.find(a => a.id === selectedCourierAddressId) || courierAddresses[0] || {};
+    const cl = getClientForTrip(courierModalTrip);
+    const client = getClientName(courierModalTrip);
+    const selectedRate = srRates.find(c => c.courier_company_id === srSelectedCourierId) || null;
+    const recipient = {
+      company_name: selAddr.company_name || client || "Client Billing Desk",
+      attention_to: courierForm.recipient || selAddr.attention_to || selAddr.contact_person || "Billing Desk",
+      contact_person: selAddr.contact_person || cl?.contact_person || "",
+      phone: selAddr.phone || cl?.phone || "",
+      email: selAddr.email || cl?.email || "",
+      address_line1: selAddr.address_line1 || selAddr.address || cl?.address || "",
+      address_line2: selAddr.address_line2 || "",
+      city: selAddr.city || cl?.city || "Hyderabad",
+      state: selAddr.state || cl?.state || "Telangana",
+      pincode: selAddr.pincode || cl?.postal_code || cl?.pincode || ""
+    };
+
+    setSrBooking(true);
+    setSrError("");
+    try {
+      const res = await fetch("/api/pod-courier/book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tripId: courierModalTrip.id,
+          recipient,
+          courierCompanyId: srSelectedCourierId,
+          courierRate: selectedRate ? selectedRate.rate : 0,
+          weight: 0.25,
+          autoAddExpense: true,
+          notes: courierForm.notes || ""
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Shiprocket booking failed");
+      }
+      const booked = data.booking || {};
+      setCourierForm(prev => ({
+        ...prev,
+        partner: booked.courier_name || prev.partner,
+        awb: booked.awb_code || prev.awb
+      }));
+      if (booked.label_url) setSrBookedLabelUrl(booked.label_url);
+      if (data.tripUpdate) {
+        setTrips(prev => prev.map(t => t.id === courierModalTrip.id ? { ...t, ...data.tripUpdate } : t));
+        setCourierModalTrip(prev => prev ? { ...prev, ...data.tripUpdate } : prev);
+      }
+      toast.success("Shiprocket AWB " + booked.awb_code + " booked via " + booked.courier_name + "!");
+    } catch (err) {
+      setSrError(err.message || "Shiprocket booking failed");
+      toast.error(err.message || "Shiprocket booking failed");
+    } finally {
+      setSrBooking(false);
     }
   };
 
@@ -3030,6 +3132,55 @@ function LorryReceiptsPodHubPage() {
         );
       })
     )
+  ),
+
+  /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 space-y-2.5" },
+    /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" },
+      /* @__PURE__ */ React.createElement("div", null,
+        /* @__PURE__ */ React.createElement("span", { className: "text-xs font-extrabold text-indigo-300 block" }, "🚀 Shiprocket Auto-Dispatch & AWB"),
+        /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-400" }, "Compare live courier rates, auto-generate AWB & download label PDF")
+      ),
+      /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
+        srBookedLabelUrl ? /* @__PURE__ */ React.createElement("a", {
+          href: srBookedLabelUrl,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          className: "px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold"
+        }, "📄 Label PDF") : null,
+        /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: handleCheckShiprocketRates,
+          disabled: srLoadingRates || srBooking,
+          className: "px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+        }, srLoadingRates ? "Checking..." : "Check Live Rates")
+      )
+    ),
+    srError ? /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-rose-400 font-medium" }, srError) : null,
+    srRates.length > 0 ? /* @__PURE__ */ React.createElement("div", { className: "space-y-2" },
+      /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-32 overflow-y-auto pr-1" },
+        srRates.map(c => {
+          const isSel = srSelectedCourierId === c.courier_company_id;
+          return /* @__PURE__ */ React.createElement("button", {
+            key: c.courier_company_id,
+            type: "button",
+            onClick: () => setSrSelectedCourierId(c.courier_company_id),
+            className: "p-2 rounded-lg border text-left text-[11px] transition cursor-pointer flex items-center justify-between gap-2 " + (isSel ? "bg-indigo-600/30 border-indigo-400 text-white" : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600")
+          },
+            /* @__PURE__ */ React.createElement("div", { className: "min-w-0" },
+              /* @__PURE__ */ React.createElement("div", { className: "font-bold truncate" }, c.courier_name, c.recommended ? " ★" : ""),
+              /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-400" }, c.estimated_delivery_days ? ("ETA: " + c.estimated_delivery_days + "d") : (c.etd || "Standard"))
+            ),
+            /* @__PURE__ */ React.createElement("span", { className: "font-mono font-extrabold text-emerald-400 shrink-0" }, "₹" + Math.round(c.rate))
+          );
+        })
+      ),
+      /* @__PURE__ */ React.createElement("button", {
+        type: "button",
+        onClick: handleBookShiprocket,
+        disabled: srBooking || !srSelectedCourierId,
+        className: "w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+      }, srBooking ? "Booking & Generating AWB..." : "⚡ Book via Shiprocket & Generate AWB")
+    ) : null
   ),
 
   /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" },
