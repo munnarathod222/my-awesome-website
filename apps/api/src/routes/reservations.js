@@ -1131,49 +1131,70 @@ router.post('/auto-recommend', async (req, res) => {
   try {
     const reqTime = loading_datetime ? new Date(loading_datetime).getTime() : Date.now();
     const { computeDriverCorridorStats, matchDriverForCorridor } = await import('../services/driverCorridorService.js');
-    const [trucks, trips, reservations, docs, corridorStats] = await Promise.all([
+    const [trucks, trips, reservations, docs, blocks, jobCards, corridorStats] = await Promise.all([
       pb.collection('trucks').getFullList({ sort: 'truck_number', $autoCancel: false }).catch(() => []),
-      pb.collection('trip_logs').getList(1, 60, { sort: '-date,-created', $autoCancel: false }).then(r => r.items).catch(() => []),
-      pb.collection('truck_reservations').getFullList({ filter: 'status = "Confirmed" || status = "Locked"', $autoCancel: false }).catch(() => []),
+      pb.collection('trip_logs').getList(1, 100, { sort: '-date,-created', $autoCancel: false }).then(r => r.items).catch(() => []),
+      pb.collection('truck_reservations').getFullList({ filter: 'status != "Cancelled" && status != "Rejected" && status != "Completed"', $autoCancel: false }).catch(() => []),
       pb.collection('truck_documents').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('truck_availability_blocks').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('workshop_job_cards').getFullList({ $autoCancel: false }).catch(() => []),
       computeDriverCorridorStats().catch(() => ({ drivers: [], byDriverId: {} }))
     ]);
     const driverList = corridorStats?.drivers || [];
 
     const nowMs = Date.now();
+    const reqDay = loading_datetime ? String(loading_datetime).slice(0, 10) : new Date().toISOString().slice(0, 10);
     const candidates = trucks.map(truck => {
       const tNum = (truck.truck_number || '').trim().toUpperCase();
       // 1. Availability (25 pts)
       const activeTrip = trips.find(tr => (tr.truck_number || '').trim().toUpperCase() === tNum && !['Completed', 'Cancelled', 'Delivered'].includes(tr.trip_status || ''));
-      const conflictRes = reservations.find(r => (r.truck_number || '').trim().toUpperCase() === tNum && Math.abs(new Date(r.loading_datetime || r.reserved_from).getTime() - reqTime) < 24 * 3600000);
+      const conflictRes = reservations.find(r => {
+        if ((r.truck_number || '').trim().toUpperCase() !== tNum) return false;
+        const s = (r.loading_datetime || r.reserved_from || '').slice(0, 10);
+        const e = (r.expected_unloading_datetime || r.reserved_to || s).slice(0, 10);
+        return s && reqDay >= s && reqDay <= e;
+      });
+      const workshopBlock = blocks.find(b => {
+        if ((b.truck_number || '').trim().toUpperCase() !== tNum) return false;
+        const s = (b.start_time || '').slice(0, 10);
+        const e = (b.end_time || s).slice(0, 10);
+        return s && reqDay >= s && reqDay <= e;
+      }) || jobCards.find(jc => (jc.truck_number || '').trim().toUpperCase() === tNum && !['Closed', 'Void', 'Completed', 'Cancelled'].includes(jc.status || ''));
       let availScore = 25;
       let availLabel = 'Available Now';
-      if (conflictRes) {
+      if (workshopBlock) {
         availScore = 0;
-        availLabel = 'Reserved (' + (conflictRes.booking_number || 'Locked') + ')';
+        availLabel = 'In Workshop / Maintenance';
+      } else if (conflictRes) {
+        availScore = 0;
+        availLabel = 'Reserved (' + (conflictRes.customer_name || conflictRes.booking_number || 'Locked') + ')';
       } else if (activeTrip) {
         availScore = 10;
         availLabel = 'In Transit (' + (activeTrip.route || 'Active') + ')';
       }
 
       // 2. Vehicle Type Match (20 pts)
-      const tSize = (truck.truck_size || truck.vehicle_class || '32 FT').toUpperCase();
-      const reqCat = (vehicle_category || '32FT SXL').toUpperCase();
+      const tSize = (truck.vehicle_class || truck.truck_size || '32FT SXL').toUpperCase();
+      const reqCat = (vehicle_category || 'All Types').toUpperCase();
       let typeScore = 12;
-      if (reqCat.includes('32') && tSize.includes('32')) typeScore = 20;
+      if (reqCat === 'ALL TYPES' || reqCat === 'ALL') typeScore = 20;
+      else if (reqCat.includes('32') && tSize.includes('32')) typeScore = 20;
       else if (reqCat.includes('17') && (tSize.includes('17') || tSize.includes('20') || tSize.includes('24'))) typeScore = 18;
       else if (reqCat.includes('24') && tSize.includes('24')) typeScore = 20;
+      else if (reqCat.includes('20') && tSize.includes('20')) typeScore = 20;
 
       // 3. Location & Deadhead Distance (20 pts)
       const lastTrip = trips.find(tr => (tr.truck_number || '').trim().toUpperCase() === tNum);
-      const lastLoc = lastTrip && lastTrip.route ? lastTrip.route.split(/->|➔|\s+to\s+/i).pop().trim() : 'Hyderabad';
+      const lastLoc = lastTrip && lastTrip.route ? lastTrip.route.split(/->|➔|\s+to\s+/i).pop().trim() : (truck.current_location || 'Hyderabad');
       const sameOrigin = origin && lastLoc.toLowerCase().includes(origin.toLowerCase().slice(0, 4));
       const locScore = sameOrigin ? 20 : 12;
       const deadheadKm = sameOrigin ? 12 : 140;
 
       // 4. Permit & Compliance Validity (15 pts)
       const truckDocs = docs.filter(d => d.truck_id === truck.id || (d.truck_number || '').trim().toUpperCase() === tNum);
-      const hasExpiredDoc = truckDocs.some(d => d.expiry_date && new Date(d.expiry_date).getTime() < nowMs);
+      const expiredDocs = truckDocs.filter(d => d.expiry_date && new Date(d.expiry_date).getTime() < nowMs).length;
+      const hasExpiredDoc = expiredDocs > 0;
+      const docsValidPct = truckDocs.length > 0 ? Math.round(((truckDocs.length - expiredDocs) / truckDocs.length) * 100) : 100;
       const permitScore = hasExpiredDoc ? 5 : 15;
 
       // 5. Expected Net Profitability (20 pts)
@@ -1184,14 +1205,15 @@ router.post('/auto-recommend', async (req, res) => {
 
       // 6. Assigned Driver Corridor Familiarity (up to +15 bonus, capped at 100)
       const assignedDriverId = truck.assigned_driver_id || truck.driver_id || '';
-      const assignedDriverName = (truck.driver_name || truck.assigned_driver_name || '').trim();
+      const assignedDriverName = (truck.driver_name || truck.assigned_driver_name || lastTrip?.driver_name || '').trim();
       const matchedDriver = (assignedDriverId && corridorStats?.byDriverId?.[assignedDriverId])
         || driverList.find(d => assignedDriverName && d.driver_name && d.driver_name.trim().toLowerCase() === assignedDriverName.toLowerCase())
         || null;
       const corridorMatch = matchedDriver ? matchDriverForCorridor(matchedDriver, origin, destination) : null;
       const corridorBonus = corridorMatch ? (corridorMatch.score_bonus || 0) : 0;
 
-      const totalScore = Math.min(100, availScore + typeScore + locScore + permitScore + profitScore + corridorBonus);
+      const totalScore = workshopBlock ? 0 : Math.min(100, availScore + typeScore + locScore + permitScore + profitScore + corridorBonus);
+      const reasonSummary = `${tSize} • ${sameOrigin ? 'Free at ' + lastLoc : 'Last at ' + lastLoc} • ${docsValidPct}% Docs Valid`;
       return {
         truck_id: truck.id,
         truck_number: truck.truck_number,
@@ -1202,6 +1224,8 @@ router.post('/auto-recommend', async (req, res) => {
         last_location: lastLoc,
         deadhead_km: deadheadKm,
         permit_valid: !hasExpiredDoc,
+        docs_valid_pct: docsValidPct,
+        reason_summary: reasonSummary,
         expected_profit: estProfit,
         driver_corridor_tier: corridorMatch ? corridorMatch.tier : 'New Corridor',
         driver_corridor_trips: corridorMatch ? corridorMatch.trip_count : 0,
@@ -1265,6 +1289,207 @@ router.get('/client-trips', async (req, res) => {
     return res.json({ success: true, client: matchedClient, trips });
   } catch (err) {
     logger.error('Error fetching client trips:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/reservations/seat-matrix
+ * Unified live data feed for Seat Matrix (trucks, trips, reservations, retainers, blocks, maintenance, docs, clients).
+ */
+router.get('/seat-matrix', async (req, res) => {
+  try {
+    const [trucks, trips, reservations, blocks, subscriptions, jobCards, docs, clients, employees] = await Promise.all([
+      pb.collection('trucks').getFullList({ sort: 'truck_number', $autoCancel: false }).catch(() => []),
+      pb.collection('trip_logs').getList(1, 300, { sort: '-date,-created', $autoCancel: false }).then(r => r.items).catch(() => []),
+      pb.collection('truck_reservations').getFullList({ filter: 'status != "Cancelled" && status != "Rejected"', sort: '-loading_datetime', $autoCancel: false }).catch(() => []),
+      pb.collection('truck_availability_blocks').getFullList({ sort: '-start_time', $autoCancel: false }).catch(() => []),
+      pb.collection('truck_subscriptions').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('workshop_job_cards').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('truck_documents').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('clients').getFullList({ sort: 'client_name', $autoCancel: false }).catch(() => []),
+      pb.collection('employees').getFullList({ sort: 'name', $autoCancel: false }).catch(() => [])
+    ]);
+
+    const nowMs = Date.now();
+    const enrichedTrucks = trucks.map(truck => {
+      const tNo = (truck.truck_number || '').trim().toUpperCase();
+      const recentTrip = trips.find(tr => (tr.truck_number || '').trim().toUpperCase() === tNo || tr.truck_id === truck.id);
+      const assignedDriver = (truck.driver_name || truck.assigned_driver_name || recentTrip?.driver_name || 'Unassigned').trim();
+      const bodySpec = truck.vehicle_class || truck.truck_size || truck.truck_type || '32FT SXL';
+      const lastDest = recentTrip?.destination_location_name || (recentTrip?.route ? recentTrip.route.split(/->|➔|\s+to\s+/i).pop().trim() : '');
+      const currentHub = truck.current_location || lastDest || 'Hyderabad Hub';
+      const truckDocs = docs.filter(d => d.truck_id === truck.id || (d.truck_number || '').trim().toUpperCase() === tNo);
+      const expired = truckDocs.filter(d => d.expiry_date && new Date(d.expiry_date).getTime() < nowMs).length;
+      const valid = truckDocs.length - expired;
+      const compliancePct = truckDocs.length > 0 ? Math.round((valid / truckDocs.length) * 100) : 100;
+
+      return {
+        ...truck,
+        assigned_driver: assignedDriver,
+        body_spec: bodySpec,
+        current_hub: currentHub,
+        docs_summary: { total: truckDocs.length, valid, expired, compliance_pct: compliancePct }
+      };
+    });
+
+    return res.json({
+      success: true,
+      trucks: enrichedTrucks,
+      trips,
+      reservations,
+      blocks,
+      subscriptions,
+      jobCards,
+      clients: clients.map(c => ({ id: c.id, client_name: c.client_name || c.company_name || '', phone: c.phone || c.mobile || '' })),
+      drivers: employees.filter(e => !e.deleted_at && (!e.employee_type || String(e.employee_type).toLowerCase().includes('driver'))).map(d => ({ id: d.id, name: d.name || d.full_name || '', phone: d.phone || d.mobile || '' }))
+    });
+  } catch (err) {
+    logger.error('Error fetching seat-matrix:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/reservations/slot/dispatch
+ * Creates a live Trip Log from a Seat Matrix slot (or converts a Confirmed reservation into a live Trip).
+ */
+router.post('/slot/dispatch', async (req, res) => {
+  try {
+    const {
+      truck_id = '', truck_number, driver_name = '', client_id = '', client_name = '',
+      origin = '', destination = '', start_date, end_date, revenue = 0,
+      reservation_id = '', notes = ''
+    } = req.body;
+
+    if (!truck_number || !origin || !destination || !start_date) {
+      return res.status(400).json({ success: false, error: 'truck_number, origin, destination, and start_date are required.' });
+    }
+
+    const recentTrips = await pb.collection('trip_logs').getList(1, 50, { sort: '-created', fields: 'trip_id', $autoCancel: false }).catch(() => ({ items: [] }));
+    let maxNum = 0;
+    for (const row of (recentTrips.items || [])) {
+      const m = String(row.trip_id || '').match(/TRIP-(\d+)/);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    }
+    const nextTripId = `TRIP-${String(maxNum + 1).padStart(3, '0')}`;
+    const pickupIso = new Date(`${String(start_date).slice(0, 10)}T09:00:00`).toISOString();
+    const etaIso = new Date(`${String(end_date || start_date).slice(0, 10)}T18:00:00`).toISOString();
+
+    const tripPayload = {
+      trip_id: nextTripId,
+      truck_id: truck_id || null,
+      truck_number,
+      driver_name: driver_name || 'Assigned Pilot',
+      client_id: client_id || null,
+      client_name: client_name || 'Direct Dispatch',
+      route: `${origin} -> ${destination}`,
+      date: String(start_date).slice(0, 10),
+      pickup_time: pickupIso,
+      delivery_eta: etaIso,
+      dispatched_time: new Date().toISOString(),
+      revenue: parseFloat(revenue) || 0,
+      trip_status: 'Dispatched',
+      origin_location_name: origin,
+      destination_location_name: destination,
+      description: notes || ''
+    };
+
+    const createdTrip = await pb.collection('trip_logs').create(tripPayload, { $autoCancel: false });
+
+    if (reservation_id) {
+      await pb.collection('truck_reservations').update(reservation_id, {
+        status: 'Completed',
+        linked_trip_id: createdTrip.id
+      }, { $autoCancel: false }).catch(() => {});
+    }
+
+    invalidateTtlPrefix('reservations');
+    return res.status(201).json({ success: true, trip: createdTrip });
+  } catch (err) {
+    logger.error('Error in slot/dispatch:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * PATCH /api/reservations/slot/update
+ * Supports swapping truck or extending dates on a Trip, Reservation, or Availability Block.
+ */
+router.patch('/slot/update', async (req, res) => {
+  try {
+    const { kind, id, action, new_truck_number, new_truck_id, new_end_date } = req.body;
+    if (!kind || !id || !action) {
+      return res.status(400).json({ success: false, error: 'kind, id, and action are required.' });
+    }
+
+    if (kind === 'trip') {
+      const patch = {};
+      if (action === 'swap' && new_truck_number) {
+        patch.truck_number = new_truck_number;
+        if (new_truck_id) patch.truck_id = new_truck_id;
+      } else if (action === 'extend' && new_end_date) {
+        patch.delivery_eta = new Date(`${String(new_end_date).slice(0, 10)}T18:00:00`).toISOString();
+      }
+      const updated = await pb.collection('trip_logs').update(id, patch, { $autoCancel: false });
+      return res.json({ success: true, record: updated });
+    }
+
+    if (kind === 'reservation') {
+      const patch = {};
+      if (action === 'swap' && new_truck_number) {
+        patch.truck_number = new_truck_number;
+        if (new_truck_id) patch.truck_id = new_truck_id;
+      } else if (action === 'extend' && new_end_date) {
+        const endIso = `${String(new_end_date).slice(0, 10)}T18:00:00`;
+        patch.expected_unloading_datetime = endIso;
+        patch.reserved_to = endIso;
+      }
+      const updated = await pb.collection('truck_reservations').update(id, patch, { $autoCancel: false });
+      invalidateTtlPrefix('reservations');
+      return res.json({ success: true, record: updated });
+    }
+
+    if (kind === 'block') {
+      const patch = {};
+      if (action === 'extend' && new_end_date) {
+        patch.end_time = `${String(new_end_date).slice(0, 10)}T23:59:00`;
+      }
+      const updated = await pb.collection('truck_availability_blocks').update(id, patch, { $autoCancel: false });
+      invalidateTtlPrefix('reservations');
+      return res.json({ success: true, record: updated });
+    }
+
+    return res.status(400).json({ success: false, error: 'Unsupported slot kind.' });
+  } catch (err) {
+    logger.error('Error in slot/update:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/reservations/slot/release
+ * Releases a reservation (Cancelled), removes an availability block, or completes a trip slot.
+ */
+router.post('/slot/release', async (req, res) => {
+  try {
+    const { kind, id } = req.body;
+    if (!kind || !id) {
+      return res.status(400).json({ success: false, error: 'kind and id are required.' });
+    }
+    if (kind === 'reservation') {
+      await pb.collection('truck_reservations').update(id, { status: 'Cancelled' }, { $autoCancel: false });
+    } else if (kind === 'block') {
+      await pb.collection('truck_availability_blocks').delete(id, { $autoCancel: false });
+    } else if (kind === 'trip') {
+      await pb.collection('trip_logs').update(id, { trip_status: 'Completed' }, { $autoCancel: false });
+    } else {
+      return res.status(400).json({ success: false, error: 'Unsupported slot kind.' });
+    }
+    invalidateTtlPrefix('reservations');
+    return res.json({ success: true });
+  } catch (err) {
+    logger.error('Error in slot/release:', err);
     return res.status(500).json({ success: false, error: err.message });
   }
 });

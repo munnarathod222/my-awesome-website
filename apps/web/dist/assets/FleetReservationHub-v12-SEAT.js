@@ -8273,21 +8273,36 @@ function SeatAllocationMatrixPage() {
   const [trucks, setTrucks] = useState([]);
   const [trips, setTrips] = useState([]);
   const [reservations, setReservations] = useState([]);
+  const [blocks, setBlocks] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [jobCards, setJobCards] = useState([]);
+  const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [routeFilter, setRouteFilter] = useState("");
-  const [slotFilter, setSlotFilter] = useState("ALL");
+  const [windowOffset, setWindowOffset] = useState(0);
+  const [windowDays, setWindowDays] = useState(7);
   const [recOrigin, setRecOrigin] = useState("Hyderabad");
   const [recDest, setRecDest] = useState("Hubli");
-  const [recCat, setRecCat] = useState("32FT SXL");
+  const [recCat, setRecCat] = useState("All Types");
   const [recs, setRecs] = useState([]);
   const [recLoading, setRecLoading] = useState(false);
 
+  // Interactive Drawers
+  const [allocDrawer, setAllocDrawer] = useState(null); // { truck, startDate, endDate, origin, destination, clientId, clientName, clientPhone, freight, notes, isPredicted }
+  const [allocBusy, setAllocBusy] = useState(false);
+  const [detailDrawer, setDetailDrawer] = useState(null); // { truck, dayIso, cell }
+  const [swapTruck, setSwapTruck] = useState("");
+  const [extendDate, setExtendDate] = useState("");
+  const [detailBusy, setDetailBusy] = useState(false);
+
+  const todayIso = new Date().toISOString().split("T")[0];
   const days = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < windowDays; i++) {
     const d = new Date();
-    d.setDate(d.getDate() + i);
+    d.setDate(d.getDate() + windowOffset + i);
+    const iso = d.toISOString().split("T")[0];
     days.push({
-      iso: d.toISOString().split("T")[0],
+      iso,
+      isToday: iso === todayIso,
       label: d.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })
     });
   }
@@ -8295,14 +8310,16 @@ function SeatAllocationMatrixPage() {
   const loadMatrix = useCallback(async () => {
     setLoading(true);
     try {
-      const [tRes, trRes, rRes] = await Promise.all([
-        fetch("/hcgi/platform/api/collections/trucks/records?perPage=100").then(r => r.json()).catch(() => ({})),
-        fetch("/hcgi/platform/api/collections/trip_logs/records?perPage=200&sort=-date").then(r => r.json()).catch(() => ({})),
-        fetch("/api/reservations/list").then(r => r.json()).catch(() => ({}))
-      ]);
-      setTrucks(tRes.items || []);
-      setTrips(trRes.items || []);
-      setReservations(rRes.reservations || rRes.items || []);
+      const res = await fetch("/api/reservations/seat-matrix").then(r => r.json()).catch(() => null);
+      if (res && res.success) {
+        setTrucks(res.trucks || []);
+        setTrips(res.trips || []);
+        setReservations(res.reservations || []);
+        setBlocks(res.blocks || []);
+        setSubscriptions(res.subscriptions || []);
+        setJobCards(res.jobCards || []);
+        setClients(res.clients || []);
+      }
     } catch (e) {
       console.error("Seat matrix load error", e);
     } finally {
@@ -8321,7 +8338,7 @@ function SeatAllocationMatrixPage() {
         body: JSON.stringify({
           origin: recOrigin,
           destination: recDest,
-          loading_datetime: new Date().toISOString().split("T")[0],
+          loading_datetime: days[0]?.iso || todayIso,
           vehicle_category: recCat,
           expected_freight: 30000
         })
@@ -8335,104 +8352,521 @@ function SeatAllocationMatrixPage() {
     }
   };
 
-  const getCellState = (truck, dayIso) => {
-    const tNo = (truck.truck_number || "").toLowerCase();
-    const activeTrip = trips.find(tr => {
-      const matchTruck = (tr.truck_number || "").toLowerCase() === tNo || tr.truck_id === truck.id;
-      if (!matchTruck) return false;
-      const d = (tr.date || tr.created || "").split("T")[0].split(" ")[0];
-      return d === dayIso && (tr.trip_status === "In Transit" || tr.trip_status === "Loading" || tr.trip_status === "Upcoming");
-    });
-    if (activeTrip) {
-      if (activeTrip.trip_status === "In Transit" || activeTrip.trip_status === "Loading") {
-        return { state: "Occupied", badge: "🔴 Occupied", cls: "bg-rose-500/15 border-rose-500/40 text-rose-300", detail: activeTrip.route || activeTrip.trip_id };
-      }
-      return { state: "Reserved", badge: "🟡 Reserved", cls: "bg-amber-500/15 border-amber-500/40 text-amber-300", detail: activeTrip.route || activeTrip.client_name };
-    }
-    const resv = reservations.find(r => {
-      const matchTruck = (r.truck_number || r.assigned_truck_number || "").toLowerCase() === tNo;
-      if (!matchTruck || r.status === "Rejected" || r.status === "Cancelled") return false;
-      const d = (r.loading_datetime || r.reserved_from || "").split("T")[0].split(" ")[0];
-      return d === dayIso;
-    });
-    if (resv) {
-      return { state: "Reserved", badge: "🟡 Reserved", cls: "bg-amber-500/15 border-amber-500/40 text-amber-300", detail: (resv.origin || "") + " → " + (resv.destination || "") };
-    }
-    const inTransitNow = trips.find(tr => ((tr.truck_number || "").toLowerCase() === tNo) && tr.trip_status === "In Transit");
-    if (inTransitNow && dayIso > new Date().toISOString().split("T")[0]) {
-      return { state: "Predicted", badge: "🔵 Predicted Free", cls: "bg-cyan-500/15 border-cyan-500/40 text-cyan-300", detail: "Est. return from " + (inTransitNow.route || "route") };
-    }
-    return { state: "Available", badge: "🟢 Available", cls: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300", detail: "Ready for Dispatch" };
+  const addDaysIso = (isoStr, n) => {
+    const d = new Date(isoStr + "T00:00:00");
+    d.setDate(d.getDate() + n);
+    return d.toISOString().split("T")[0];
   };
 
+  const getCellState = (truck, dayIso) => {
+    const tNo = (truck.truck_number || "").trim().toLowerCase();
+    const matchTrk = (val, idVal) => (val && val.trim().toLowerCase() === tNo) || (idVal && idVal === truck.id);
+
+    // 1. OCCUPIED (Red): Active/In-Transit Trip in Trip Logs (pickup_time..delivery_eta)
+    const activeTrip = trips.find(tr => {
+      if (!matchTrk(tr.truck_number, tr.truck_id)) return false;
+      if (["Completed", "Cancelled", "Delivered"].includes(tr.trip_status || "")) return false;
+      const startD = (tr.pickup_time || tr.date || tr.created || "").slice(0, 10);
+      const endD = (tr.delivery_eta || startD).slice(0, 10);
+      return startD && dayIso >= startD && dayIso <= (endD >= startD ? endD : startD);
+    });
+    if (activeTrip) {
+      return {
+        state: "Occupied",
+        kind: "trip",
+        record: activeTrip,
+        badge: "🔴 Occupied",
+        cls: "bg-rose-500/15 border-rose-500/45 text-rose-300 hover:bg-rose-500/25",
+        titleText: activeTrip.trip_id || "Active Trip",
+        detail: activeTrip.route || activeTrip.client_name || "In Transit"
+      };
+    }
+
+    // 2. RESERVED (Amber): Workshop Job Card / Availability Block / Confirmed Booking / Dedicated Retainer
+    const workshopBlock = blocks.find(b => {
+      if (!matchTrk(b.truck_number, b.truck_id)) return false;
+      const s = (b.start_time || "").slice(0, 10);
+      const e = (b.end_time || s).slice(0, 10);
+      return s && dayIso >= s && dayIso <= e;
+    });
+    if (workshopBlock) {
+      return {
+        state: "Reserved",
+        kind: "block",
+        record: workshopBlock,
+        badge: "🟡 Workshop",
+        cls: "bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25",
+        titleText: workshopBlock.block_type || "Workshop Service",
+        detail: workshopBlock.reason || "Scheduled Maintenance"
+      };
+    }
+
+    const openJobCard = jobCards.find(jc => {
+      if (!matchTrk(jc.truck_number, jc.truck_id)) return false;
+      if (["Closed", "Void", "Completed", "Cancelled"].includes(jc.status || "")) return false;
+      const s = (jc.scheduled_date || jc.created || todayIso).slice(0, 10);
+      const e = (jc.estimated_completion_date || s).slice(0, 10);
+      return dayIso >= s && dayIso <= (e >= s ? e : s);
+    });
+    if (openJobCard) {
+      return {
+        state: "Reserved",
+        kind: "jobcard",
+        record: openJobCard,
+        badge: "🟡 Workshop",
+        cls: "bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25",
+        titleText: "Workshop Service",
+        detail: openJobCard.title || openJobCard.issue_description || "Job Card Open"
+      };
+    }
+
+    const resv = reservations.find(r => {
+      if (!matchTrk(r.truck_number || r.assigned_truck_number, r.truck_id)) return false;
+      if (["Rejected", "Cancelled", "Completed"].includes(r.status || "")) return false;
+      const s = (r.loading_datetime || r.reserved_from || "").slice(0, 10);
+      const e = (r.expected_unloading_datetime || r.reserved_to || s).slice(0, 10);
+      return s && dayIso >= s && dayIso <= (e >= s ? e : s);
+    });
+    if (resv) {
+      return {
+        state: "Reserved",
+        kind: "reservation",
+        record: resv,
+        badge: "🟡 Reserved",
+        cls: "bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25",
+        titleText: resv.customer_name || resv.booking_number || "Reserved",
+        detail: (resv.origin || "") + " → " + (resv.destination || "")
+      };
+    }
+
+    const retainer = subscriptions.find(sub => {
+      if (sub.status && sub.status !== "Active") return false;
+      return matchTrk(sub.assigned_truck_number || sub.truck_number, sub.truck_id);
+    });
+    if (retainer) {
+      return {
+        state: "Reserved",
+        kind: "retainer",
+        record: retainer,
+        badge: "🟡 Retainer",
+        cls: "bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25",
+        titleText: retainer.client_name || "Dedicated Retainer",
+        detail: retainer.corridor || "Monthly Retainer"
+      };
+    }
+
+    // 3. PREDICTED (Blue): Day immediately following an active trip's delivery_eta -> Free @ {Destination}
+    const arrivingTrip = trips.find(tr => {
+      if (!matchTrk(tr.truck_number, tr.truck_id)) return false;
+      if (["Completed", "Cancelled", "Delivered"].includes(tr.trip_status || "")) return false;
+      const etaIso = (tr.delivery_eta || tr.pickup_time || tr.date || "").slice(0, 10);
+      return etaIso && addDaysIso(etaIso, 1) === dayIso;
+    });
+    if (arrivingTrip) {
+      const destCity = arrivingTrip.destination_location_name || (arrivingTrip.route ? arrivingTrip.route.split(/->|➔|\s+to\s+/i).pop().trim() : "Hub");
+      return {
+        state: "Predicted",
+        kind: "predicted",
+        record: arrivingTrip,
+        predictedHub: destCity,
+        badge: "🔵 Predicted",
+        cls: "bg-cyan-500/15 border-cyan-500/45 text-cyan-300 hover:bg-cyan-500/25",
+        titleText: "Free @ " + destCity,
+        detail: "Book return load from " + destCity
+      };
+    }
+
+    // 4. AVAILABLE (Green): Ready for dispatch
+    return {
+      state: "Available",
+      kind: "available",
+      badge: "🟢 Available",
+      cls: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25",
+      titleText: "Available",
+      detail: "Free @ " + (truck.current_hub || "Hyderabad")
+    };
+  };
+
+  const openAllocateDrawer = (truck, dayIso, cell, presetOrigin = "", presetDest = "") => {
+    setAllocDrawer({
+      truck,
+      startDate: dayIso,
+      endDate: dayIso,
+      origin: presetOrigin || cell?.predictedHub || truck.current_hub || "Hyderabad",
+      destination: presetDest || "",
+      clientId: "",
+      clientName: "",
+      clientPhone: "",
+      freight: "30000",
+      notes: "",
+      isPredicted: cell?.state === "Predicted"
+    });
+  };
+
+  const openDetailsDrawer = (truck, dayIso, cell) => {
+    const rec = cell.record || {};
+    const curEnd = (rec.delivery_eta || rec.expected_unloading_datetime || rec.reserved_to || rec.end_time || dayIso).slice(0, 10);
+    setSwapTruck(truck.truck_number || "");
+    setExtendDate(curEnd);
+    setDetailDrawer({ truck, dayIso, cell });
+  };
+
+  const handleHoldReserve = async (e) => {
+    e.preventDefault();
+    if (!allocDrawer || !allocDrawer.clientName || !allocDrawer.destination) {
+      toast.warning("Please enter Client Name and Destination.");
+      return;
+    }
+    setAllocBusy(true);
+    try {
+      const res = await fetch("/api/reservations/book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          truck_id: allocDrawer.truck.id,
+          truck_number: allocDrawer.truck.truck_number,
+          vehicle_category: allocDrawer.truck.body_spec || "32FT SXL",
+          customer_id: allocDrawer.clientId,
+          customer_name: allocDrawer.clientName,
+          customer_phone: allocDrawer.clientPhone || "9999999999",
+          origin: allocDrawer.origin,
+          destination: allocDrawer.destination,
+          loading_datetime: `${allocDrawer.startDate}T09:00:00`,
+          expected_unloading_datetime: `${allocDrawer.endDate || allocDrawer.startDate}T18:00:00`,
+          reserved_from: `${allocDrawer.startDate}T09:00:00`,
+          reserved_to: `${allocDrawer.endDate || allocDrawer.startDate}T18:00:00`,
+          reservation_type: "Confirmed",
+          status: "Confirmed",
+          indicative_freight: allocDrawer.freight,
+          special_requirements: allocDrawer.notes,
+          created_by: "Seat Matrix Dispatcher"
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Reservation failed");
+      toast.success(`Slot Reserved for ${allocDrawer.truck.truck_number}!`);
+      setAllocDrawer(null);
+      loadMatrix();
+    } catch (err) {
+      toast.error(err.message || "Failed to reserve slot");
+    } finally {
+      setAllocBusy(false);
+    }
+  };
+
+  const handleConfirmDispatch = async () => {
+    if (!allocDrawer || !allocDrawer.destination) {
+      toast.warning("Please enter Destination.");
+      return;
+    }
+    setAllocBusy(true);
+    try {
+      const res = await fetch("/api/reservations/slot/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          truck_id: allocDrawer.truck.id,
+          truck_number: allocDrawer.truck.truck_number,
+          driver_name: allocDrawer.truck.assigned_driver || "Assigned Pilot",
+          client_id: allocDrawer.clientId,
+          client_name: allocDrawer.clientName || "Direct Dispatch",
+          origin: allocDrawer.origin,
+          destination: allocDrawer.destination,
+          start_date: allocDrawer.startDate,
+          end_date: allocDrawer.endDate || allocDrawer.startDate,
+          revenue: allocDrawer.freight,
+          notes: allocDrawer.notes
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Dispatch failed");
+      toast.success(`Dispatched ${data.trip?.trip_id || allocDrawer.truck.truck_number} to Trip Logs!`);
+      setAllocDrawer(null);
+      loadMatrix();
+    } catch (err) {
+      toast.error(err.message || "Failed to dispatch trip");
+    } finally {
+      setAllocBusy(false);
+    }
+  };
+
+  const handleSlotAction = async (actionType) => {
+    if (!detailDrawer) return;
+    const { cell } = detailDrawer;
+    const rec = cell.record;
+    if (!rec?.id || !["trip", "reservation", "block"].includes(cell.kind)) {
+      toast.warning("This slot is linked to a retainer or workshop job card and must be managed in its module.");
+      return;
+    }
+    setDetailBusy(true);
+    try {
+      if (actionType === "release") {
+        const res = await fetch("/api/reservations/slot/release", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: cell.kind, id: rec.id })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Release failed");
+        toast.success("Slot released!");
+      } else if (actionType === "convert" && cell.kind === "reservation") {
+        const res = await fetch("/api/reservations/slot/dispatch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            truck_id: detailDrawer.truck.id,
+            truck_number: detailDrawer.truck.truck_number,
+            driver_name: detailDrawer.truck.assigned_driver || "Assigned Pilot",
+            client_id: rec.customer_id || "",
+            client_name: rec.customer_name || "Client",
+            origin: rec.origin || detailDrawer.truck.current_hub || "Hyderabad",
+            destination: rec.destination || "Destination",
+            start_date: (rec.loading_datetime || detailDrawer.dayIso).slice(0, 10),
+            end_date: (rec.expected_unloading_datetime || rec.reserved_to || detailDrawer.dayIso).slice(0, 10),
+            revenue: rec.final_agreed_freight || rec.indicative_freight || 0,
+            reservation_id: rec.id
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Conversion failed");
+        toast.success(`Converted to live Trip ${data.trip?.trip_id || ""}!`);
+      } else if (actionType === "swap" || actionType === "extend") {
+        const targetTrk = trucks.find(t => t.truck_number === swapTruck);
+        const res = await fetch("/api/reservations/slot/update", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: cell.kind,
+            id: rec.id,
+            action: actionType,
+            new_truck_number: swapTruck,
+            new_truck_id: targetTrk?.id || "",
+            new_end_date: extendDate
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Update failed");
+        toast.success(actionType === "swap" ? `Swapped to ${swapTruck}` : `Extended to ${extendDate}`);
+      }
+      setDetailDrawer(null);
+      loadMatrix();
+    } catch (err) {
+      toast.error(err.message || "Action failed");
+    } finally {
+      setDetailBusy(false);
+    }
+  };
+
+  const bestMatch = recs.length > 0 ? recs[0] : null;
   const el = react_shim_default.createElement;
-  return el("div", { className: "max-w-[1600px] mx-auto p-4 md:p-6 space-y-6 text-slate-100" },
-    el("div", { className: "flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-4" },
+
+  return el("div", { className: "max-w-[1600px] mx-auto p-4 md:p-6 space-y-5 text-slate-100" },
+    // Top Header + Date Window Controls
+    el("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-4" },
       el("div", null,
         el("h2", { className: "text-lg font-extrabold text-white flex items-center gap-2" }, "💺 Airline-Seat Truck Allocation Matrix"),
-        el("p", { className: "text-xs text-slate-400" }, "Real-time 7-day slot grid showing Available, Reserved, Occupied, and Predicted availability across your fleet.")
+        el("p", { className: "text-xs text-slate-400" }, "Live 4-state slot grid synced with Trip Logs, Booking Management, Fleet Maintenance & Vehicle Docs.")
       ),
       el("div", { className: "flex flex-wrap items-center gap-2 text-xs" },
-        el("span", { className: "px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold" }, "🟢 Available"),
-        el("span", { className: "px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold" }, "🟡 Reserved"),
-        el("span", { className: "px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 font-bold" }, "🔴 Occupied"),
-        el("span", { className: "px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold" }, "🔵 Predicted"),
+        el("div", { className: "flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5" },
+          el("button", { onClick: () => setWindowOffset(v => v - 7), className: "px-2.5 py-1 rounded-md hover:bg-slate-800 text-slate-300 font-bold cursor-pointer" }, "‹ Prev Week"),
+          el("button", { onClick: () => setWindowOffset(0), className: "px-2.5 py-1 rounded-md hover:bg-slate-800 text-emerald-400 font-bold cursor-pointer" }, "Today"),
+          el("button", { onClick: () => setWindowOffset(v => v + 7), className: "px-2.5 py-1 rounded-md hover:bg-slate-800 text-slate-300 font-bold cursor-pointer" }, "Next Week ›")
+        ),
+        el("div", { className: "flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5" },
+          [7, 14].map(cnt => el("button", {
+            key: cnt,
+            onClick: () => setWindowDays(cnt),
+            className: "px-2.5 py-1 rounded-md font-bold cursor-pointer " + (windowDays === cnt ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white")
+          }, cnt + "-Day"))
+        ),
+        el("span", { className: "px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold" }, "🟢 Available"),
+        el("span", { className: "px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold" }, "🟡 Reserved"),
+        el("span", { className: "px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 font-bold" }, "🔴 Occupied"),
+        el("span", { className: "px-2 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold" }, "🔵 Predicted"),
         el("button", { onClick: loadMatrix, className: "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer" }, loading ? "Refreshing..." : "Refresh")
       )
     ),
+
+    // Auto-Recommend Best Truck Bar
     el("div", { className: "bg-slate-900/70 border border-indigo-500/30 rounded-2xl p-4 space-y-3" },
       el("div", { className: "flex flex-wrap items-end gap-3" },
         el("div", { className: "text-xs font-bold text-indigo-300 w-full sm:w-auto sm:mr-2" }, "⚡ Auto-Recommend Best Truck:"),
-        el("input", { value: recOrigin, onChange: e => setRecOrigin(e.target.value), placeholder: "Origin", className: "h-8 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs w-36" }),
-        el("input", { value: recDest, onChange: e => setRecDest(e.target.value), placeholder: "Destination", className: "h-8 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs w-36" }),
-        el("select", { value: recCat, onChange: e => setRecCat(e.target.value), className: "h-8 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs" },
-          ["17FT SXL", "20FT", "24FT SXL", "32FT SXL", "32FT MXL"].map(c => el("option", { key: c, value: c }, c))
+        el("input", { value: recOrigin, onChange: e => setRecOrigin(e.target.value), placeholder: "Origin", className: "h-8 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs w-36 text-white" }),
+        el("input", { value: recDest, onChange: e => setRecDest(e.target.value), placeholder: "Destination", className: "h-8 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs w-36 text-white" }),
+        el("select", { value: recCat, onChange: e => setRecCat(e.target.value), className: "h-8 px-3 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" },
+          ["All Types", "17FT SXL", "20FT", "24FT SXL", "24FT", "32FT SXL", "32FT MXL"].map(c => el("option", { key: c, value: c }, c))
         ),
-        el("button", { onClick: runRecommend, disabled: recLoading, className: "h-8 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold cursor-pointer" }, recLoading ? "Scoring..." : "Find Best Truck")
+        el("button", { onClick: runRecommend, disabled: recLoading, className: "h-8 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold cursor-pointer text-white" }, recLoading ? "Scoring..." : "Find Best Truck")
       ),
-      recs.length > 0 && el("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2" },
-        recs.slice(0, 3).map((r, idx) => el("div", { key: r.truck_id || idx, className: "p-3 rounded-xl bg-slate-950 border border-indigo-500/40 text-xs flex justify-between items-center" },
-          el("div", null,
-            el("div", { className: "font-extrabold text-white" }, "#" + (idx + 1) + " " + r.truck_number + " (" + (r.vehicle_type || "") + ")"),
-            el("div", { className: "text-[11px] text-slate-400" }, r.availability_label + " • " + r.last_location + " (" + r.deadhead_km + "km)"),
-            el("div", { className: "mt-1 flex flex-wrap items-center gap-1.5" },
-              el("span", { className: "text-[10px] text-slate-300 font-semibold" }, "👤 " + (r.driver_name || "Assigned Pilot")),
-              r.driver_corridor_badge
-                ? el("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-bold" }, r.driver_corridor_badge)
-                : el("span", { className: "px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[9px]" }, "New Corridor")
-            )
+      bestMatch && el("div", { className: "p-3 rounded-xl bg-gradient-to-r from-indigo-950/90 to-emerald-950/60 border border-amber-400/50 flex flex-wrap items-center justify-between gap-3" },
+        el("div", { className: "space-y-0.5" },
+          el("div", { className: "text-xs font-black text-amber-300 flex items-center gap-2" },
+            el("span", { className: "px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black" }, "★ BEST MATCH"),
+            el("span", { className: "text-white font-mono text-sm" }, bestMatch.truck_number),
+            el("span", { className: "text-emerald-400 font-mono" }, bestMatch.score + "/100")
           ),
-          el("div", { className: "text-right" },
-            el("div", { className: "text-emerald-400 font-mono font-black text-sm" }, r.score + "/100"),
-            el("div", { className: "text-[10px] text-cyan-400 font-mono" }, "Est: ₹" + Number(r.expected_profit || 0).toLocaleString("en-IN"))
-          )
-        ))
+          el("div", { className: "text-xs text-slate-200" }, bestMatch.reason_summary || (bestMatch.vehicle_type + " • " + bestMatch.availability_label + " • " + bestMatch.last_location))
+        ),
+        el("button", {
+          onClick: () => {
+            const trk = trucks.find(t => t.truck_number === bestMatch.truck_number) || { truck_number: bestMatch.truck_number, body_spec: bestMatch.vehicle_type, assigned_driver: bestMatch.driver_name, current_hub: bestMatch.last_location };
+            openAllocateDrawer(trk, days[0]?.iso || todayIso, null, recOrigin, recDest);
+          },
+          className: "h-8 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer shadow-lg"
+        }, "⚡ Allocate Now")
       )
     ),
+
+    // Seat Matrix Table
     el("div", { className: "overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60" },
       el("table", { className: "w-full text-left text-xs border-collapse" },
         el("thead", { className: "bg-slate-950/90 text-slate-400 border-b border-slate-800" },
           el("tr", null,
-            el("th", { className: "py-3 px-4 font-bold sticky left-0 bg-slate-950 z-10 min-w-[160px]" }, "Truck / Vehicle"),
-            days.map(d => el("th", { key: d.iso, className: "py-3 px-3 font-bold text-center min-w-[135px]" }, d.label))
+            el("th", { className: "py-3 px-4 font-bold sticky left-0 bg-slate-950 z-10 min-w-[210px]" }, "Truck / Driver / Hub"),
+            days.map(d => el("th", { key: d.iso, className: "py-3 px-3 font-bold text-center min-w-[140px] " + (d.isToday ? "text-emerald-400 bg-emerald-500/10" : "") }, d.label + (d.isToday ? " • TODAY" : "")))
           )
         ),
         el("tbody", { className: "divide-y divide-slate-800/70" },
-          trucks.map(trk => el("tr", { key: trk.id, className: "hover:bg-slate-900/40" },
-            el("td", { className: "py-3 px-4 sticky left-0 bg-slate-900/95 z-10 border-r border-slate-800/60" },
-              el("div", { className: "font-mono font-extrabold text-white" }, trk.truck_number),
-              el("div", { className: "text-[10px] text-slate-400" }, (trk.truck_size || trk.vehicle_type || "32FT") + " • " + (trk.driver_name || "Assigned"))
-            ),
-            days.map(d => {
-              const cell = getCellState(trk, d.iso);
-              return el("td", { key: d.iso, className: "p-2 text-center" },
-                el("div", { className: "p-2 rounded-xl border text-[11px] font-bold " + cell.cls, title: cell.detail },
-                  el("div", null, cell.badge),
-                  el("div", { className: "text-[9px] font-normal opacity-80 truncate max-w-[120px] mx-auto mt-0.5" }, cell.detail)
+          trucks.map(trk => {
+            const isBest = bestMatch && bestMatch.truck_number === trk.truck_number;
+            const docs = trk.docs_summary || { expired: 0, compliance_pct: 100 };
+            return el("tr", { key: trk.id, className: isBest ? "bg-indigo-950/40 ring-1 ring-inset ring-amber-400/50" : "hover:bg-slate-900/40" },
+              el("td", { className: "py-3 px-4 sticky left-0 z-10 border-r border-slate-800/60 " + (isBest ? "bg-indigo-950/95" : "bg-slate-900/95") },
+                el("div", { className: "flex items-center justify-between gap-1.5" },
+                  el("span", { className: "font-mono font-extrabold text-white" }, trk.truck_number),
+                  isBest && el("span", { className: "px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black" }, "★ BEST")
+                ),
+                el("div", { className: "text-[10px] text-slate-300 font-semibold mt-0.5" }, (trk.body_spec || trk.truck_size || "32FT SXL") + " • 👤 " + (trk.assigned_driver || trk.driver_name || "Unassigned")),
+                el("div", { className: "flex items-center justify-between gap-1 mt-1 text-[10px]" },
+                  el("span", { className: "text-cyan-300 truncate" }, "📍 " + (trk.current_hub || "Hyderabad Hub")),
+                  el("span", { className: "px-1.5 py-0.2 rounded font-bold " + (docs.expired > 0 ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/15 text-emerald-300") }, docs.expired > 0 ? `${docs.expired} Exp` : `${docs.compliance_pct}% Docs`)
                 )
-              );
-            })
-          ))
+              ),
+              days.map(d => {
+                const cell = getCellState(trk, d.iso);
+                const isOpen = cell.state === "Available" || cell.state === "Predicted";
+                return el("td", { key: d.iso, className: "p-1.5 text-center" },
+                  el("div", {
+                    onClick: () => isOpen ? openAllocateDrawer(trk, d.iso, cell) : openDetailsDrawer(trk, d.iso, cell),
+                    className: "p-2 rounded-xl border text-[11px] font-bold cursor-pointer transition-all " + cell.cls,
+                    title: cell.titleText + " — " + cell.detail
+                  },
+                    el("div", { className: "truncate" }, cell.badge),
+                    el("div", { className: "text-[10px] font-semibold text-white/90 truncate max-w-[125px] mx-auto mt-0.5" }, cell.titleText),
+                    el("div", { className: "text-[9px] font-normal opacity-80 truncate max-w-[125px] mx-auto" }, cell.detail)
+                  )
+                );
+              })
+            );
+          })
+        )
+      )
+    ),
+
+    // Reserve / Allocate Truck Slot Slide-Over Drawer
+    allocDrawer && el("div", { className: "fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm" },
+      el("div", { className: "w-full max-w-md bg-slate-950 border-l border-slate-800 h-full overflow-y-auto p-5 space-y-4 text-slate-100 shadow-2xl" },
+        el("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3" },
+          el("div", null,
+            el("h3", { className: "text-base font-black text-white" }, allocDrawer.isPredicted ? "🔵 Book Return Load Slot" : "🟢 Reserve / Allocate Truck Slot"),
+            el("p", { className: "text-xs text-slate-400" }, allocDrawer.truck.truck_number + " • " + (allocDrawer.truck.body_spec || "32FT SXL") + " • 👤 " + (allocDrawer.truck.assigned_driver || "Driver"))
+          ),
+          el("button", { type: "button", onClick: () => setAllocDrawer(null), className: "text-slate-400 hover:text-white text-lg cursor-pointer" }, "✕")
+        ),
+        el("form", { onSubmit: handleHoldReserve, className: "space-y-3" },
+          el("div", { className: "grid grid-cols-2 gap-3" },
+            el("div", null,
+              el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Start Date"),
+              el("input", { type: "date", required: true, value: allocDrawer.startDate, onChange: e => setAllocDrawer({ ...allocDrawer, startDate: e.target.value }), className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" })
+            ),
+            el("div", null,
+              el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "End Date (Multi-Day)"),
+              el("input", { type: "date", required: true, min: allocDrawer.startDate, value: allocDrawer.endDate, onChange: e => setAllocDrawer({ ...allocDrawer, endDate: e.target.value }), className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" })
+            )
+          ),
+          el("div", null,
+            el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Select Client"),
+            el("select", {
+              value: allocDrawer.clientId,
+              onChange: e => {
+                const cl = clients.find(c => c.id === e.target.value);
+                setAllocDrawer({ ...allocDrawer, clientId: e.target.value, clientName: cl ? cl.client_name : allocDrawer.clientName, clientPhone: cl?.phone || allocDrawer.clientPhone });
+              },
+              className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+            },
+              el("option", { value: "" }, "-- Choose Client or Type Below --"),
+              clients.map(c => el("option", { key: c.id, value: c.id }, c.client_name))
+            ),
+            el("input", { required: true, placeholder: "Client / Customer Name *", value: allocDrawer.clientName, onChange: e => setAllocDrawer({ ...allocDrawer, clientName: e.target.value }), className: "w-full h-9 mt-2 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" })
+          ),
+          el("div", { className: "grid grid-cols-2 gap-3" },
+            el("div", null,
+              el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Origin *"),
+              el("input", { required: true, value: allocDrawer.origin, onChange: e => setAllocDrawer({ ...allocDrawer, origin: e.target.value }), className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" })
+            ),
+            el("div", null,
+              el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Destination *"),
+              el("input", { required: true, placeholder: "e.g. Pune / Hubli", value: allocDrawer.destination, onChange: e => setAllocDrawer({ ...allocDrawer, destination: e.target.value }), className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" })
+            )
+          ),
+          el("div", { className: "grid grid-cols-2 gap-3" },
+            el("div", null,
+              el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Freight (₹)"),
+              el("input", { type: "number", value: allocDrawer.freight, onChange: e => setAllocDrawer({ ...allocDrawer, freight: e.target.value }), className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-mono" })
+            ),
+            el("div", null,
+              el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Client Phone"),
+              el("input", { placeholder: "9876543210", value: allocDrawer.clientPhone, onChange: e => setAllocDrawer({ ...allocDrawer, clientPhone: e.target.value }), className: "w-full h-9 mt-1 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-mono" })
+            )
+          ),
+          el("div", null,
+            el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Notes"),
+            el("textarea", { rows: 2, placeholder: "Cargo or dock instructions...", value: allocDrawer.notes, onChange: e => setAllocDrawer({ ...allocDrawer, notes: e.target.value }), className: "w-full mt-1 p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" })
+          ),
+          el("div", { className: "pt-3 border-t border-slate-800 flex flex-col gap-2" },
+            el("button", { type: "submit", disabled: allocBusy, className: "w-full h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer" }, allocBusy ? "Saving..." : "🟡 Hold / Reserve Slot (Booking Management)"),
+            el("button", { type: "button", disabled: allocBusy, onClick: handleConfirmDispatch, className: "w-full h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer" }, allocBusy ? "Dispatching..." : "🔴 Confirm & Dispatch Trip (Trip Logs)")
+          )
+        )
+      )
+    ),
+
+    // Slot Details Drawer (for Occupied / Reserved cells)
+    detailDrawer && el("div", { className: "fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm" },
+      el("div", { className: "w-full max-w-md bg-slate-950 border-l border-slate-800 h-full overflow-y-auto p-5 space-y-4 text-slate-100 shadow-2xl" },
+        el("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3" },
+          el("div", null,
+            el("h3", { className: "text-base font-black text-white" }, detailDrawer.cell.badge + " — " + detailDrawer.truck.truck_number),
+            el("p", { className: "text-xs text-slate-400" }, "Date: " + detailDrawer.dayIso + " • 👤 " + (detailDrawer.truck.assigned_driver || "Driver"))
+          ),
+          el("button", { type: "button", onClick: () => setDetailDrawer(null), className: "text-slate-400 hover:text-white text-lg cursor-pointer" }, "✕")
+        ),
+        el("div", { className: "p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs" },
+          el("div", { className: "font-black text-white text-sm" }, detailDrawer.cell.titleText),
+          el("div", { className: "text-slate-300" }, detailDrawer.cell.detail),
+          detailDrawer.cell.record?.delivery_eta && el("div", { className: "text-cyan-300" }, "Delivery ETA: " + String(detailDrawer.cell.record.delivery_eta).slice(0, 16).replace("T", " ")),
+          detailDrawer.cell.record?.expected_unloading_datetime && el("div", { className: "text-amber-300" }, "Reserved Until: " + String(detailDrawer.cell.record.expected_unloading_datetime).slice(0, 10))
+        ),
+        ["trip", "reservation", "block"].includes(detailDrawer.cell.kind) && el("div", { className: "space-y-3 pt-2" },
+          detailDrawer.cell.kind !== "block" && el("div", { className: "p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2" },
+            el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Swap / Reassign Truck"),
+            el("div", { className: "flex gap-2" },
+              el("select", { value: swapTruck, onChange: e => setSwapTruck(e.target.value), className: "flex-1 h-9 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" },
+                trucks.map(t => el("option", { key: t.id, value: t.truck_number }, t.truck_number + " (" + (t.body_spec || "32FT") + ")"))
+              ),
+              el("button", { type: "button", disabled: detailBusy, onClick: () => handleSlotAction("swap"), className: "px-3 h-9 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white cursor-pointer" }, "Swap")
+            )
+          ),
+          el("div", { className: "p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2" },
+            el("label", { className: "text-[11px] font-bold text-slate-400 uppercase" }, "Extend End Date"),
+            el("div", { className: "flex gap-2" },
+              el("input", { type: "date", value: extendDate, onChange: e => setExtendDate(e.target.value), className: "flex-1 h-9 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" }),
+              el("button", { type: "button", disabled: detailBusy, onClick: () => handleSlotAction("extend"), className: "px-3 h-9 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white cursor-pointer" }, "Extend")
+            )
+          ),
+          detailDrawer.cell.kind === "reservation" && el("button", { type: "button", disabled: detailBusy, onClick: () => handleSlotAction("convert"), className: "w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer" }, "🚛 Convert Reservation to Trip"),
+          el("button", { type: "button", disabled: detailBusy, onClick: () => handleSlotAction("release"), className: "w-full h-10 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 font-black text-xs cursor-pointer" }, "🔓 Release Slot")
         )
       )
     )
