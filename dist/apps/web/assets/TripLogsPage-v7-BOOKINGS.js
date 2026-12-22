@@ -1499,8 +1499,8 @@ function _DispatchDocsViewerModal({ isOpen, onClose, trip, ReactModule, jsx, pb,
       const processed = isImgFile ? await _compressImage(file) : file;
       const dataUrl = await readFileAsDataUrl(processed);
       const payload = { [urlFieldForTab]: dataUrl };
-      await pb.collection('trip_logs').update(trip.id, payload, { $autoCancel: false });
-      const updated = { ...trip, ...payload };
+      const saved = await pb.collection('trip_logs').update(trip.id, payload, { $autoCancel: false });
+      const updated = { ...trip, ...saved };
       if (onTripUpdated) onTripUpdated(updated);
       if (toast) toast.success(tabLabel + ' uploaded & saved!');
     } catch (err) {
@@ -1518,8 +1518,8 @@ function _DispatchDocsViewerModal({ isOpen, onClose, trip, ReactModule, jsx, pb,
     try {
       const fileField = activeTab === 'lr' ? 'lr_file' : activeTab === 'invoice' ? 'invoice_file' : activeTab === 'eway' ? 'eway_bill_file' : 'seal_photo_file';
       const payload = { [urlFieldForTab]: '', [fileField]: '' };
-      await pb.collection('trip_logs').update(trip.id, payload, { $autoCancel: false });
-      const updated = { ...trip, ...payload };
+      const saved = await pb.collection('trip_logs').update(trip.id, payload, { $autoCancel: false });
+      const updated = { ...trip, ...saved };
       if (onTripUpdated) onTripUpdated(updated);
       if (toast) toast.success(tabLabel + ' removed');
     } catch (err) {
@@ -1556,8 +1556,8 @@ function _DispatchDocsViewerModal({ isOpen, onClose, trip, ReactModule, jsx, pb,
           is_sealed: list.length > 0
         };
       }
-      await pb.collection('trip_logs').update(trip.id, payload, { $autoCancel: false });
-      const updated = { ...trip, ...payload };
+      const saved = await pb.collection('trip_logs').update(trip.id, payload, { $autoCancel: false });
+      const updated = { ...trip, ...saved };
       if (onTripUpdated) onTripUpdated(updated);
       setEditingMeta(false);
       if (toast) toast.success('Document details saved!');

@@ -1387,6 +1387,7 @@ const initDatabaseIndexes = async (dbFilePath) => {
 
     // Ensure PocketBase trip_logs collection in memory has 'Arrived at Delivery Location' and detention fields
     try {
+      const { default: pb } = await import('./utils/pocketbaseClient.js');
       const col = await pb.collections.getOne('trip_logs').catch(() => null);
       if (col && Array.isArray(col.fields)) {
         let changed = false;
