@@ -6067,6 +6067,29 @@ function BookingManagementPage() {
     Button,
     {
       size: "sm",
+      onClick: async () => {
+        try {
+          const r2 = await fetch("/api/reservations/accept-and-create-trip/" + res.id, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ truck_number: res.truck_number || "", agreed_freight: res.final_agreed_freight || res.indicative_freight || 0, approved_by: "Booking Management" })
+          });
+          const d2 = await r2.json();
+          if (!r2.ok || !d2.success) throw new Error(d2.error || "Failed");
+          toast.success(`Accepted & Created ${d2.trip?.trip_id || "Trip"}!`);
+          loadReservations();
+          if (d2.trip?.id) window.location.href = "/trip-logs?editTrip=" + encodeURIComponent(d2.trip.id);
+        } catch (err) {
+          toast.error(err.message || "Could not create trip");
+        }
+      },
+      className: "bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] h-7 px-2.5 font-bold"
+    },
+    "⚡ Accept & Create Trip"
+  ), /* @__PURE__ */ react_shim_default.createElement(
+    Button,
+    {
+      size: "sm",
       onClick: () => {
         setSelectedForApproval(res);
         setAllocTruckNumber(res.truck_number || "");

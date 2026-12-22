@@ -1494,4 +1494,67 @@ router.post('/slot/release', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/reservations/accept-and-create-trip/:id
+ * One-click approval & conversion of a booking/rebook request into a Trip Log pre-filled for truck/driver confirmation.
+ */
+router.post('/accept-and-create-trip/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { truck_number = '', driver_name = '', agreed_freight, approved_by = 'Dispatcher' } = req.body || {};
+    const existing = await pb.collection('truck_reservations').getOne(id, { $autoCancel: false });
+
+    const recentTrips = await pb.collection('trip_logs').getList(1, 50, { sort: '-created', fields: 'trip_id', $autoCancel: false }).catch(() => ({ items: [] }));
+    let maxNum = 0;
+    for (const row of (recentTrips.items || [])) {
+      const m = String(row.trip_id || '').match(/TRIP-(\d+)/);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    }
+    const nextTripId = `TRIP-${String(maxNum + 1).padStart(3, '0')}`;
+    const rawDt = String(existing.loading_datetime || existing.reserved_from || '').trim();
+    const datePart = rawDt ? rawDt.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const pickupIso = rawDt ? new Date(rawDt.includes('T') ? rawDt : rawDt.replace(' ', 'T')).toISOString() : null;
+    const freightVal = Number(agreed_freight ?? existing.final_agreed_freight ?? existing.indicative_freight ?? 0) || 0;
+
+    const tripPayload = {
+      trip_id: nextTripId,
+      client_id: existing.customer_id || null,
+      client_name: existing.customer_name || 'Client Booking',
+      route: `${existing.origin || 'Origin'} -> ${existing.destination || 'Destination'}`,
+      date: datePart,
+      pickup_time: pickupIso && !isNaN(new Date(pickupIso).getTime()) ? pickupIso : null,
+      truck_number: truck_number || existing.truck_number || '',
+      driver_name: driver_name || '',
+      revenue: freightVal,
+      trip_status: 'Upcoming',
+      origin_location_name: existing.origin || '',
+      destination_location_name: existing.destination || '',
+      description: `Booking ${existing.booking_number || id} | ${existing.vehicle_category || '32ft SXL'} ${existing.special_requirements ? '| ' + existing.special_requirements : ''}`.trim()
+    };
+
+    const createdTrip = await pb.collection('trip_logs').create(tripPayload, { $autoCancel: false });
+    const history = Array.isArray(existing.approval_history) ? [...existing.approval_history] : [];
+    history.push({
+      action: 'Approved & Converted to Trip',
+      timestamp: new Date().toISOString(),
+      by: approved_by,
+      trip_id: nextTripId
+    });
+
+    const updatedRes = await pb.collection('truck_reservations').update(id, {
+      status: 'Confirmed',
+      truck_number: truck_number || existing.truck_number || '',
+      final_agreed_freight: freightVal,
+      linked_trip_id: createdTrip.id,
+      approval_history: history
+    }, { $autoCancel: false });
+
+    invalidateTtlPrefix('reservations');
+    return res.status(201).json({ success: true, trip: createdTrip, reservation: updatedRes });
+  } catch (err) {
+    logger.error('Error in accept-and-create-trip:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to convert booking to trip' });
+  }
+});
+
 export default router;

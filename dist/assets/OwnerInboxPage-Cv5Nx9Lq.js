@@ -89,11 +89,29 @@ export default function OwnerInboxPage() {
     else setRefreshing(true);
 
     try {
-      const response = await fetch('/api/owner-inbox/feed');
+      const [response, resvResp] = await Promise.all([
+        fetch('/api/owner-inbox/feed'),
+        fetch('/api/reservations/list').catch(() => null)
+      ]);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
+      const resvData = resvResp && resvResp.ok ? await resvResp.json().catch(() => ({})) : {};
+      const pendingBookings = (resvData.reservations || resvData.items || [])
+        .filter(r => r.status === 'Pending' || r.reservation_type === 'Booking Request')
+        .map(r => ({
+          id: 'resv_' + r.id,
+          reservationId: r.id,
+          isBookingRequest: true,
+          categoryGroup: 'Booking Request',
+          title: `Client Rebook / Booking Request (${r.booking_number || r.id})`,
+          subtitle: `${r.customer_name || 'Client'} • ${r.origin || ''} → ${r.destination || ''}`,
+          amount: Number(r.final_agreed_freight || r.indicative_freight || 0),
+          requester_name: `${r.vehicle_category || '32ft SXL'} • ${r.loading_datetime || 'Scheduled'}`,
+          severity: 'high',
+          createdAt: r.created || r.loading_datetime
+        }));
       setFeed({
-        approvals: Array.isArray(data.approvals) ? data.approvals : [],
+        approvals: [...pendingBookings, ...(Array.isArray(data.approvals) ? data.approvals : [])],
         exceptions: Array.isArray(data.exceptions) ? data.exceptions : [],
         decisions: Array.isArray(data.decisions) ? data.decisions : []
       });
@@ -339,11 +357,33 @@ export default function OwnerInboxPage() {
                 React.createElement("button", {
                   type: "button",
                   disabled: isProcessing,
-                  onClick: () => handleExecuteAction(item, 'APPROVE_WORKFLOW'),
+                  onClick: async () => {
+                    if (item.isBookingRequest && item.reservationId) {
+                      setProcessingActionId(item.id);
+                      try {
+                        const r = await fetch('/api/reservations/accept-and-create-trip/' + item.reservationId, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ approved_by: 'Owner Inbox' })
+                        });
+                        const d = await r.json();
+                        if (!r.ok || !d.success) throw new Error(d.error || 'Failed');
+                        showToast(`Accepted & Created ${d.trip?.trip_id || 'Trip'}!`, 'success');
+                        fetchFeed(true);
+                        if (d.trip?.id) navigate('/trip-logs?editTrip=' + encodeURIComponent(d.trip.id));
+                      } catch (err) {
+                        showToast(err.message || 'Could not create trip', 'error');
+                      } finally {
+                        setProcessingActionId(null);
+                      }
+                      return;
+                    }
+                    handleExecuteAction(item, 'APPROVE_WORKFLOW');
+                  },
                   className: "px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 active:scale-95 transition-all shadow-xs"
                 },
                   React.createElement(Icons.CheckCircle2, { className: "w-4 h-4" }),
-                  "Approve & Disburse"
+                  item.isBookingRequest ? "Accept & Create Trip" : "Approve & Disburse"
                 ),
                 item.relatedEntityType === 'purchase_requests' && React.createElement("button", {
                   type: "button",
