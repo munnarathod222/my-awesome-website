@@ -1,5 +1,5 @@
 import { r as d } from "./vendor-react-Bs5V2qFE.js";
-import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES, LEAFLET_TILE_FALLBACKS } from "./mapStyles.js?v=20261222_fix7";
+import { JBC_LIGHT_LOGISTICS_STYLE, JBC_DARK_DISPATCH_STYLE, LEAFLET_DISPATCH_THEMES, LEAFLET_TILE_FALLBACKS } from "./mapStyles.js?v=20261222_gmaps9";
 import { PrintSummaryHeader, PrintSummaryFooter, PrintMapDeck } from "./PrintSummarySheet.js?v=20261220_printzoom1";
 
 const h = d.createElement;
@@ -725,9 +725,9 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     if (tileLayerRef.current) map.removeLayer(tileLayerRef.current);
     const theme = LEAFLET_DISPATCH_THEMES.light;
     const urls = {
-      google: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+      google: "https://mt{s}.google.com/vt/lyrs=m&hl=en&x={x}&y={y}&z={z}",
       street: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      satellite: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+      satellite: "https://mt{s}.google.com/vt/lyrs=y&hl=en&x={x}&y={y}&z={z}"
     };
     const primaryUrl = urls[mapStyle] || urls.google;
     if (mapContainerRef.current) {
@@ -736,12 +736,14 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     if (map.getPane("tilePane")) {
       map.getPane("tilePane").style.filter = "";
     }
-    const nextLayer = L.tileLayer(primaryUrl, {
-      maxNativeZoom: 18,
+    const tileOpts = {
+      maxNativeZoom: 20,
       maxZoom: 20,
-      attribution: mapStyle === "satellite" ? "Esri World Imagery" : "Map data"
-    }).addTo(map);
-    const fallbackChain = (LEAFLET_TILE_FALLBACKS || []).filter((u) => u !== primaryUrl);
+      attribution: mapStyle === "street" ? "OpenStreetMap" : "Google Maps"
+    };
+    if (primaryUrl.includes("{s}")) tileOpts.subdomains = ["0", "1", "2", "3"];
+    const nextLayer = L.tileLayer(primaryUrl, tileOpts).addTo(map);
+    const fallbackChain = mapStyle === "google" ? [] : (LEAFLET_TILE_FALLBACKS || []).filter((u) => u !== primaryUrl);
     let fallbackIdx = 0;
     let errCount = 0;
     nextLayer.on("tileerror", () => {
