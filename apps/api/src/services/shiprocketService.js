@@ -6,14 +6,27 @@ let cachedToken = null;
 let tokenExpiresAt = 0;
 
 export function getShiprocketConfig() {
-  const email = String(process.env.SHIPROCKET_API_EMAIL || '').trim();
-  const password = String(process.env.SHIPROCKET_API_PASSWORD || '').trim();
+  const email = String(
+    process.env.SHIPROCKET_API_EMAIL ||
+    process.env.SHIPROCKET_EMAIL ||
+    process.env.SHIPROCKET_USER_EMAIL ||
+    process.env.SHIPROCKET_USERNAME ||
+    ''
+  ).trim();
+  const password = String(
+    process.env.SHIPROCKET_API_PASSWORD ||
+    process.env.SHIPROCKET_PASSWORD ||
+    process.env.SHIPROCKET_USER_PASSWORD ||
+    ''
+  ).trim();
   const pickupLocation = String(process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary').trim();
   const defaultPickupPincode = String(process.env.SHIPROCKET_DEFAULT_PICKUP_PINCODE || '500070').trim();
   const webhookToken = String(process.env.SHIPROCKET_WEBHOOK_TOKEN || '').trim();
 
   return {
     configured: Boolean(email && password),
+    hasEmail: Boolean(email),
+    hasPassword: Boolean(password),
     email,
     password,
     pickupLocation,
