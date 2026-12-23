@@ -1,5 +1,5 @@
 import { r as React, u as useNavigate, e as useLocation } from "./vendor-react-Bs5V2qFE.js";
-import { a9 as apiClient, u as useAuth, t as toast } from "./index-DLxf9dwO.js";
+import { a9 as apiClient, u as useAuth, t as toast, be as pb } from "./index-F7L3R9.js";
 import { g as generatePdf, a as generateExcel, d as downloadBlob } from "./downloadUtils-2aSgxB0V.js";
 
 const { useState, useEffect, useMemo, useCallback } = React;
@@ -132,6 +132,8 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
   const [resolvePinForm, setResolvePinForm] = useState({ biometric_pin: "", employee_id: "" });
   const [calMonth, setCalMonth] = useState(Number(todayIstStr().slice(5, 7)));
   const [calYear, setCalYear] = useState(Number(todayIstStr().slice(0, 4)));
+  const [calDepartment, setCalDepartment] = useState("ALL");
+  const [calEmployeeId, setCalEmployeeId] = useState("ALL");
   const [selectedCalDay, setSelectedCalDay] = useState(null);
 
   const loadHealth = useCallback(async () => {
@@ -141,6 +143,14 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
       return h;
     } catch (e) {
       if (e.status === 401 || e.status === 403) {
+        try {
+          if (pb?.authStore?.token) {
+            await pb.collection("users").authRefresh({ $autoCancel: false }).catch(() => pb.collection("_superusers").authRefresh({ $autoCancel: false }));
+            const retryH = await wfFetch("/health");
+            setHealth({ loading: false, authError: "", ...retryH });
+            return retryH;
+          }
+        } catch (_) {}
         setHealth({ loading: false, configured: true, schemaReady: true, authError: e.message });
       } else {
         setHealth({ loading: false, configured: false, schemaReady: false, error: e.message });
@@ -175,12 +185,22 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
         const start = `${calYear}-${String(calMonth).padStart(2, "0")}-01`;
         const last = new Date(Date.UTC(calYear, calMonth, 0)).getUTCDate();
         const end = `${calYear}-${String(calMonth).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
-        const [recRes, holRes] = await Promise.all([
-          wfFetch(`/records?startDate=${start}&endDate=${end}&limit=500`),
+        const qs = new URLSearchParams({
+          startDate: start,
+          endDate: end,
+          limit: "2000",
+          department: calDepartment,
+          employeeId: calEmployeeId
+        });
+        const [recRes, holRes, empRes] = await Promise.all([
+          wfFetch(`/records?${qs.toString()}`),
           wfFetch("/holidays"),
+          wfFetch("/employees?limit=200"),
         ]);
         setRecordsData(prev => ({ ...prev, records: recRes.records || [], startDate: start, endDate: end }));
         setHolidays(holRes.holidays || []);
+        setEmployees(empRes.employees || []);
+        setSelectedCalDay(null);
       } else if (tab === "shifts") {
         const [sRes, hRes] = await Promise.all([wfFetch("/shifts"), wfFetch("/holidays")]);
         setShifts(sRes.shifts || []);
@@ -218,13 +238,17 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
     } finally {
       setLoading(false);
     }
-  }, [overviewDate, departmentFilter, calMonth, calYear, recordsData.startDate, recordsData.endDate, reportState.type, reportState.date, reportState.month, reportState.year, reportState.department, payrollState.month, payrollState.year]);
+  }, [overviewDate, departmentFilter, calMonth, calYear, calDepartment, calEmployeeId, recordsData.startDate, recordsData.endDate, reportState.type, reportState.date, reportState.month, reportState.year, reportState.department, payrollState.month, payrollState.year]);
 
   useEffect(() => {
-    loadHealth().then((h) => {
-      if (h?.configured && h?.schemaReady) loadTab(activeTab);
-    });
-  }, [activeTab, loadHealth, loadTab]);
+    loadHealth();
+  }, [loadHealth]);
+
+  useEffect(() => {
+    if (!health.loading && !health.authError && health.configured && health.schemaReady) {
+      loadTab(activeTab);
+    }
+  }, [activeTab, health.loading, health.authError, health.configured, health.schemaReady, loadTab]);
 
   // Live auto-refresh every 20s on Live & Overview tabs
   useEffect(() => {
@@ -377,7 +401,7 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
             <div className="font-bold text-sm">🔒 Session Verification Needed</div>
             <p className="text-xs text-rose-100/90 mt-0.5">{health.authError}</p>
           </div>
-          <button type="button" onClick={() => navigate("/login")} className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0 cursor-pointer">Sign In Again</button>
+          <button type="button" onClick={() => navigate("/jbc-ops-gate")} className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0 cursor-pointer">Sign In Again</button>
         </div>
       )}
       {!health.loading && !health.authError && (!health.configured || !health.schemaReady) && (
@@ -589,39 +613,135 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
       )}
 
       {/* 5. MONTHLY CALENDAR */}
-      {activeTab === "calendar" && (
+      {activeTab === "calendar" && (() => {
+        const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        const monthPrefix = `${calYear}-${String(calMonth).padStart(2, "0")}`;
+        const monthRecs = (recordsData.records || []).filter(r => String(r.attendance_date || "").startsWith(monthPrefix));
+        const monthHols = (holidays || []).filter(h => String(h.holiday_date || "").startsWith(monthPrefix));
+        const todayStr = todayIstStr();
+
+        const summary = {
+          present: monthRecs.filter(r => r.status === "PRESENT").length,
+          halfDay: monthRecs.filter(r => r.status === "HALF_DAY").length,
+          absent: monthRecs.filter(r => r.status === "ABSENT").length,
+          leave: monthRecs.filter(r => r.status === "LEAVE").length,
+          onTrip: monthRecs.filter(r => r.status === "ON_TRIP").length,
+          missing: monthRecs.filter(r => r.status === "MISSING_PUNCH").length,
+          holidays: monthHols.length,
+        };
+
+        const shiftCalMonth = (delta) => {
+          let m = calMonth + delta;
+          let y = calYear;
+          if (m < 1) { m = 12; y -= 1; }
+          if (m > 12) { m = 1; y += 1; }
+          setCalMonth(m);
+          setCalYear(y);
+        };
+
+        return (
         <div className="space-y-4">
-          <div className="flex items-center justify-between bg-slate-900/70 border border-slate-800 p-4 rounded-2xl">
-            <h2 className="font-bold text-base text-white">Monthly Attendance Calendar ({calYear}-{String(calMonth).padStart(2, "0")})</h2>
-            <div className="flex items-center gap-2">
-              <select value={calMonth} onChange={e => setCalMonth(Number(e.target.value))} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs">
-                {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Month {i + 1}</option>)}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 p-4 rounded-2xl">
+            <div>
+              <h2 className="font-bold text-base text-white">Monthly Attendance Calendar — {monthNames[calMonth - 1]} {calYear}</h2>
+              <p className="text-[11px] text-slate-400">Click any day to inspect punches, work hours, or submit an attendance correction.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => shiftCalMonth(-1)} className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer">◀ Prev</button>
+              <button type="button" onClick={() => { setCalMonth(Number(todayStr.slice(5, 7))); setCalYear(Number(todayStr.slice(0, 4))); }} className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 cursor-pointer">Today</button>
+              <button type="button" onClick={() => shiftCalMonth(1)} className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer">Next ▶</button>
+              <select value={calMonth} onChange={e => setCalMonth(Number(e.target.value))} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white">
+                {monthNames.map((name, i) => <option key={i + 1} value={i + 1}>{name}</option>)}
               </select>
-              <input type="number" value={calYear} onChange={e => setCalYear(Number(e.target.value))} className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs" />
+              <input type="number" value={calYear} onChange={e => setCalYear(Number(e.target.value) || calYear)} className="w-20 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+              <select value={calDepartment} onChange={e => { setCalDepartment(e.target.value); setCalEmployeeId("ALL"); }} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white">
+                {departments.map(d => <option key={d} value={d}>{d === "ALL" ? "All Departments" : d}</option>)}
+              </select>
+              <select value={calEmployeeId} onChange={e => setCalEmployeeId(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white max-w-[180px]">
+                <option value="ALL">All Employees</option>
+                {(employees || [])
+                  .filter(emp => calDepartment === "ALL" || emp.department === calDepartment)
+                  .map(emp => <option key={emp.id} value={emp.id}>{emp.full_name} ({emp.employee_code})</option>)}
+              </select>
             </div>
           </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+            {[
+              { label: "Present", val: summary.present, cls: "text-emerald-400" },
+              { label: "Half Day", val: summary.halfDay, cls: "text-amber-400" },
+              { label: "Absent", val: summary.absent, cls: "text-rose-400" },
+              { label: "On Leave", val: summary.leave, cls: "text-sky-400" },
+              { label: "On Trip", val: summary.onTrip, cls: "text-cyan-300" },
+              { label: "Missing Punch", val: summary.missing, cls: "text-red-400" },
+              { label: "Holidays", val: summary.holidays, cls: "text-purple-300" },
+            ].map(item => (
+              <div key={item.label} className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase text-slate-400">{item.label}</span>
+                <span className={`text-base font-black font-mono ${item.cls}`}>{item.val}</span>
+              </div>
+            ))}
+          </div>
+
           <div className="grid grid-cols-7 gap-2">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => <div key={d} className="text-center text-[11px] font-bold text-slate-400 py-1">{d}</div>)}
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, idx) => (
+              <div key={d} className={`text-center text-[11px] font-bold py-1 ${idx === 0 ? "text-indigo-300" : "text-slate-400"}`}>{d}</div>
+            ))}
             {(() => {
               const firstWeekday = new Date(Date.UTC(calYear, calMonth - 1, 1)).getUTCDay();
               const daysInMonth = new Date(Date.UTC(calYear, calMonth, 0)).getUTCDate();
               const cells = [];
-              for (let i = 0; i < firstWeekday; i++) cells.push(<div key={`e-${i}`} className="min-h-[82px] rounded-xl bg-slate-950/30" />);
+              for (let i = 0; i < firstWeekday; i++) cells.push(<div key={`e-${i}`} className="min-h-[92px] rounded-xl bg-slate-950/30" />);
               for (let d = 1; d <= daysInMonth; d++) {
                 const ds = `${calYear}-${String(calMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-                const dayRecs = (recordsData.records || []).filter(r => r.attendance_date === ds);
-                const hol = (holidays || []).find(h => h.holiday_date === ds);
+                const weekday = new Date(Date.UTC(calYear, calMonth - 1, d)).getUTCDay();
+                const isSun = weekday === 0;
+                const isToday = ds === todayStr;
+                const dayRecs = monthRecs.filter(r => r.attendance_date === ds);
+                const hol = monthHols.find(h => h.holiday_date === ds);
                 const pres = dayRecs.filter(r => r.status === "PRESENT").length;
+                const half = dayRecs.filter(r => r.status === "HALF_DAY").length;
+                const leave = dayRecs.filter(r => r.status === "LEAVE").length;
+                const onTrip = dayRecs.filter(r => r.status === "ON_TRIP").length;
                 const miss = dayRecs.filter(r => r.status === "MISSING_PUNCH").length;
                 const abs = dayRecs.filter(r => r.status === "ABSENT").length;
+                const wkOff = dayRecs.filter(r => r.status === "WEEKLY_OFF").length;
+                const singleRec = calEmployeeId !== "ALL" ? dayRecs[0] : null;
+
                 cells.push(
-                  <div key={ds} onClick={() => setSelectedCalDay({ date: ds, recs: dayRecs, hol })} className="min-h-[82px] p-2 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-primary/50 cursor-pointer flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-xs font-bold"><span>{d}</span>{hol && <span className="text-[9px] text-purple-300 bg-purple-500/20 px-1 rounded">{hol.name}</span>}</div>
-                    <div className="text-[10px] space-y-0.5">
-                      {pres > 0 && <div className="text-emerald-400">✓ {pres} Present</div>}
-                      {abs > 0 && <div className="text-rose-400">✕ {abs} Absent</div>}
-                      {miss > 0 && <div className="text-amber-300">! {miss} Missing</div>}
+                  <div
+                    key={ds}
+                    onClick={() => setSelectedCalDay({ date: ds, recs: dayRecs, hol })}
+                    className={`min-h-[92px] p-2 rounded-xl border cursor-pointer flex flex-col justify-between transition ${
+                      isToday
+                        ? "bg-cyan-950/30 border-cyan-400/70 ring-1 ring-cyan-400/40"
+                        : isSun
+                        ? "bg-indigo-950/20 border-indigo-900/50 hover:border-primary/50"
+                        : "bg-slate-900/70 border-slate-800 hover:border-primary/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold gap-1">
+                      <span className={isToday ? "text-cyan-300" : isSun ? "text-indigo-300" : "text-white"}>{d}{isToday ? " •" : ""}</span>
+                      {hol && <span className="text-[9px] text-purple-300 bg-purple-500/20 px-1 rounded truncate max-w-[85px]" title={hol.name}>{hol.name}</span>}
                     </div>
+                    {singleRec ? (
+                      <div className="space-y-1">
+                        <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold border ${STATUS_BADGES[singleRec.status] || "bg-slate-800 text-slate-300 border-slate-700"}`}>{singleRec.status}</span>
+                        {(singleRec.first_in_at || singleRec.last_out_at) && (
+                          <div className="text-[9px] font-mono text-slate-300">{fmtIstTime(singleRec.first_in_at)}–{fmtIstTime(singleRec.last_out_at)}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] space-y-0.5">
+                        {pres > 0 && <div className="text-emerald-400">✓ {pres} Present</div>}
+                        {half > 0 && <div className="text-amber-400">◐ {half} Half Day</div>}
+                        {leave > 0 && <div className="text-sky-400">🌴 {leave} Leave</div>}
+                        {onTrip > 0 && <div className="text-cyan-300">🚛 {onTrip} On Trip</div>}
+                        {abs > 0 && <div className="text-rose-400">✕ {abs} Absent</div>}
+                        {miss > 0 && <div className="text-red-300">! {miss} Missing</div>}
+                        {wkOff > 0 && pres === 0 && abs === 0 && <div className="text-indigo-300">• {wkOff} Weekly Off</div>}
+                      </div>
+                    )}
                   </div>
                 );
               }
@@ -629,20 +749,44 @@ export default function WorkforceAttendanceHub({ initialTab = "overview", embedd
             })()}
           </div>
           {selectedCalDay && (
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-2">
-              <div className="flex justify-between items-center"><h4 className="font-bold text-sm">Day Breakdown: {selectedCalDay.date}</h4><button type="button" onClick={() => setSelectedCalDay(null)} className="text-xs text-slate-400 cursor-pointer">Close</button></div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {selectedCalDay.recs.map(r => (
-                  <div key={r.id} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between text-xs">
-                    <span>{r.employee_name}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_BADGES[r.status] || ""}`}>{r.status}</span>
-                  </div>
-                ))}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h4 className="font-bold text-sm text-white">Day Breakdown: {selectedCalDay.date}{selectedCalDay.hol ? ` — ${selectedCalDay.hol.name}` : ""}</h4>
+                  <p className="text-[11px] text-slate-400">{selectedCalDay.recs.length} attendance record(s)</p>
+                </div>
+                <button type="button" onClick={() => setSelectedCalDay(null)} className="px-3 py-1 rounded-lg bg-slate-800 text-xs text-slate-300 hover:text-white cursor-pointer">Close</button>
               </div>
+              {selectedCalDay.recs.length === 0 ? (
+                <p className="text-xs text-slate-400 py-2">No daily attendance records generated for this date yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {selectedCalDay.recs.map(r => (
+                    <div key={r.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-white">{r.employee_name} <span className="text-slate-400 font-mono">({r.employee_code})</span></div>
+                          <div className="text-[10px] text-slate-400">{r.department || "Staff"}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${STATUS_BADGES[r.status] || "bg-slate-800 text-slate-300 border-slate-700"}`}>{r.status}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-300 pt-1 border-t border-slate-800/70">
+                        <span>{fmtIstTime(r.first_in_at)} → {fmtIstTime(r.last_out_at)}</span>
+                        <span>{fmtMins(r.total_work_minutes)}</span>
+                      </div>
+                      <div className="flex items-center justify-end gap-3 text-[11px]">
+                        <button type="button" onClick={async () => { const p = await wfFetch(`/records/${r.employee_id}/${r.attendance_date}/punches`); setPunchDrawer({ row: r, punches: p.punches || [] }); }} className="text-cyan-400 hover:underline font-bold cursor-pointer">Punches</button>
+                        <button type="button" onClick={() => { setOverrideModal(r); setOverrideForm({ requested_in_at: "", requested_out_at: "", requested_status: r.status || "PRESENT", reason: "" }); }} className="text-amber-400 hover:underline font-bold cursor-pointer">Correct</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* 6. SHIFT MANAGEMENT & HOLIDAYS */}
       {activeTab === "shifts" && (

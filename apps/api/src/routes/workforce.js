@@ -626,7 +626,7 @@ router.get('/records', async (req, res) => {
   try {
     const db = getWorkforceDb();
     const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.min(500, Math.max(1, Number(req.query.limit || 100)));
+    const limit = Math.min(2000, Math.max(1, Number(req.query.limit || 100)));
     const offset = (page - 1) * limit;
     const todayIst = toIstDateStr(new Date());
     const startDate = req.query.startDate || `${todayIst.slice(0, 7)}-01`;
