@@ -2618,7 +2618,7 @@ return e.jsxs(e.Fragment,{children:[
       e.jsx("div", {
         className: "bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border-b border-slate-800/80 pt-3 sm:pt-6 pb-2 sm:pb-6 px-3 sm:px-6 lg:px-8",
         children: e.jsxs("div", {
-          className: "max-w-7xl mx-auto space-y-2.5 sm:space-y-4",
+          className: "w-full space-y-2.5 sm:space-y-4",
           children: [
             e.jsxs("div", {
               className: "flex flex-col md:flex-row justify-between items-start md:items-center gap-4",
@@ -2740,7 +2740,7 @@ return e.jsxs(e.Fragment,{children:[
         })
       }),
       e.jsxs("div", {
-        className: "max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-2 sm:pt-6 space-y-3 sm:space-y-6",
+        className: "w-full px-3 sm:px-5 lg:px-6 pt-2 sm:pt-5 space-y-3 sm:space-y-6",
         children: [
           S && e.jsxs(Et.div, {
             initial: { opacity: 0, y: -10 },

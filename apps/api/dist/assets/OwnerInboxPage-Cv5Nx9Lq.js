@@ -206,7 +206,7 @@ export default function OwnerInboxPage() {
       .sort((a, b) => (b.sortDate || '').localeCompare(a.sortDate || ''));
   }, [feed, activeTab, searchQuery]);
 
-  return React.createElement("div", { className: "p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300" },
+  return React.createElement("div", { className: "w-full px-3 sm:px-5 lg:px-6 py-4 space-y-6 animate-in fade-in duration-300" },
     // Toast Alert
     toastMessage && React.createElement("div", {
       className: cn(

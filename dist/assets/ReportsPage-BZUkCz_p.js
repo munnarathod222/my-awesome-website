@@ -1620,7 +1620,7 @@ function ReportsCentreMain({ imports }) {
       breakEvenKmsPerTruck: trucksCount > 0 ? Math.round(breakEvenKms / trucksCount) : 0
     };
   }, [simTrucks, simCostPerTruck, simEmiPerTruck, simMonthlyKm, simFreightRatePerKm, simMileage, simDieselPrice, simTollPerKm, simDriverPay]);
-  return /* @__PURE__ */ jsxs("div", { className: "max-w-7xl mx-auto p-3 sm:p-6 pb-24 space-y-6 font-sans", children: [
+  return /* @__PURE__ */ jsxs("div", { className: "w-full px-3 sm:px-5 lg:px-6 py-4 pb-24 space-y-6 font-sans", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/50 pb-5", children: [
       /* @__PURE__ */ jsxs("div", { children: [
         /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2.5 mb-1", children: [
