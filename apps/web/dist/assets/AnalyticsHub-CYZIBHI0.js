@@ -1616,13 +1616,13 @@ function ExecutiveAnalyticsHub() {
   const revExpSeries = c.useMemo(() => {
     const getBucket = (dateStr) => {
       if (!dateStr) return "";
-      if (selectedView === "Monthly View") return dateStr.slice(0, 7);
-      if (selectedView === "Quarterly View") {
+      if (viewType === "Monthly View") return dateStr.slice(0, 7);
+      if (viewType === "Quarterly View") {
         const y = dateStr.slice(0, 4);
         const q = Math.floor((Number(dateStr.slice(5, 7)) - 1) / 3) + 1;
         return `${y}-Q${q}`;
       }
-      if (selectedView === "Weekly View") {
+      if (viewType === "Weekly View") {
         const dt = new Date(dateStr + "T00:00:00");
         dt.setDate(dt.getDate() - dt.getDay());
         return dt.toISOString().split("T")[0];
@@ -1669,7 +1669,7 @@ function ExecutiveAnalyticsHub() {
       coords[coords.length - 1].label
     ];
     return { points: coords, revPath, revArea, expPath, expArea, labels };
-  }, [filteredTrips, filteredExpenses, selectedView]);
+  }, [filteredTrips, filteredExpenses, viewType]);
   const topOperations = c.useMemo(() => {
     const drvMap = {};
     filteredTrips.forEach((t) => {
