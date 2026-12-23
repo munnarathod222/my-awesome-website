@@ -1098,35 +1098,13 @@ function LorryReceiptsPodHubPage() {
     }
   };
 
-  const handlePrintShiprocketLabel = async (tripObj, cachedUrl) => {
-    const url = cachedUrl || tripObj?.shiprocket_label_url;
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
+  const handlePrintShiprocketLabel = async (tripObj) => {
+    if (!tripObj?.id) return;
+    if (!tripObj?.shiprocket_label_url && !tripObj?.shiprocket_shipment_id) {
+      toast.error("No Shiprocket shipment found for this trip.");
       return;
     }
-    if (!tripObj?.shiprocket_shipment_id) {
-      toast.error("No Shiprocket shipment ID found for this trip.");
-      return;
-    }
-    setSrLoadingLabel(true);
-    try {
-      const res = await fetch("/api/pod-courier/label", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tripId: tripObj.id, shipmentId: tripObj.shiprocket_shipment_id })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.label_url) {
-        throw new Error(data.error || "Failed to generate Shiprocket label PDF");
-      }
-      setSrBookedLabelUrl(data.label_url);
-      setTrips(prev => prev.map(t => t.id === tripObj.id ? { ...t, shiprocket_label_url: data.label_url } : t));
-      window.open(data.label_url, "_blank", "noopener,noreferrer");
-    } catch (err) {
-      toast.error(err.message || "Could not open Shiprocket label");
-    } finally {
-      setSrLoadingLabel(false);
-    }
+    window.open("/api/pod-courier/label-pdf/" + encodeURIComponent(tripObj.id) + "?ts=" + Date.now(), "_blank", "noopener,noreferrer");
   };
 
   const handleCancelShiprocket = async () => {

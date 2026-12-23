@@ -1,4 +1,5 @@
 import express from 'express';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 import {
@@ -82,7 +83,8 @@ router.post('/book', async (req, res) => {
 
     const allTripIds = Array.from(new Set([tripId, ...(Array.isArray(bundledTripIds) ? bundledTripIds : [])].filter(Boolean)));
     const safeRef = String(primaryTrip.trip_id || primaryTrip.lr_number || primaryTrip.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 18);
-    const orderId = `JBC-POD-${safeRef}-${Date.now().toString().slice(-5)}`;
+    const truckSlug = String(primaryTrip.truck_number || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+    const orderId = `JBC-${truckSlug ? truckSlug + '-' : ''}${safeRef}-${Date.now().toString().slice(-4)}`.slice(0, 45);
     const tripDateStr = primaryTrip.date ? String(primaryTrip.date).split('T')[0].split(' ')[0] : '';
     const tripSummary = {
       tripRef: primaryTrip.trip_id || safeRef,
@@ -189,6 +191,145 @@ router.post('/book', async (req, res) => {
     });
   } catch (err) {
     logger.error('[POD Courier] Booking error:', err);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/pod-courier/label-pdf/:tripId  (Official Shiprocket PDF + JBC Truck/Trip/LR stamp)
+router.get('/label-pdf/:tripId', async (req, res) => {
+  try {
+    const { tripId } = req.params;
+    const trip = await pb.collection('trip_logs').getOne(tripId, { expand: 'client_id', $autoCancel: false }).catch(() => null);
+    if (!trip) {
+      return res.status(404).json({ success: false, error: 'Trip record not found.' });
+    }
+
+    let labelUrl = trip.shiprocket_label_url || '';
+    if (!labelUrl && trip.shiprocket_shipment_id) {
+      labelUrl = await generateLabelByShipmentId(trip.shiprocket_shipment_id);
+      await pb.collection('trip_logs').update(trip.id, { shiprocket_label_url: labelUrl }, { $autoCancel: false }).catch(() => {});
+    }
+    if (!labelUrl) {
+      return res.status(400).json({ success: false, error: 'No Shiprocket label URL available for this trip.' });
+    }
+
+    const pdfResp = await fetch(labelUrl);
+    if (!pdfResp.ok) {
+      throw new Error(`Failed to fetch Shiprocket label PDF (HTTP ${pdfResp.status})`);
+    }
+    const rawPdfBytes = await pdfResp.arrayBuffer();
+    const pdfDoc = await PDFDocument.load(rawPdfBytes);
+    const pages = pdfDoc.getPages();
+    if (pages.length > 0) {
+      const page = pages[0];
+      const { width, height } = page.getSize();
+      const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+      const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+      const safeText = (val, fallback = '—') => {
+        const s = String(val || fallback).replace(/[^\x20-\x7E]/g, ' ').trim();
+        return s || fallback;
+      };
+
+      const truckNo = safeText(trip.truck_number, 'FLEET');
+      const tripRef = safeText(trip.trip_id || trip.id?.slice(0, 8));
+      const tripDate = safeText(trip.date ? String(trip.date).split('T')[0].split(' ')[0] : '');
+      const lrNo = safeText(trip.lr_number || trip.waybill_no);
+      const clientName = safeText(trip.expand?.client_id?.company_name || trip.expand?.client_id?.client_name || trip.client_name);
+      const routeStr = safeText([trip.origin, trip.destination].filter(Boolean).join(' -> '));
+      const dispatchDate = safeText(trip.pod_courier_date);
+      const awbNo = safeText(trip.shiprocket_awb || trip.pod_courier_awb);
+      const courierName = safeText(trip.shiprocket_courier_name || trip.pod_courier_partner, 'Shiprocket');
+
+      const margin = Math.max(16, Math.round(width * 0.045));
+      const boxW = width - margin * 2;
+      const boxH = Math.min(132, Math.max(96, Math.round(height * 0.19)));
+      const boxX = margin;
+      const boxY = Math.max(18, Math.round(height * 0.035));
+
+      const isCompact = width < 380;
+      const hdrSize = isCompact ? 7.5 : 9.5;
+      const lblSize = isCompact ? 5.8 : 7.0;
+      const valSize = isCompact ? 7.2 : 9.0;
+
+      // White card background + crisp black border
+      page.drawRectangle({
+        x: boxX,
+        y: boxY,
+        width: boxW,
+        height: boxH,
+        color: rgb(1, 1, 1),
+        borderColor: rgb(0.08, 0.08, 0.08),
+        borderWidth: 1.4
+      });
+
+      // Header strip
+      const hdrH = isCompact ? 16 : 20;
+      page.drawRectangle({
+        x: boxX,
+        y: boxY + boxH - hdrH,
+        width: boxW,
+        height: hdrH,
+        color: rgb(0.07, 0.09, 0.15)
+      });
+
+      page.drawText('JAI BHAVANI CARGO - POD CONSIGNMENT DETAILS', {
+        x: boxX + 8,
+        y: boxY + boxH - hdrH + (isCompact ? 5 : 6),
+        size: hdrSize,
+        font: fontBold,
+        color: rgb(1, 1, 1)
+      });
+
+      const rightHdr = `${courierName} | AWB: ${awbNo}`;
+      const rightW = fontBold.widthOfTextAtSize(rightHdr, hdrSize - 1);
+      page.drawText(rightHdr, {
+        x: Math.max(boxX + boxW - rightW - 8, boxX + boxW * 0.55),
+        y: boxY + boxH - hdrH + (isCompact ? 5 : 6),
+        size: hdrSize - 1,
+        font: fontBold,
+        color: rgb(0.85, 0.92, 1)
+      });
+
+      const col1 = boxX + 8;
+      const col2 = boxX + Math.round(boxW * 0.35);
+      const col3 = boxX + Math.round(boxW * 0.68);
+      const row1Y = boxY + boxH - hdrH - (isCompact ? 14 : 18);
+      const row2Y = row1Y - (isCompact ? 22 : 27);
+      const row3Y = row2Y - (isCompact ? 22 : 27);
+      const row4Y = boxY + (isCompact ? 7 : 9);
+
+      const drawField = (x, y, label, value, maxChars = 26) => {
+        page.drawText(label, { x, y: y + (isCompact ? 8 : 10), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+        page.drawText(String(value).slice(0, maxChars), { x, y, size: valSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
+      };
+
+      drawField(col1, row1Y, 'TRUCK NUMBER', truckNo, 20);
+      drawField(col2, row1Y, 'TRIP ID', tripRef, 20);
+      drawField(col3, row1Y, 'TRIP DATE', tripDate, 18);
+
+      drawField(col1, row2Y, 'LR / BILTY #', lrNo, 20);
+      drawField(col2, row2Y, 'CLIENT', clientName, 22);
+      drawField(col3, row2Y, 'DISPATCH DATE', dispatchDate, 18);
+
+      drawField(col1, row3Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 62);
+
+      page.drawText('CONTENTS: Original Hard-Copy POD & Billing Documents (Handle with Care)', {
+        x: col1,
+        y: row4Y,
+        size: lblSize + 0.3,
+        font: fontBold,
+        color: rgb(0.15, 0.2, 0.28)
+      });
+    }
+
+    const stampedBytes = await pdfDoc.save();
+    const safeFileRef = String(trip.trip_id || trip.id).replace(/[^a-zA-Z0-9_-]/g, '');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="JBC-POD-Label-${safeFileRef}.pdf"`);
+    return res.send(Buffer.from(stampedBytes));
+  } catch (err) {
+    logger.error('[POD Courier] Composite label PDF error:', err);
     return res.status(400).json({ success: false, error: err.message });
   }
 });

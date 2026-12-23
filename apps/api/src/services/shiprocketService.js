@@ -217,7 +217,8 @@ export async function bookPodShipment({
       tripSummary.lrNumber ? `LR ${tripSummary.lrNumber}` : ''
     ].filter(Boolean);
     const itemName = itemNameParts.join(' | ').slice(0, 180) || 'Original POD & Lorry Receipt Packet';
-    const itemSku = String(tripSummary.lrNumber || tripSummary.tripRef || 'JBC-POD-DOC').slice(0, 45);
+    const skuParts = [tripSummary.truckNumber, tripSummary.lrNumber || tripSummary.tripRef].filter(Boolean);
+    const itemSku = (skuParts.join(' / ') || 'JBC-POD-DOC').slice(0, 45);
     const commentParts = [
       tripSummary.truckNumber ? `Truck: ${tripSummary.truckNumber}` : '',
       tripSummary.tripDate ? `Trip Date: ${tripSummary.tripDate}` : '',
