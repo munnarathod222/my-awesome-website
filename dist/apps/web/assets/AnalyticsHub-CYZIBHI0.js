@@ -1050,22 +1050,31 @@ function ExecutiveAnalyticsHub() {
     let isMounted = true;
     const fetchLiveData = async () => {
       try {
-        const fetchCol = async (col, params = "") => {
-          try {
-            const res = await fetch("/hcgi/platform/api/collections/" + col + "/records?" + params);
-            if (!res.ok) return [];
-            const d = await res.json();
-            return d.items || [];
-          } catch (e) {
-            return [];
+        const fetchAllCol = async (col, extraParams = "") => {
+          const allItems = [];
+          let page = 1;
+          while (page <= 10) {
+            try {
+              const sep = extraParams ? "&" : "";
+              const res = await fetch("/hcgi/platform/api/collections/" + col + "/records?page=" + page + "&perPage=500" + sep + extraParams);
+              if (!res.ok) break;
+              const d = await res.json();
+              const items = d.items || [];
+              allItems.push(...items);
+              if (items.length < 500 || (d.totalPages && page >= d.totalPages)) break;
+              page += 1;
+            } catch (e) {
+              break;
+            }
           }
+          return allItems;
         };
         const [rawTrips, rawExpenses, rawTrucks, rawEmployees, rawClients] = await Promise.all([
-          fetchCol("trip_logs", "page=1&perPage=500&sort=-date"),
-          fetchCol("expenses", "page=1&perPage=500&sort=-date"),
-          fetchCol("trucks", "page=1&perPage=100"),
-          fetchCol("employees", "page=1&perPage=100"),
-          fetchCol("clients", "page=1&perPage=100")
+          fetchAllCol("trip_logs", "sort=-date"),
+          fetchAllCol("expenses", "sort=-date"),
+          fetchAllCol("trucks"),
+          fetchAllCol("employees"),
+          fetchAllCol("clients")
         ]);
         if (isMounted) {
           const clientLookup = {};
@@ -1106,6 +1115,9 @@ function ExecutiveAnalyticsHub() {
                 driver_allowance: Number(t.driver_allowance || t.advance_paid_to_driver) || 0,
                 total_expenses: Number(t.total_expenses || 0),
                 status: t.trip_status || t.status || "Completed",
+                pod_status: t.pod_status || "Pending",
+                pod_hardcopy_status: t.pod_hardcopy_status || "",
+                pod_courier_awb: t.pod_courier_awb || "",
                 clientPaymentStatus: t.client_balance_status === "Settled" || t.client_payment_status === "paid" ? "Paid" : "Pending",
                 invoice_number: t.lr_number || t.invoice_number || t.trip_id || ""
               };
@@ -1122,6 +1134,7 @@ function ExecutiveAnalyticsHub() {
               expense_number: e.expense_number || "EXP-" + e.id.slice(0, 5),
               category: e.category || "Operations",
               subcategory: e.subcategory || "",
+              trip_id: e.trip_id || "",
               amount: Number(e.amount) || 0,
               bill_date: e.date || e.bill_date || e.created || "",
               truck_number: e.truck_number || e.vehicle_number || "",
@@ -1401,16 +1414,70 @@ function ExecutiveAnalyticsHub() {
     }
     return alerts;
   }, [trips, expenses]);
-  const tripVolumeData = c.useMemo(() => {
-    const days = new Array(31).fill(0);
-    trips.forEach((t) => {
-      const d = t.start_date ? new Date(t.start_date).getDate() : 1;
-      if (d >= 1 && d <= 31) days[d - 1] += 1;
+  const parseAnalyticsDate = (d) => {
+    if (!d) return "";
+    if (typeof d === "string") return d.split(/[T ]/)[0];
+    try {
+      return new Date(d).toISOString().split("T")[0];
+    } catch (e) {
+      return "";
+    }
+  };
+  const filteredTrips = c.useMemo(() => {
+    return trips.filter((t) => {
+      if (startDate && endDate) {
+        const d = parseAnalyticsDate(t.start_date || t.date || t.created);
+        if (d && (d < startDate || d > endDate)) return false;
+      }
+      if (selectedClient !== "all") {
+        const slug = selectedClient.replace("cli_", "");
+        const matchId = t.client_id === selectedClient;
+        const matchName = t.client_name && t.client_name.toLowerCase().includes(slug.toLowerCase());
+        if (!matchId && !matchName) return false;
+      }
+      return true;
     });
-    return days.map((val, idx) => val > 0 ? val : idx % 3 === 0 ? 1 : 0);
-  }, [trips]);
+  }, [trips, startDate, endDate, selectedClient]);
+  const filteredExpenses = c.useMemo(() => {
+    const tripIds = selectedClient !== "all" ? new Set(filteredTrips.map((t) => t.id)) : null;
+    return expenses.filter((e) => {
+      if (startDate && endDate) {
+        const d = parseAnalyticsDate(e.bill_date || e.date || e.created);
+        if (d && (d < startDate || d > endDate)) return false;
+      }
+      if (tripIds) {
+        return e.trip_id && tripIds.has(e.trip_id);
+      }
+      return true;
+    });
+  }, [expenses, filteredTrips, startDate, endDate, selectedClient]);
+  const tripVolumeSeries = c.useMemo(() => {
+    if (tripVolView === "Corridor") {
+      const map = {};
+      filteredTrips.forEach((t) => {
+        const label = t.route_name || ((t.origin || "Origin") + " \u2794 " + (t.destination || "Dest"));
+        map[label] = (map[label] || 0) + 1;
+      });
+      return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([label, count]) => ({ label, count }));
+    }
+    const bucketMap = {};
+    filteredTrips.forEach((t) => {
+      const d = parseAnalyticsDate(t.start_date || t.date || t.created);
+      if (!d) return;
+      let key = d;
+      if (tripVolView === "Weekly") {
+        const dt = new Date(d + "T00:00:00");
+        const day = dt.getDay();
+        dt.setDate(dt.getDate() - day);
+        key = dt.toISOString().split("T")[0];
+      }
+      bucketMap[key] = (bucketMap[key] || 0) + 1;
+    });
+    return Object.entries(bucketMap).sort((a, b) => a[0].localeCompare(b[0])).slice(-24).map(([label, count]) => ({ label, count }));
+  }, [filteredTrips, tripVolView]);
+  const tripVolumeData = c.useMemo(() => tripVolumeSeries.map((x) => x.count), [tripVolumeSeries]);
   const sampleTripsManifest = c.useMemo(() => {
-    return trips.map((t) => ({
+    return filteredTrips.map((t) => ({
       lrNo: t.invoice_number || "LR-2026-" + (t.trip_number || t.id),
       truck: t.truck_number,
       driver: t.driver_name,
@@ -1421,30 +1488,38 @@ function ExecutiveAnalyticsHub() {
       status: t.status,
       onTime: true
     }));
-  }, [trips]);
+  }, [filteredTrips]);
   const currentMetrics = c.useMemo(() => {
-    let filteredTrips = trips;
-    if (selectedClient !== "all") {
-      filteredTrips = trips.filter((t) => t.client_id === selectedClient || t.client_name && t.client_name.toLowerCase().includes(selectedClient.replace("cli_", "")));
-    }
     const deliveredTrips = filteredTrips.filter((t) => t.status === "Completed" || t.status === "Delivered");
     const rev = deliveredTrips.reduce((a, b) => a + Number(b.revenue || 0), 0);
-    const exp = selectedClient === "all" ? expenses.reduce((a, b) => a + Number(b.amount || 0), 0) : filteredTrips.reduce((a, b) => a + Number(b.total_expenses || 0), 0);
+    const expFromLedger = filteredExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
+    const expFromTrips = filteredTrips.reduce((a, b) => a + Number(b.total_expenses || 0), 0);
+    const exp = selectedClient === "all" ? expFromLedger : (expFromLedger > 0 ? expFromLedger : expFromTrips);
     const profit = rev - exp;
     const margin = rev > 0 ? (profit / rev * 100).toFixed(1) + "%" : "0.0%";
     const totalDistance = filteredTrips.reduce((a, b) => a + Number(b.distance_kms || 0), 0);
     const activeDrivers = new Set(filteredTrips.map((t) => t.driver_name).filter(Boolean)).size;
+    const activeTrucks = new Set(filteredTrips.map((t) => (t.truck_number || "").replace(/\s+/g, "")).filter(Boolean)).size;
+    const utilPct = trucks.length > 0 ? Math.min(100, Math.round(activeTrucks / trucks.length * 100)) + "%" : (activeTrucks > 0 ? "100%" : "0%");
+    const revPerKm = totalDistance > 0 ? rev / totalDistance : 0;
+    const expPerKm = totalDistance > 0 ? exp / totalDistance : 0;
+    const profitPerKm = totalDistance > 0 ? profit / totalDistance : 0;
     return {
       revenue: rev,
       expenses: exp,
       netProfit: profit,
       margin,
       trips: filteredTrips.length,
-      kms: totalDistance.toFixed(3),
-      utilization: "100%",
-      drivers: activeDrivers || employees.length
+      deliveredCount: deliveredTrips.length,
+      kmsRaw: totalDistance,
+      kms: Math.round(totalDistance).toLocaleString("en-IN"),
+      revPerKm: revPerKm.toFixed(1),
+      expPerKm: expPerKm.toFixed(1),
+      profitPerKm: profitPerKm.toFixed(1),
+      utilization: utilPct,
+      drivers: activeDrivers
     };
-  }, [trips, expenses, employees, selectedClient, selectedRange, startDate, endDate]);
+  }, [filteredTrips, filteredExpenses, trucks, selectedClient]);
   const trends = c.useMemo(() => {
     const s = new Date(startDate || "2026-04-01");
     const e = new Date(endDate || /* @__PURE__ */ new Date());
@@ -1495,47 +1570,186 @@ function ExecutiveAnalyticsHub() {
   }, [trips, expenses, startDate, endDate, currentMetrics]);
   const expenseBreakdown = c.useMemo(() => {
     let fuel = 0, maint = 0, driver = 0, toll = 0, ops = 0, admin = 0;
-    const parseItemDate = (d) => {
-      if (!d) return "";
-      if (typeof d === "string") return d.split(/[T ]/)[0];
-      try {
-        return new Date(d).toISOString().split("T")[0];
-      } catch (e) {
-        return "";
-      }
-    };
-    const targetExpenses = startDate && endDate ? expenses.filter((e) => {
-      const d = parseItemDate(e.bill_date || e.date || e.created);
-      return !d || d >= startDate && d <= endDate;
-    }) : expenses;
-    targetExpenses.forEach((e) => {
-      const cat = (e.category || "").toLowerCase();
-      const sub = (e.subcategory || "").toLowerCase();
+    filteredExpenses.forEach((e) => {
+      const text = [e.category, e.subcategory, e.notes].filter(Boolean).join(" ").toLowerCase();
       const amt = Number(e.amount || 0);
-      if (cat.includes("fuel") || sub.includes("diesel")) fuel += amt;
-      else if (cat.includes("maint") || sub.includes("tyre") || sub.includes("repair") || sub.includes("oil")) maint += amt;
-      else if (cat.includes("driver") || sub.includes("allowance") || sub.includes("stay") || sub.includes("accommodation")) driver += amt;
-      else if (cat.includes("toll") || sub.includes("fastag")) toll += amt;
-      else if (cat.includes("operat") || sub.includes("weighbridge")) ops += amt;
+      if (/fuel|diesel|petrol|adblue/.test(text)) fuel += amt;
+      else if (/toll|fastag|nhai|border/.test(text)) toll += amt;
+      else if (/maint|tyre|tire|repair|oil|service|battery|workshop|spare/.test(text)) maint += amt;
+      else if (/driver|allowance|bata|bhatta|salary|stay|accommodation|advance|payroll/.test(text)) driver += amt;
+      else if (/operat|weighbridge|loading|unloading|hamali|pod|courier|broker|parking/.test(text)) ops += amt;
       else admin += amt;
     });
-    const total = fuel + maint + driver + toll + ops + admin || 1;
+    const rawTotal = fuel + maint + driver + toll + ops + admin;
+    const total = rawTotal || 1;
+    const circ = 238.76;
+    const slices = [
+      { key: "fuel", label: "Fuel & Diesel", amount: fuel, color: "#06b6d4", dotClass: "bg-cyan-400" },
+      { key: "toll", label: "Tolls & FASTag", amount: toll, color: "#a855f7", dotClass: "bg-purple-500" },
+      { key: "maint", label: "Maintenance & Tyres", amount: maint, color: "#f59e0b", dotClass: "bg-amber-500" },
+      { key: "driver", label: "Driver & Payroll", amount: driver, color: "#3b82f6", dotClass: "bg-blue-500" },
+      { key: "ops", label: "Trip Operational", amount: ops, color: "#ec4899", dotClass: "bg-pink-500" },
+      { key: "admin", label: "Admin / Other", amount: admin, color: "#64748b", dotClass: "bg-slate-400" }
+    ].map((s) => ({
+      ...s,
+      pct: (s.amount / total * 100).toFixed(1),
+      dash: rawTotal > 0 ? s.amount / total * circ : 0
+    }));
+    let accOffset = 0;
+    const donutSlices = slices.map((s) => {
+      const item = { ...s, offset: -accOffset };
+      accOffset += s.dash;
+      return item;
+    });
     return {
-      fuel,
-      maint,
-      driver,
-      toll,
-      ops,
-      admin,
-      total,
+      fuel, maint, driver, toll, ops, admin, total: rawTotal,
       fuelPct: (fuel / total * 100).toFixed(1),
       maintPct: (maint / total * 100).toFixed(1),
       driverPct: (driver / total * 100).toFixed(1),
       tollPct: (toll / total * 100).toFixed(1),
       opsPct: (ops / total * 100).toFixed(1),
-      adminPct: (admin / total * 100).toFixed(1)
+      adminPct: (admin / total * 100).toFixed(1),
+      donutSlices,
+      circ
     };
-  }, [expenses, startDate, endDate]);
+  }, [filteredExpenses]);
+  const revExpSeries = c.useMemo(() => {
+    const getBucket = (dateStr) => {
+      if (!dateStr) return "";
+      if (selectedView === "Monthly View") return dateStr.slice(0, 7);
+      if (selectedView === "Quarterly View") {
+        const y = dateStr.slice(0, 4);
+        const q = Math.floor((Number(dateStr.slice(5, 7)) - 1) / 3) + 1;
+        return `${y}-Q${q}`;
+      }
+      if (selectedView === "Weekly View") {
+        const dt = new Date(dateStr + "T00:00:00");
+        dt.setDate(dt.getDate() - dt.getDay());
+        return dt.toISOString().split("T")[0];
+      }
+      return dateStr;
+    };
+    const buckets = {};
+    filteredTrips.forEach((t) => {
+      const d = parseAnalyticsDate(t.start_date || t.date || t.created);
+      const b = getBucket(d);
+      if (!b) return;
+      if (!buckets[b]) buckets[b] = { label: b, rev: 0, exp: 0 };
+      if (t.status === "Completed" || t.status === "Delivered") {
+        buckets[b].rev += Number(t.revenue || 0);
+      }
+    });
+    filteredExpenses.forEach((e) => {
+      const d = parseAnalyticsDate(e.bill_date || e.date || e.created);
+      const b = getBucket(d);
+      if (!b) return;
+      if (!buckets[b]) buckets[b] = { label: b, rev: 0, exp: 0 };
+      buckets[b].exp += Number(e.amount || 0);
+    });
+    const list = Object.values(buckets).sort((a, b) => a.label.localeCompare(b.label)).slice(-20);
+    if (list.length === 0) return { points: [], revPath: "", revArea: "", expPath: "", expArea: "", labels: [] };
+    const maxVal = Math.max(1, ...list.map((p) => Math.max(p.rev, p.exp)));
+    const coords = list.map((p, idx) => {
+      const x = list.length === 1 ? 200 : Math.round(idx / (list.length - 1) * 400);
+      const yRev = Math.round(180 - p.rev / maxVal * 155);
+      const yExp = Math.round(180 - p.exp / maxVal * 155);
+      return { ...p, x, yRev, yExp };
+    });
+    const toPath = (key) => coords.map((pt, i) => (i === 0 ? "M" : "L") + pt.x + "," + pt[key]).join(" ");
+    const revPath = toPath("yRev");
+    const expPath = toPath("yExp");
+    const firstX = coords[0].x;
+    const lastX = coords[coords.length - 1].x;
+    const revArea = `${revPath} L${lastX},200 L${firstX},200 Z`;
+    const expArea = `${expPath} L${lastX},200 L${firstX},200 Z`;
+    const labels = coords.length <= 4 ? coords.map((c2) => c2.label) : [
+      coords[0].label,
+      coords[Math.floor(coords.length * 0.33)].label,
+      coords[Math.floor(coords.length * 0.66)].label,
+      coords[coords.length - 1].label
+    ];
+    return { points: coords, revPath, revArea, expPath, expArea, labels };
+  }, [filteredTrips, filteredExpenses, selectedView]);
+  const topOperations = c.useMemo(() => {
+    const drvMap = {};
+    filteredTrips.forEach((t) => {
+      const name = (t.driver_name || "").trim();
+      if (!name || name === "Temporary Driver") return;
+      if (!drvMap[name]) drvMap[name] = { name, trips: 0, revenue: 0 };
+      drvMap[name].trips += 1;
+      drvMap[name].revenue += Number(t.revenue || 0);
+    });
+    const topDriver = Object.values(drvMap).sort((a, b) => b.revenue - a.revenue || b.trips - a.trips)[0] || { name: fleetDrivers[0]?.name || "\u2014", trips: 0, revenue: 0 };
+    const topRouteObj = [...allRoutesData].sort((a, b) => b.revenue - a.revenue || b.trips - a.trips)[0] || null;
+    const delivered = filteredTrips.filter((t) => t.status === "Completed" || t.status === "Delivered").length;
+    const inTransit = filteredTrips.filter((t) => t.status === "In Transit" || t.status === "Dispatched").length;
+    const onTimePct = filteredTrips.length > 0 ? Math.round(delivered / filteredTrips.length * 100) : 0;
+    return { topDriver, topRouteObj, delivered, inTransit, onTimePct };
+  }, [filteredTrips, allRoutesData, fleetDrivers]);
+  const truckLeaderboard = c.useMemo(() => {
+    const map = {};
+    filteredTrips.forEach((t) => {
+      const num = (t.truck_number || "").trim() || "UNASSIGNED";
+      const key = num.replace(/\s+/g, "").toUpperCase();
+      if (!map[key]) map[key] = { truck: num, trips: 0, kms: 0, revenue: 0, expenses: 0 };
+      map[key].trips += 1;
+      map[key].kms += Number(t.distance_kms || 0);
+      if (t.status === "Completed" || t.status === "Delivered") map[key].revenue += Number(t.revenue || 0);
+      map[key].expenses += Number(t.total_expenses || 0);
+    });
+    filteredExpenses.forEach((e) => {
+      const num = (e.truck_number || "").trim();
+      if (!num) return;
+      const key = num.replace(/\s+/g, "").toUpperCase();
+      if (!map[key]) map[key] = { truck: num, trips: 0, kms: 0, revenue: 0, expenses: 0 };
+      map[key].expenses += Number(e.amount || 0);
+    });
+    return Object.values(map).map((r) => {
+      const profit = r.revenue - r.expenses;
+      const margin = r.revenue > 0 ? (profit / r.revenue * 100).toFixed(1) : "0.0";
+      return { ...r, profit, margin };
+    }).sort((a, b) => b.profit - a.profit).slice(0, 6);
+  }, [filteredTrips, filteredExpenses]);
+  const clientLeaderboard = c.useMemo(() => {
+    const map = {};
+    filteredTrips.forEach((t) => {
+      const name = t.client_name || "Direct Client";
+      if (!map[name]) map[name] = { client: name, trips: 0, kms: 0, revenue: 0, expenses: 0 };
+      map[name].trips += 1;
+      map[name].kms += Number(t.distance_kms || 0);
+      if (t.status === "Completed" || t.status === "Delivered") map[name].revenue += Number(t.revenue || 0);
+      map[name].expenses += Number(t.total_expenses || 0);
+    });
+    return Object.values(map).map((r) => {
+      const profit = r.revenue - r.expenses;
+      const margin = r.revenue > 0 ? (profit / r.revenue * 100).toFixed(1) : "0.0";
+      return { ...r, profit, margin };
+    }).sort((a, b) => b.revenue - a.revenue).slice(0, 6);
+  }, [filteredTrips]);
+  const podReadiness = c.useMemo(() => {
+    let verifiedCount = 0, uploadedCount = 0, pendingCount = 0, courieredCount = 0, deliveredHardcopyCount = 0;
+    let verifiedRev = 0, pendingRev = 0;
+    filteredTrips.forEach((t) => {
+      const rev = Number(t.revenue || 0);
+      const st = String(t.pod_status || "").toLowerCase();
+      const hc = String(t.pod_hardcopy_status || "").toLowerCase();
+      if (st === "verified") {
+        verifiedCount += 1;
+        verifiedRev += rev;
+      } else if (st === "uploaded") {
+        uploadedCount += 1;
+        pendingRev += rev;
+      } else {
+        pendingCount += 1;
+        pendingRev += rev;
+      }
+      if (hc.includes("delivered")) deliveredHardcopyCount += 1;
+      else if (t.pod_courier_awb || hc.includes("courier")) courieredCount += 1;
+    });
+    const totalRev = verifiedRev + pendingRev;
+    const verifiedPct = totalRev > 0 ? Math.round(verifiedRev / totalRev * 100) : 0;
+    return { verifiedCount, uploadedCount, pendingCount, courieredCount, deliveredHardcopyCount, verifiedRev, pendingRev, verifiedPct };
+  }, [filteredTrips]);
   const filteredRoutes = c.useMemo(() => {
     if (!searchQuery) return allRoutesData.slice(0, 5);
     return allRoutesData.filter(
@@ -1669,18 +1883,26 @@ function ExecutiveAnalyticsHub() {
 `;
                     csv += `Total Trips,${currentMetrics.trips}\r
 `;
-                    csv += `Total Distance (KM),${currentMetrics.kms}\r
+                    csv += `Total Distance (KM),${currentMetrics.kmsRaw}\r
+`;
+                    csv += `Revenue per KM,\u20B9${currentMetrics.revPerKm}\r
+`;
+                    csv += `Expense per KM,\u20B9${currentMetrics.expPerKm}\r
+`;
+                    csv += `Net Profit per KM,\u20B9${currentMetrics.profitPerKm}\r
 `;
                     csv += `Active Drivers,${currentMetrics.drivers}\r
 \r
 `;
-                    csv += "TRIP LOGS DISPATCH LEDGER\r\n";
-                    csv += "Trip ID,Date,Truck Number,Driver Name,Client,Route,Distance (KM),Revenue (INR),Status\r\n";
-                    trips.filter((t) => {
-                      const d = (t.start_date || t.date || "").split(/[T ]/)[0];
-                      return !d || d >= startDate && d <= endDate;
-                    }).forEach((t) => {
-                      csv += `"${t.trip_number || t.id}","${(t.start_date || "").split("T")[0]}","${t.truck_number}","${t.driver_name}","${t.client_name}","${t.route_name}",${t.distance_kms},${t.revenue},"${t.status}"\r
+                    csv += "EXPENSE BREAKDOWN\r\n";
+                    csv += "Category,Amount (INR),Share (%)\r\n";
+                    expenseBreakdown.donutSlices.forEach((s) => {
+                      csv += `"${s.label}",${s.amount},${s.pct}%\r\n`;
+                    });
+                    csv += "\r\nTRIP LOGS DISPATCH LEDGER\r\n";
+                    csv += "Trip ID,Date,Truck Number,Driver Name,Client,Route,Distance (KM),Revenue (INR),POD Status,Status\r\n";
+                    filteredTrips.forEach((t) => {
+                      csv += `"${t.trip_number || t.id}","${(t.start_date || "").split(/[T ]/)[0]}","${t.truck_number}","${t.driver_name}","${t.client_name}","${t.route_name}",${t.distance_kms},${t.revenue},"${t.pod_status || "Pending"}","${t.status}"\r
 `;
                     });
                     const encoded = encodeURI(csv);
@@ -1872,9 +2094,12 @@ function ExecutiveAnalyticsHub() {
           {
             type: "button",
             onClick: () => {
+              const now = /* @__PURE__ */ new Date();
+              const today = now.toISOString().split("T")[0];
+              const past = new Date(now.getTime() - 30 * 864e5).toISOString().split("T")[0];
               setSelectedRange("30D");
-              setStartDate("2024-03-01");
-              setEndDate("2024-03-31");
+              setStartDate(past);
+              setEndDate(today);
               setSelectedClient("all");
             },
             className: "px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer",
@@ -2326,23 +2551,13 @@ function ExecutiveAnalyticsHub() {
                 /* @__PURE__ */ _jsx("line", { x1: "0", y1: "80", x2: "400", y2: "80", stroke: "#1e293b", strokeDasharray: "3 3" }),
                 /* @__PURE__ */ _jsx("line", { x1: "0", y1: "120", x2: "400", y2: "120", stroke: "#1e293b", strokeDasharray: "3 3" }),
                 /* @__PURE__ */ _jsx("line", { x1: "0", y1: "160", x2: "400", y2: "160", stroke: "#1e293b", strokeDasharray: "3 3" }),
-                /* @__PURE__ */ _jsx("path", { d: "M0,130 C60,150 100,90 150,85 C200,80 230,120 280,70 C330,20 370,50 400,30 L400,200 L0,200 Z", fill: "url(#cyanRevGrad)" }),
-                /* @__PURE__ */ _jsx("path", { d: "M0,130 C60,150 100,90 150,85 C200,80 230,120 280,70 C330,20 370,50 400,30", fill: "none", stroke: "#06b6d4", strokeWidth: "3" }),
-                /* @__PURE__ */ _jsx("path", { d: "M0,145 C60,160 100,115 150,105 C200,98 230,135 280,95 C330,55 370,75 400,60 L400,200 L0,200 Z", fill: "url(#purpleExpGrad)" }),
-                /* @__PURE__ */ _jsx("path", { d: "M0,145 C60,160 100,115 150,105 C200,98 230,135 280,95 C330,55 370,75 400,60", fill: "none", stroke: "#a855f7", strokeWidth: "2.5" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "150", cy: "85", r: "4", fill: "#06b6d4" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "280", cy: "70", r: "4", fill: "#06b6d4" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "400", cy: "30", r: "4", fill: "#06b6d4" })
+                revExpSeries.revArea && /* @__PURE__ */ _jsx("path", { d: revExpSeries.revArea, fill: "url(#cyanRevGrad)" }),
+                revExpSeries.revPath && /* @__PURE__ */ _jsx("path", { d: revExpSeries.revPath, fill: "none", stroke: "#06b6d4", strokeWidth: "3" }),
+                revExpSeries.expArea && /* @__PURE__ */ _jsx("path", { d: revExpSeries.expArea, fill: "url(#purpleExpGrad)" }),
+                revExpSeries.expPath && /* @__PURE__ */ _jsx("path", { d: revExpSeries.expPath, fill: "none", stroke: "#a855f7", strokeWidth: "2.5" }),
+                revExpSeries.points.map((pt, idx) => /* @__PURE__ */ _jsx("circle", { cx: pt.x, cy: pt.yRev, r: "3.5", fill: "#06b6d4" }, "rev-" + idx))
               ] }),
-              /* @__PURE__ */ _jsxs("div", { className: "flex justify-between text-[10px] text-slate-500 font-mono mt-2", children: [
-                /* @__PURE__ */ _jsx("span", { children: "Mar 1" }),
-                /* @__PURE__ */ _jsx("span", { children: "Mar 5" }),
-                /* @__PURE__ */ _jsx("span", { children: "Mar 10" }),
-                /* @__PURE__ */ _jsx("span", { children: "Mar 15" }),
-                /* @__PURE__ */ _jsx("span", { children: "Mar 20" }),
-                /* @__PURE__ */ _jsx("span", { children: "Mar 25" }),
-                /* @__PURE__ */ _jsx("span", { children: "Mar 31" })
-              ] })
+              /* @__PURE__ */ _jsx("div", { className: "flex justify-between text-[10px] text-slate-500 font-mono mt-2", children: (revExpSeries.labels.length > 0 ? revExpSeries.labels : [startDate, endDate]).map((lbl, idx) => /* @__PURE__ */ _jsx("span", { children: lbl }, idx)) })
             ]
           }
         )
@@ -2385,70 +2600,69 @@ function ExecutiveAnalyticsHub() {
           ] })
         ] }) }),
         /* @__PURE__ */ _jsxs("div", { className: "w-full h-56 mt-3 relative flex flex-col justify-end", children: [
-          /* @__PURE__ */ _jsxs(
+          tripVolumeSeries.length > 0 && /* @__PURE__ */ _jsxs(
             "div",
             {
-              onClick: () => setDrilldownModal({
-                isOpen: true,
-                type: "manifest",
-                title: `Trip Manifest for March ${activeTooltipDay}, 2024`,
-                subtitle: `${tripVolumeData[activeTooltipDay - 1]} trips operated on this date across national highway corridors`,
-                data: { day: activeTooltipDay, trips: tripVolumeData[activeTooltipDay - 1], list: sampleTripsManifest }
-              }),
+              onClick: () => {
+                const idx = Math.min(Math.max(activeTooltipDay - 1, 0), tripVolumeSeries.length - 1);
+                const pt = tripVolumeSeries[idx];
+                setDrilldownModal({
+                  isOpen: true,
+                  type: "manifest",
+                  title: `Trip Manifest for ${pt?.label || "Selected Period"}`,
+                  subtitle: `${pt?.count || 0} trips operated in this bucket`,
+                  data: { day: activeTooltipDay, trips: pt?.count || 0, list: sampleTripsManifest }
+                });
+              },
               className: "absolute z-20 bg-slate-950/95 border border-blue-500/70 rounded-xl px-2.5 py-1.5 text-center shadow-2xl cursor-pointer hover:scale-105 transition-all duration-200",
               style: {
-                left: `${Math.min(Math.max(activeTooltipDay / 31 * 85, 5), 72)}%`,
-                top: "10%"
+                left: `${Math.min(Math.max((Math.min(activeTooltipDay, tripVolumeSeries.length) / Math.max(tripVolumeSeries.length, 1)) * 80, 5), 68)}%`,
+                top: "6%"
               },
-              title: "Click to view trips dispatched on this date",
+              title: "Click to view trips dispatched",
               children: [
-                /* @__PURE__ */ _jsxs("div", { className: "text-[10px] text-slate-400 font-mono", children: [
-                  "Mar ",
-                  activeTooltipDay,
-                  ", 2024"
-                ] }),
+                /* @__PURE__ */ _jsx("div", { className: "text-[10px] text-slate-400 font-mono truncate max-w-[110px]", children: tripVolumeSeries[Math.min(Math.max(activeTooltipDay - 1, 0), tripVolumeSeries.length - 1)]?.label || "" }),
                 /* @__PURE__ */ _jsxs("div", { className: "text-xs font-black text-cyan-400 font-mono", children: [
-                  tripVolumeData[activeTooltipDay - 1],
+                  tripVolumeSeries[Math.min(Math.max(activeTooltipDay - 1, 0), tripVolumeSeries.length - 1)]?.count || 0,
                   " trips \u{1F50D}"
                 ] })
               ]
             }
           ),
-          /* @__PURE__ */ _jsx("div", { className: "flex items-end justify-between h-44 gap-1 px-1", children: tripVolumeData.map((val, idx) => {
-            const day = idx + 1;
-            const isSelected = day === activeTooltipDay;
-            const heightPct = Math.round(val / 45 * 100);
-            return /* @__PURE__ */ _jsx(
-              "div",
-              {
-                onMouseEnter: () => setActiveTooltipDay(day),
-                onClick: () => setDrilldownModal({
-                  isOpen: true,
-                  type: "manifest",
-                  title: `Trip Manifest for March ${day}, 2024`,
-                  subtitle: `${val} trips operated on this date across national highway corridors`,
-                  data: { day, trips: val, list: sampleTripsManifest }
-                }),
-                className: "flex-1 flex flex-col items-center group cursor-pointer h-full justify-end",
-                children: /* @__PURE__ */ _jsx(
-                  "div",
-                  {
-                    className: `w-full rounded-t-sm transition-all duration-150 ${isSelected ? "bg-cyan-400 shadow-md shadow-cyan-500/50 scale-y-105" : "bg-blue-600 hover:bg-blue-400 opacity-80"}`,
-                    style: { height: `${heightPct}%` }
-                  }
-                )
-              },
-              day
-            );
-          }) }),
+          /* @__PURE__ */ _jsx("div", { className: "flex items-end justify-between h-44 gap-1 px-1", children: tripVolumeSeries.length === 0 ? /* @__PURE__ */ _jsx("div", { className: "w-full text-center text-xs text-slate-500 self-center", children: "No trips in selected range" }) : (() => {
+            const maxBar = Math.max(1, ...tripVolumeSeries.map((x) => x.count));
+            return tripVolumeSeries.map((pt, idx) => {
+              const barIdx = idx + 1;
+              const isSelected = barIdx === Math.min(activeTooltipDay, tripVolumeSeries.length);
+              const heightPct = Math.max(8, Math.round(pt.count / maxBar * 100));
+              return /* @__PURE__ */ _jsx(
+                "div",
+                {
+                  onMouseEnter: () => setActiveTooltipDay(barIdx),
+                  onClick: () => setDrilldownModal({
+                    isOpen: true,
+                    type: "manifest",
+                    title: `Trip Manifest: ${pt.label}`,
+                    subtitle: `${pt.count} trips operated`,
+                    data: { day: barIdx, trips: pt.count, list: sampleTripsManifest }
+                  }),
+                  className: "flex-1 flex flex-col items-center group cursor-pointer h-full justify-end",
+                  children: /* @__PURE__ */ _jsx(
+                    "div",
+                    {
+                      className: `w-full rounded-t-sm transition-all duration-150 ${isSelected ? "bg-cyan-400 shadow-md shadow-cyan-500/50 scale-y-105" : "bg-blue-600 hover:bg-blue-400 opacity-80"}`,
+                      style: { height: `${heightPct}%` }
+                    }
+                  )
+                },
+                pt.label + "-" + idx
+              );
+            });
+          })() }),
           /* @__PURE__ */ _jsxs("div", { className: "flex justify-between text-[10px] text-slate-500 font-mono mt-2 pt-1 border-t border-slate-800", children: [
-            /* @__PURE__ */ _jsx("span", { children: "Mar 1" }),
-            /* @__PURE__ */ _jsx("span", { children: "Mar 5" }),
-            /* @__PURE__ */ _jsx("span", { children: "Mar 10" }),
-            /* @__PURE__ */ _jsx("span", { children: "Mar 15" }),
-            /* @__PURE__ */ _jsx("span", { children: "Mar 20" }),
-            /* @__PURE__ */ _jsx("span", { children: "Mar 25" }),
-            /* @__PURE__ */ _jsx("span", { children: "Mar 31" })
+            /* @__PURE__ */ _jsx("span", { className: "truncate max-w-[90px]", children: tripVolumeSeries[0]?.label || startDate }),
+            /* @__PURE__ */ _jsx("span", { className: "truncate max-w-[90px]", children: tripVolumeSeries[Math.floor(tripVolumeSeries.length / 2)]?.label || "" }),
+            /* @__PURE__ */ _jsx("span", { className: "truncate max-w-[90px]", children: tripVolumeSeries[tripVolumeSeries.length - 1]?.label || endDate })
           ] })
         ] })
       ] }),
@@ -2458,7 +2672,7 @@ function ExecutiveAnalyticsHub() {
             /* @__PURE__ */ _jsx("span", { className: "text-purple-400 text-sm", children: "\u{1F369}" }),
             /* @__PURE__ */ _jsx("h3", { className: "font-bold text-white text-sm", children: "Expense Breakdown" })
           ] }),
-          /* @__PURE__ */ _jsx("span", { className: "text-[11px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800", children: "This Month \u2304" })
+          /* @__PURE__ */ _jsx("span", { className: "text-[11px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800", children: selectedRange || "Period" })
         ] }) }),
         /* @__PURE__ */ _jsx(
           "div",
@@ -2467,20 +2681,13 @@ function ExecutiveAnalyticsHub() {
               isOpen: true,
               type: "expenses",
               title: "Comprehensive Expense Center Audit",
-              subtitle: "Itemized Breakdown of Fuel, Tolls, Workshop Maintenance & Crew",
+              subtitle: `Itemized Breakdown of \u20B9${currentMetrics.expenses.toLocaleString("en-IN")} across ${filteredExpenses.length} vouchers`,
               data: null
             }),
             className: "flex flex-col items-center justify-center my-3 relative cursor-pointer group",
             title: "Click to view detailed itemized expenses",
             children: /* @__PURE__ */ _jsxs("div", { className: "w-32 h-32 relative flex items-center justify-center group-hover:scale-105 transition duration-200", children: [
-              /* @__PURE__ */ _jsxs("svg", { className: "w-full h-full transform -rotate-90", viewBox: "0 0 100 100", children: [
-                /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#06b6d4", strokeWidth: "16", strokeDasharray: "101 138", strokeDashoffset: "0" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#a855f7", strokeWidth: "16", strokeDasharray: "44 195", strokeDashoffset: "-101" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#f59e0b", strokeWidth: "16", strokeDasharray: "29 210", strokeDashoffset: "-145" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#3b82f6", strokeWidth: "16", strokeDasharray: "27 212", strokeDashoffset: "-174" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#ec4899", strokeWidth: "16", strokeDasharray: "20 219", strokeDashoffset: "-201" }),
-                /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#64748b", strokeWidth: "16", strokeDasharray: "17 222", strokeDashoffset: "-221" })
-              ] }),
+              /* @__PURE__ */ _jsx("svg", { className: "w-full h-full transform -rotate-90", viewBox: "0 0 100 100", children: expenseBreakdown.total === 0 ? /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: "#1e293b", strokeWidth: "16" }) : expenseBreakdown.donutSlices.map((sl) => sl.dash > 0 ? /* @__PURE__ */ _jsx("circle", { cx: "50", cy: "50", r: "38", fill: "none", stroke: sl.color, strokeWidth: "16", strokeDasharray: `${sl.dash.toFixed(2)} ${expenseBreakdown.circ.toFixed(2)}`, strokeDashoffset: `${sl.offset.toFixed(2)}` }, sl.key) : null) }),
               /* @__PURE__ */ _jsxs("div", { className: "absolute inset-0 flex flex-col items-center justify-center text-center", children: [
                 /* @__PURE__ */ _jsxs("span", { className: "text-xs font-black text-white font-mono", children: [
                   "\u20B9",
@@ -2491,133 +2698,34 @@ function ExecutiveAnalyticsHub() {
             ] })
           }
         ),
-        /* @__PURE__ */ _jsxs("div", { className: "space-y-1.5 text-[11px] pt-1 border-t border-slate-800", children: [
-          /* @__PURE__ */ _jsxs(
-            "div",
-            {
-              onClick: () => setDrilldownModal({
-                isOpen: true,
-                type: "expense_slice",
-                title: "Fuel Spend & Diesel Telematics Audit",
-                subtitle: '\u20B9{expenseBreakdown.fuel.toLocaleString("en-IN")} diesel fuel expenses',
-                data: { category: "Fuel", amount: expenseBreakdown.fuel, pct: expenseBreakdown.fuelPct + "%" }
-              }),
-              className: "flex justify-between items-center cursor-pointer p-1 rounded-lg hover:bg-slate-800/60 transition",
-              children: [
-                /* @__PURE__ */ _jsxs("span", { className: "flex items-center gap-1.5 text-slate-300", children: [
-                  /* @__PURE__ */ _jsx("span", { className: "w-2 h-2 rounded-full bg-cyan-400" }),
-                  " Fuel (",
-                  expenseBreakdown.fuelPct,
-                  "%)"
-                ] }),
-                /* @__PURE__ */ _jsxs("span", { className: "font-mono text-white font-bold", children: [
-                  "\u20B9",
-                  expenseBreakdown.fuel.toLocaleString("en-IN")
-                ] })
-              ]
-            }
-          ),
-          /* @__PURE__ */ _jsxs(
-            "div",
-            {
-              onClick: () => setDrilldownModal({
-                isOpen: true,
-                type: "expense_slice",
-                title: "FASTag & Electronic Toll Audit",
-                subtitle: '\u20B9{expenseBreakdown.toll.toLocaleString("en-IN")} paid across NHAI FASTag plazas',
-                data: { category: "Tolls", amount: expenseBreakdown.toll, pct: expenseBreakdown.tollPct + "%" }
-              }),
-              className: "flex justify-between items-center cursor-pointer p-1 rounded-lg hover:bg-slate-800/60 transition",
-              children: [
-                /* @__PURE__ */ _jsxs("span", { className: "flex items-center gap-1.5 text-slate-300", children: [
-                  /* @__PURE__ */ _jsx("span", { className: "w-2 h-2 rounded-full bg-purple-500" }),
-                  " Tolls (",
-                  expenseBreakdown.tollPct,
-                  "%)"
-                ] }),
-                /* @__PURE__ */ _jsxs("span", { className: "font-mono text-white font-bold", children: [
-                  "\u20B9",
-                  expenseBreakdown.toll.toLocaleString("en-IN")
-                ] })
-              ]
-            }
-          ),
-          /* @__PURE__ */ _jsxs(
-            "div",
-            {
-              onClick: () => setDrilldownModal({
-                isOpen: true,
-                type: "expense_slice",
-                title: "Fleet Workshop Maintenance & Spare Parts",
-                subtitle: '\u20B9{expenseBreakdown.maint.toLocaleString("en-IN")} incurred on tyre replacements & maintenance',
-                data: { category: "Maintenance", amount: expenseBreakdown.maint, pct: expenseBreakdown.maintPct + "%" }
-              }),
-              className: "flex justify-between items-center cursor-pointer p-1 rounded-lg hover:bg-slate-800/60 transition",
-              children: [
-                /* @__PURE__ */ _jsxs("span", { className: "flex items-center gap-1.5 text-slate-300", children: [
-                  /* @__PURE__ */ _jsx("span", { className: "w-2 h-2 rounded-full bg-amber-500" }),
-                  " Maintenance (",
-                  expenseBreakdown.maintPct,
-                  "%)"
-                ] }),
-                /* @__PURE__ */ _jsxs("span", { className: "font-mono text-white font-bold", children: [
-                  "\u20B9",
-                  expenseBreakdown.maint.toLocaleString("en-IN")
-                ] })
-              ]
-            }
-          ),
-          /* @__PURE__ */ _jsxs(
-            "div",
-            {
-              onClick: () => setDrilldownModal({
-                isOpen: true,
-                type: "expense_slice",
-                title: "Driver Salaries & Trip Bata Disbursements",
-                subtitle: "\u20B9236,620 disbursed to 10 drivers across 314 trips",
-                data: { category: "Driver Salary", amount: 236620, pct: "11.5%" }
-              }),
-              className: "flex justify-between items-center cursor-pointer p-1 rounded-lg hover:bg-slate-800/60 transition",
-              children: [
-                /* @__PURE__ */ _jsxs("span", { className: "flex items-center gap-1.5 text-slate-300", children: [
-                  /* @__PURE__ */ _jsx("span", { className: "w-2 h-2 rounded-full bg-blue-500" }),
-                  " Driver Allowance (",
-                  expenseBreakdown.driverPct,
-                  "%)"
-                ] }),
-                /* @__PURE__ */ _jsxs("span", { className: "font-mono text-white font-bold", children: [
-                  "\u20B9",
-                  expenseBreakdown.driver.toLocaleString("en-IN")
-                ] })
-              ]
-            }
-          ),
-          /* @__PURE__ */ _jsxs(
-            "div",
-            {
-              onClick: () => setDrilldownModal({
-                isOpen: true,
-                type: "expense_slice",
-                title: "Commercial Vehicle Insurance Premiums",
-                subtitle: "\u20B9173,860 monthly amortization for fleet comprehensive insurance",
-                data: { category: "Insurance", amount: 173860, pct: "8.4%" }
-              }),
-              className: "flex justify-between items-center cursor-pointer p-1 rounded-lg hover:bg-slate-800/60 transition",
-              children: [
-                /* @__PURE__ */ _jsxs("span", { className: "flex items-center gap-1.5 text-slate-300", children: [
-                  /* @__PURE__ */ _jsx("span", { className: "w-2 h-2 rounded-full bg-pink-500" }),
-                  " Operations (",
-                  expenseBreakdown.opsPct,
-                  "%)"
-                ] }),
-                /* @__PURE__ */ _jsxs("span", { className: "font-mono text-slate-400", children: [
-                  "\u20B9",
-                  expenseBreakdown.ops.toLocaleString("en-IN")
-                ] })
-              ]
-            }
-          )
-        ] })
+        /* @__PURE__ */ _jsx("div", { className: "space-y-1 text-[11px] pt-1 border-t border-slate-800", children: expenseBreakdown.donutSlices.map((sl) => /* @__PURE__ */ _jsxs(
+          "div",
+          {
+            onClick: () => setDrilldownModal({
+              isOpen: true,
+              type: "expense_slice",
+              title: `${sl.label} Audit`,
+              subtitle: `\u20B9${sl.amount.toLocaleString("en-IN")} (${sl.pct}% of period expenses)`,
+              data: { category: sl.label, amount: sl.amount, pct: sl.pct + "%" }
+            }),
+            className: "flex justify-between items-center cursor-pointer p-1 rounded-lg hover:bg-slate-800/60 transition",
+            children: [
+              /* @__PURE__ */ _jsxs("span", { className: "flex items-center gap-1.5 text-slate-300", children: [
+                /* @__PURE__ */ _jsx("span", { className: `w-2 h-2 rounded-full ${sl.dotClass}` }),
+                " ",
+                sl.label,
+                " (",
+                sl.pct,
+                "%)"
+              ] }),
+              /* @__PURE__ */ _jsxs("span", { className: "font-mono text-white font-bold", children: [
+                "\u20B9",
+                Math.round(sl.amount).toLocaleString("en-IN")
+              ] })
+            ]
+          },
+          sl.key
+        )) })
       ] }),
       /* @__PURE__ */ _jsxs("div", { className: "lg:col-span-2 bg-slate-900/90 border border-slate-800/80 rounded-2xl p-5 shadow-xl flex flex-col justify-between", children: [
         /* @__PURE__ */ _jsx("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3", children: /* @__PURE__ */ _jsxs("div", { className: "flex items-center gap-2", children: [
@@ -2631,17 +2739,17 @@ function ExecutiveAnalyticsHub() {
               onClick: () => setDrilldownModal({
                 isOpen: true,
                 type: "sla_delivery",
-                title: "On-Time Delivery SLA Audit: 100% Compliance",
-                subtitle: '{trips.filter(t => t.status === "Completed" || t.status === "Delivered").length} delivered on schedule; {trips.filter(t => t.status === "Scheduled" || t.status === "In Transit").length} scheduled dispatches',
+                title: `Delivery Completion Rate: ${topOperations.onTimePct}%`,
+                subtitle: `${topOperations.delivered} delivered out of ${filteredTrips.length} trips; ${topOperations.inTransit} currently in transit`,
                 data: null
               }),
               className: "cursor-pointer p-1.5 rounded-lg hover:bg-slate-850 transition",
               children: [
                 /* @__PURE__ */ _jsxs("div", { className: "flex justify-between items-center mb-1", children: [
-                  /* @__PURE__ */ _jsx("span", { className: "text-slate-400", children: "On-Time Delivery" }),
-                  /* @__PURE__ */ _jsx("span", { className: "font-bold text-emerald-400 font-mono", children: "100%" })
+                  /* @__PURE__ */ _jsx("span", { className: "text-slate-400", children: "Delivery Completion" }),
+                  /* @__PURE__ */ _jsxs("span", { className: "font-bold text-emerald-400 font-mono", children: [topOperations.onTimePct, "%"] })
                 ] }),
-                /* @__PURE__ */ _jsx("div", { className: "w-full bg-slate-950 h-2 rounded-full overflow-hidden", children: /* @__PURE__ */ _jsx("div", { className: "bg-emerald-500 h-full rounded-full", style: { width: "100%" } }) })
+                /* @__PURE__ */ _jsx("div", { className: "w-full bg-slate-950 h-2 rounded-full overflow-hidden", children: /* @__PURE__ */ _jsx("div", { className: "bg-emerald-500 h-full rounded-full", style: { width: `${topOperations.onTimePct}%` } }) })
               ]
             }
           ),
@@ -2651,7 +2759,7 @@ function ExecutiveAnalyticsHub() {
               onClick: () => setDrilldownModal({
                 isOpen: true,
                 type: "all_routes",
-                title: "Active Commercial Routes Master Ledger (12 Routes)",
+                title: `Active Commercial Routes (${allRoutesData.length} Corridors)`,
                 subtitle: "Consolidated performance across inter-state corridors",
                 data: allRoutesData
               }),
@@ -2661,7 +2769,7 @@ function ExecutiveAnalyticsHub() {
                   /* @__PURE__ */ _jsx("span", { className: "text-slate-400", children: "Active Routes" }),
                   /* @__PURE__ */ _jsx("span", { className: "font-bold text-blue-400 font-mono", children: allRoutesData.length })
                 ] }),
-                /* @__PURE__ */ _jsx("div", { className: "w-full bg-slate-950 h-2 rounded-full overflow-hidden", children: /* @__PURE__ */ _jsx("div", { className: "bg-blue-500 h-full rounded-full", style: { width: "75%" } }) })
+                /* @__PURE__ */ _jsx("div", { className: "w-full bg-slate-950 h-2 rounded-full overflow-hidden", children: /* @__PURE__ */ _jsx("div", { className: "bg-blue-500 h-full rounded-full", style: { width: `${Math.min(100, Math.max(10, allRoutesData.length * 10))}%` } }) })
               ]
             }
           ),
@@ -2671,29 +2779,33 @@ function ExecutiveAnalyticsHub() {
               onClick: () => setDrilldownModal({
                 isOpen: true,
                 type: "driver_detail",
-                title: 'Driver Profile & Performance: {fleetDrivers[0]?.name || "Vinod Kumar Rathod"} \u2B50',
-                subtitle: "Top performing driver: 4.38 km/l avg mileage, 100% on-time rate, 0 harsh braking events",
-                data: fleetDrivers[0]
+                title: `Top Driver: ${topOperations.topDriver.name} \u2B50`,
+                subtitle: `${topOperations.topDriver.trips} trips • \u20B9${topOperations.topDriver.revenue.toLocaleString("en-IN")} revenue in selected period`,
+                data: fleetDrivers.find((d) => d.name === topOperations.topDriver.name) || fleetDrivers[0]
               }),
               className: "p-2 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between cursor-pointer hover:border-amber-500/50 transition",
               children: [
-                /* @__PURE__ */ _jsxs("div", { children: [
+                /* @__PURE__ */ _jsxs("div", { className: "min-w-0", children: [
                   /* @__PURE__ */ _jsx("span", { className: "text-[10px] text-slate-500 block uppercase", children: "Top Driver" }),
-                  /* @__PURE__ */ _jsx("span", { className: "font-bold text-white text-xs", children: "Ravi Kumar" })
+                  /* @__PURE__ */ _jsx("span", { className: "font-bold text-white text-xs truncate block", children: topOperations.topDriver.name })
                 ] }),
-                /* @__PURE__ */ _jsx("span", { className: "text-amber-400 text-sm", children: "\u2B50" })
+                /* @__PURE__ */ _jsxs("span", { className: "text-[10px] font-mono text-amber-400 shrink-0", children: [topOperations.topDriver.trips, " trips \u2B50"] })
               ]
             }
           ),
-          /* @__PURE__ */ _jsxs("div", { className: "p-2 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between", children: [
+          /* @__PURE__ */ _jsxs("div", { className: "p-2 bg-slate-950 rounded-xl border border-slate-800 grid grid-cols-3 gap-1.5 text-center", children: [
             /* @__PURE__ */ _jsxs("div", { children: [
-              /* @__PURE__ */ _jsx("span", { className: "text-[10px] text-slate-500 block uppercase", children: "Avg Trip Distance" }),
-              /* @__PURE__ */ _jsxs("span", { className: "font-bold text-cyan-400 font-mono text-xs", children: [
-                currentMetrics.trips > 0 ? Math.round(Number(currentMetrics.kms) / currentMetrics.trips) : 150,
-                " km"
-              ] })
+              /* @__PURE__ */ _jsx("span", { className: "text-[9px] text-slate-500 block uppercase", children: "Rev / KM" }),
+              /* @__PURE__ */ _jsxs("span", { className: "font-bold text-cyan-400 font-mono text-[11px]", children: ["\u20B9", currentMetrics.revPerKm] })
             ] }),
-            /* @__PURE__ */ _jsx("span", { className: "text-xs text-slate-500", children: "Per Trip" })
+            /* @__PURE__ */ _jsxs("div", { children: [
+              /* @__PURE__ */ _jsx("span", { className: "text-[9px] text-slate-500 block uppercase", children: "Exp / KM" }),
+              /* @__PURE__ */ _jsxs("span", { className: "font-bold text-purple-400 font-mono text-[11px]", children: ["\u20B9", currentMetrics.expPerKm] })
+            ] }),
+            /* @__PURE__ */ _jsxs("div", { children: [
+              /* @__PURE__ */ _jsx("span", { className: "text-[9px] text-slate-500 block uppercase", children: "Net / KM" }),
+              /* @__PURE__ */ _jsxs("span", { className: `font-bold font-mono text-[11px] ${Number(currentMetrics.profitPerKm) >= 0 ? "text-emerald-400" : "text-rose-400"}`, children: ["\u20B9", currentMetrics.profitPerKm] })
+            ] })
           ] }),
           /* @__PURE__ */ _jsxs("div", { className: "pt-1 flex flex-col gap-1.5 text-[11px]", children: [
             /* @__PURE__ */ _jsxs(
@@ -2702,14 +2814,14 @@ function ExecutiveAnalyticsHub() {
                 onClick: () => setDrilldownModal({
                   isOpen: true,
                   type: "route",
-                  title: 'Corridor Analysis: {allRoutesData[0]?.route || "Hyderabad \u2794 Warangal"} \u{1F3C6}',
-                  subtitle: "Top Revenue Generator: 48 Trips, \u20B9612,400 Revenue, 12.4% Net Margin",
-                  data: allRoutesData[0]
+                  title: `Corridor Analysis: ${topOperations.topRouteObj?.route || "No Route"} \u{1F3C6}`,
+                  subtitle: topOperations.topRouteObj ? `${topOperations.topRouteObj.trips} Trips, \u20B9${topOperations.topRouteObj.revenue.toLocaleString("en-IN")} Revenue` : "No route data",
+                  data: topOperations.topRouteObj
                 }),
-                className: "flex justify-between items-center cursor-pointer p-1 rounded hover:bg-slate-800/60 transition",
+                className: "flex justify-between items-center cursor-pointer p-1 rounded hover:bg-slate-800/60 transition gap-2",
                 children: [
-                  /* @__PURE__ */ _jsx("span", { className: "text-slate-400", children: "Top Route:" }),
-                  /* @__PURE__ */ _jsx("span", { className: "font-bold text-white", children: "Delhi \u2794 Mumbai \u{1F3C6}" })
+                  /* @__PURE__ */ _jsx("span", { className: "text-slate-400 shrink-0", children: "Top Route:" }),
+                  /* @__PURE__ */ _jsx("span", { className: "font-bold text-white truncate", children: topOperations.topRouteObj?.route || "\u2014" })
                 ]
               }
             ),
@@ -2725,9 +2837,9 @@ function ExecutiveAnalyticsHub() {
                 }),
                 className: "flex justify-between items-center cursor-pointer p-1 rounded hover:bg-slate-800/60 transition",
                 children: [
-                  /* @__PURE__ */ _jsx("span", { className: "text-slate-400", children: "Delayed Trips:" }),
-                  /* @__PURE__ */ _jsxs("span", { className: "px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold", children: [
-                    trips.filter((t) => t.status === "In Transit").length,
+                  /* @__PURE__ */ _jsx("span", { className: "text-slate-400", children: "In Transit:" }),
+                  /* @__PURE__ */ _jsxs("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold", children: [
+                    topOperations.inTransit,
                     " In Transit"
                   ] })
                 ]
@@ -2756,6 +2868,84 @@ function ExecutiveAnalyticsHub() {
             )
           ] })
         ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ _jsxs("div", { className: "bg-slate-900/90 border border-slate-800/80 rounded-2xl p-5 shadow-xl space-y-3", children: [
+      /* @__PURE__ */ _jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3", children: [
+        /* @__PURE__ */ _jsxs("div", { className: "flex items-center gap-2", children: [
+          /* @__PURE__ */ _jsx("span", { className: "text-emerald-400 text-sm", children: "\u{1F4C4}" }),
+          /* @__PURE__ */ _jsx("h3", { className: "font-bold text-white text-sm", children: "POD & Billing Readiness Snapshot" }),
+          /* @__PURE__ */ _jsxs("span", { className: "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30", children: [podReadiness.verifiedPct, "% Revenue Verified"] })
+        ] }),
+        /* @__PURE__ */ _jsxs("div", { className: "text-xs font-mono text-slate-300", children: [
+          "Verified: ",
+          /* @__PURE__ */ _jsxs("span", { className: "text-emerald-400 font-bold", children: ["\u20B9", podReadiness.verifiedRev.toLocaleString("en-IN")] }),
+          " \u2022 Pending POD: ",
+          /* @__PURE__ */ _jsxs("span", { className: "text-amber-400 font-bold", children: ["\u20B9", podReadiness.pendingRev.toLocaleString("en-IN")] })
+        ] })
+      ] }),
+      /* @__PURE__ */ _jsx("div", { className: "w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800", children: /* @__PURE__ */ _jsx("div", { className: "h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-300", style: { width: `${podReadiness.verifiedPct}%` } }) }),
+      /* @__PURE__ */ _jsx("div", { className: "grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs", children: [
+        { label: "POD Verified", val: podReadiness.verifiedCount, cls: "text-emerald-400" },
+        { label: "POD Uploaded", val: podReadiness.uploadedCount, cls: "text-blue-400" },
+        { label: "POD Pending", val: podReadiness.pendingCount, cls: "text-amber-400" },
+        { label: "Courier In Transit", val: podReadiness.courieredCount, cls: "text-cyan-300" },
+        { label: "Hardcopy Delivered", val: podReadiness.deliveredHardcopyCount, cls: "text-indigo-300" }
+      ].map((p) => /* @__PURE__ */ _jsxs("div", { className: "p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between", children: [
+        /* @__PURE__ */ _jsx("span", { className: "text-[10px] font-bold uppercase text-slate-400", children: p.label }),
+        /* @__PURE__ */ _jsx("span", { className: `font-mono font-black text-sm ${p.cls}`, children: p.val })
+      ] }, p.label)) })
+    ] }),
+    /* @__PURE__ */ _jsxs("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-5", children: [
+      /* @__PURE__ */ _jsxs("div", { className: "bg-slate-900/90 border border-slate-800/80 rounded-2xl p-5 shadow-xl", children: [
+        /* @__PURE__ */ _jsxs("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3 mb-3", children: [
+          /* @__PURE__ */ _jsxs("div", { className: "flex items-center gap-2", children: [
+            /* @__PURE__ */ _jsx("span", { className: "text-cyan-400 text-sm", children: "\u{1F69B}" }),
+            /* @__PURE__ */ _jsx("h3", { className: "font-bold text-white text-sm", children: "Truck-by-Truck P&L Leaderboard" })
+          ] }),
+          /* @__PURE__ */ _jsxs("span", { className: "text-[10px] text-slate-400 font-mono", children: ["Top ", truckLeaderboard.length] })
+        ] }),
+        /* @__PURE__ */ _jsx("div", { className: "overflow-x-auto", children: /* @__PURE__ */ _jsxs("table", { className: "w-full text-xs text-left", children: [
+          /* @__PURE__ */ _jsx("thead", { className: "text-[10px] uppercase text-slate-500 border-b border-slate-800", children: /* @__PURE__ */ _jsxs("tr", { children: [
+            /* @__PURE__ */ _jsx("th", { className: "py-2 pr-2", children: "Truck" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 px-2 text-right", children: "Trips" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 px-2 text-right", children: "Revenue" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 px-2 text-right", children: "Expenses" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 pl-2 text-right", children: "Net P&L" })
+          ] }) }),
+          /* @__PURE__ */ _jsx("tbody", { className: "divide-y divide-slate-800/60", children: truckLeaderboard.length === 0 ? /* @__PURE__ */ _jsx("tr", { children: /* @__PURE__ */ _jsx("td", { colSpan: 5, className: "py-6 text-center text-slate-500", children: "No truck records in selected range." }) }) : truckLeaderboard.map((tr) => /* @__PURE__ */ _jsxs("tr", { className: "hover:bg-slate-800/40", children: [
+            /* @__PURE__ */ _jsx("td", { className: "py-2 pr-2 font-mono font-bold text-white", children: tr.truck }),
+            /* @__PURE__ */ _jsx("td", { className: "py-2 px-2 text-right font-mono text-slate-300", children: tr.trips }),
+            /* @__PURE__ */ _jsxs("td", { className: "py-2 px-2 text-right font-mono text-emerald-400", children: ["\u20B9", Math.round(tr.revenue).toLocaleString("en-IN")] }),
+            /* @__PURE__ */ _jsxs("td", { className: "py-2 px-2 text-right font-mono text-slate-300", children: ["\u20B9", Math.round(tr.expenses).toLocaleString("en-IN")] }),
+            /* @__PURE__ */ _jsxs("td", { className: `py-2 pl-2 text-right font-mono font-bold ${tr.profit >= 0 ? "text-cyan-300" : "text-rose-400"}`, children: ["\u20B9", Math.round(tr.profit).toLocaleString("en-IN"), " (", tr.margin, "%)"] })
+          ] }, tr.truck)) })
+        ] }) })
+      ] }),
+      /* @__PURE__ */ _jsxs("div", { className: "bg-slate-900/90 border border-slate-800/80 rounded-2xl p-5 shadow-xl", children: [
+        /* @__PURE__ */ _jsxs("div", { className: "flex items-center justify-between border-b border-slate-800 pb-3 mb-3", children: [
+          /* @__PURE__ */ _jsxs("div", { className: "flex items-center gap-2", children: [
+            /* @__PURE__ */ _jsx("span", { className: "text-amber-400 text-sm", children: "\u{1F3E2}" }),
+            /* @__PURE__ */ _jsx("h3", { className: "font-bold text-white text-sm", children: "Client-by-Client P&L Leaderboard" })
+          ] }),
+          /* @__PURE__ */ _jsxs("span", { className: "text-[10px] text-slate-400 font-mono", children: ["Top ", clientLeaderboard.length] })
+        ] }),
+        /* @__PURE__ */ _jsx("div", { className: "overflow-x-auto", children: /* @__PURE__ */ _jsxs("table", { className: "w-full text-xs text-left", children: [
+          /* @__PURE__ */ _jsx("thead", { className: "text-[10px] uppercase text-slate-500 border-b border-slate-800", children: /* @__PURE__ */ _jsxs("tr", { children: [
+            /* @__PURE__ */ _jsx("th", { className: "py-2 pr-2", children: "Client" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 px-2 text-right", children: "Trips" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 px-2 text-right", children: "Revenue" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 px-2 text-right", children: "Expenses" }),
+            /* @__PURE__ */ _jsx("th", { className: "py-2 pl-2 text-right", children: "Net P&L" })
+          ] }) }),
+          /* @__PURE__ */ _jsx("tbody", { className: "divide-y divide-slate-800/60", children: clientLeaderboard.length === 0 ? /* @__PURE__ */ _jsx("tr", { children: /* @__PURE__ */ _jsx("td", { colSpan: 5, className: "py-6 text-center text-slate-500", children: "No client records in selected range." }) }) : clientLeaderboard.map((cl) => /* @__PURE__ */ _jsxs("tr", { className: "hover:bg-slate-800/40", children: [
+            /* @__PURE__ */ _jsx("td", { className: "py-2 pr-2 font-semibold text-white truncate max-w-[140px]", children: cl.client }),
+            /* @__PURE__ */ _jsx("td", { className: "py-2 px-2 text-right font-mono text-slate-300", children: cl.trips }),
+            /* @__PURE__ */ _jsxs("td", { className: "py-2 px-2 text-right font-mono text-emerald-400", children: ["\u20B9", Math.round(cl.revenue).toLocaleString("en-IN")] }),
+            /* @__PURE__ */ _jsxs("td", { className: "py-2 px-2 text-right font-mono text-slate-300", children: ["\u20B9", Math.round(cl.expenses).toLocaleString("en-IN")] }),
+            /* @__PURE__ */ _jsxs("td", { className: `py-2 pl-2 text-right font-mono font-bold ${cl.profit >= 0 ? "text-cyan-300" : "text-rose-400"}`, children: ["\u20B9", Math.round(cl.profit).toLocaleString("en-IN"), " (", cl.margin, "%)"] })
+          ] }, cl.client)) })
+        ] }) })
       ] })
     ] }),
     /* @__PURE__ */ _jsxs("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-5", children: [
