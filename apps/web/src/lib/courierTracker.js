@@ -25,6 +25,18 @@ export function getCourierTrackingUrl(courierName, trackingNo) {
   if (name.includes('professional')) {
     return `https://www.tpcindia.com/`;
   }
+  if (name.includes('xpressbees')) {
+    return `https://www.xpressbees.com/shipment/tracking?awbNo=${cleanNo}`;
+  }
+  if (name.includes('ekart')) {
+    return `https://ekartlogistics.com/track/${cleanNo}`;
+  }
+  if (name.includes('shadowfax')) {
+    return `https://tracker.shadowfax.in/#/track/${cleanNo}`;
+  }
+  if (name.includes('shiprocket')) {
+    return `https://shiprocket.co/tracking/${cleanNo}`;
+  }
   return `https://www.google.com/search?q=${encodeURIComponent((courierName || 'Courier') + ' tracking ' + trackingNo)}`;
 }
 

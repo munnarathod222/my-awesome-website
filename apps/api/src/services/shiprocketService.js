@@ -183,8 +183,11 @@ function formatShiprocketDate(d = new Date()) {
 
 export async function bookPodShipment({
   orderId,
+  existingOrderId = null,
+  existingShipmentId = null,
   pickupLocation,
   recipient = {},
+  tripSummary = {},
   weight = 0.25,
   length = 25,
   breadth = 18,
@@ -195,75 +198,105 @@ export async function bookPodShipment({
   const cfg = getShiprocketConfig();
   const chosenPickup = String(pickupLocation || cfg.pickupLocation || 'Primary').trim();
 
-  const fullName = String(recipient.attention_to || recipient.contact_person || recipient.company_name || 'Billing Desk').trim();
-  const nameParts = fullName.split(/\s+/);
-  const firstName = nameParts[0] || 'Billing';
-  const lastName = nameParts.slice(1).join(' ') || 'Desk';
-
-  const addrLine1 = String(recipient.address_line1 || recipient.address || `${recipient.company_name || 'Client'} Office`).trim();
-  const safeAddr = addrLine1.length < 5 ? `${addrLine1}, Billing Desk` : addrLine1;
-
-  const orderPayload = {
-    order_id: orderId,
-    order_date: formatShiprocketDate(),
-    pickup_location: chosenPickup,
-    comment: notes ? String(notes).slice(0, 200) : 'Original POD & Lorry Receipt Documents',
-    billing_customer_name: firstName,
-    billing_last_name: lastName,
-    billing_address: safeAddr,
-    billing_address_2: String(recipient.address_line2 || '').trim(),
-    billing_city: String(recipient.city || 'Hyderabad').trim(),
-    billing_pincode: String(recipient.pincode || '').replace(/\D/g, '').slice(0, 6),
-    billing_state: String(recipient.state || 'Telangana').trim(),
-    billing_country: 'India',
-    billing_email: String(recipient.email || 'dispatch@jaibhavanicargo.com').trim(),
-    billing_phone: sanitizePhone(recipient.phone),
-    shipping_is_billing: true,
-    order_items: [
-      {
-        name: 'Original POD & Lorry Receipt Packet',
-        sku: 'JBC-POD-DOC',
-        units: 1,
-        selling_price: '100',
-        discount: '',
-        tax: '',
-        hsn: 4901
-      }
-    ],
-    payment_method: 'Prepaid',
-    sub_total: 100,
-    length: Number(length) || 25,
-    breadth: Number(breadth) || 18,
-    height: Number(height) || 2,
-    weight: Math.max(0.1, Number(weight) || 0.25)
-  };
-
-  if (orderPayload.billing_pincode.length !== 6) {
-    throw new Error('Recipient 6-digit pincode is required to book via Shiprocket.');
-  }
-
-  // 1. Create Adhoc Order
-  const orderRes = await shiprocketRequest('/orders/create/adhoc', {
-    method: 'POST',
-    body: orderPayload
-  });
-
-  const srOrderId = orderRes.order_id;
-  const shipmentId = orderRes.shipment_id;
+  let srOrderId = existingOrderId ? String(existingOrderId).trim() : '';
+  let shipmentId = existingShipmentId ? String(existingShipmentId).trim() : '';
 
   if (!shipmentId) {
-    throw new Error(`Shiprocket order created (${srOrderId || 'unknown'}) but no shipment_id returned.`);
+    const fullName = String(recipient.attention_to || recipient.contact_person || recipient.company_name || 'Billing Desk').trim();
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts[0] || 'Billing';
+    const lastName = nameParts.slice(1).join(' ') || 'Desk';
+
+    const addrLine1 = String(recipient.address_line1 || recipient.address || `${recipient.company_name || 'Client'} Office`).trim();
+    const safeAddr = addrLine1.length < 5 ? `${addrLine1}, Billing Desk` : addrLine1;
+
+    const itemNameParts = [
+      tripSummary.tripRef ? `POD ${tripSummary.tripRef}` : 'Original POD',
+      tripSummary.truckNumber ? `Truck ${tripSummary.truckNumber}` : '',
+      tripSummary.tripDate ? `Dt ${tripSummary.tripDate}` : '',
+      tripSummary.lrNumber ? `LR ${tripSummary.lrNumber}` : ''
+    ].filter(Boolean);
+    const itemName = itemNameParts.join(' | ').slice(0, 180) || 'Original POD & Lorry Receipt Packet';
+    const itemSku = String(tripSummary.lrNumber || tripSummary.tripRef || 'JBC-POD-DOC').slice(0, 45);
+    const commentParts = [
+      tripSummary.truckNumber ? `Truck: ${tripSummary.truckNumber}` : '',
+      tripSummary.tripDate ? `Trip Date: ${tripSummary.tripDate}` : '',
+      tripSummary.lrNumber ? `LR: ${tripSummary.lrNumber}` : '',
+      tripSummary.route ? `Route: ${tripSummary.route}` : '',
+      tripSummary.clientName ? `Client: ${tripSummary.clientName}` : '',
+      notes ? String(notes).trim() : ''
+    ].filter(Boolean);
+    const commentStr = commentParts.join(' | ').slice(0, 200) || 'Original POD & Lorry Receipt Documents';
+
+    const orderPayload = {
+      order_id: orderId,
+      order_date: formatShiprocketDate(),
+      pickup_location: chosenPickup,
+      comment: commentStr,
+      billing_customer_name: firstName,
+      billing_last_name: lastName,
+      billing_address: safeAddr,
+      billing_address_2: String(recipient.address_line2 || '').trim(),
+      billing_city: String(recipient.city || 'Hyderabad').trim(),
+      billing_pincode: String(recipient.pincode || '').replace(/\D/g, '').slice(0, 6),
+      billing_state: String(recipient.state || 'Telangana').trim(),
+      billing_country: 'India',
+      billing_email: String(recipient.email || 'dispatch@jaibhavanicargo.com').trim(),
+      billing_phone: sanitizePhone(recipient.phone),
+      shipping_is_billing: true,
+      order_items: [
+        {
+          name: itemName,
+          sku: itemSku,
+          units: 1,
+          selling_price: '100',
+          discount: '',
+          tax: '',
+          hsn: 4901
+        }
+      ],
+      payment_method: 'Prepaid',
+      sub_total: 100,
+      length: Number(length) || 25,
+      breadth: Number(breadth) || 18,
+      height: Number(height) || 2,
+      weight: Math.max(0.1, Number(weight) || 0.25)
+    };
+
+    if (orderPayload.billing_pincode.length !== 6) {
+      throw new Error('Recipient 6-digit pincode is required to book via Shiprocket.');
+    }
+
+    // 1. Create Adhoc Order
+    const orderRes = await shiprocketRequest('/orders/create/adhoc', {
+      method: 'POST',
+      body: orderPayload
+    });
+
+    srOrderId = orderRes.order_id ? String(orderRes.order_id) : '';
+    shipmentId = orderRes.shipment_id ? String(orderRes.shipment_id) : '';
+
+    if (!shipmentId) {
+      throw new Error(`Shiprocket order created (${srOrderId || 'unknown'}) but no shipment_id returned.`);
+    }
   }
 
   // 2. Assign AWB
-  const awbPayload = { shipment_id: shipmentId };
+  const awbPayload = { shipment_id: Number(shipmentId) || shipmentId };
   if (courierCompanyId) {
     awbPayload.courier_id = Number(courierCompanyId);
   }
-  const awbRes = await shiprocketRequest('/courier/assign/awb', {
-    method: 'POST',
-    body: awbPayload
-  });
+  let awbRes;
+  try {
+    awbRes = await shiprocketRequest('/courier/assign/awb', {
+      method: 'POST',
+      body: awbPayload
+    });
+  } catch (awbErr) {
+    awbErr.shiprocketOrderId = srOrderId;
+    awbErr.shiprocketShipmentId = shipmentId;
+    throw awbErr;
+  }
 
   const awbData = awbRes?.response?.data || awbRes?.data || {};
   const awbCode = awbData.awb_code || '';
@@ -271,7 +304,16 @@ export async function bookPodShipment({
   const assignedCourierId = awbData.courier_company_id || courierCompanyId || null;
 
   if (!awbCode) {
-    throw new Error(awbRes?.message || 'Shiprocket failed to assign an AWB number.');
+    const detailedErr =
+      awbData.awb_assign_error ||
+      awbRes?.response?.data?.awb_assign_error ||
+      awbRes?.message ||
+      (awbRes?.errors ? JSON.stringify(awbRes.errors) : '') ||
+      'Shiprocket failed to assign an AWB number.';
+    const err = new Error(detailedErr);
+    err.shiprocketOrderId = srOrderId;
+    err.shiprocketShipmentId = shipmentId;
+    throw err;
   }
 
   // 3. Schedule Pickup (best-effort)
@@ -280,7 +322,7 @@ export async function bookPodShipment({
   try {
     await shiprocketRequest('/courier/generate/pickup', {
       method: 'POST',
-      body: { shipment_id: [shipmentId] }
+      body: { shipment_id: [Number(shipmentId) || shipmentId] }
     });
     pickupScheduled = true;
   } catch (err) {
@@ -291,11 +333,7 @@ export async function bookPodShipment({
   // 4. Generate Label PDF URL (best-effort)
   let labelUrl = '';
   try {
-    const labelRes = await shiprocketRequest('/courier/generate/label', {
-      method: 'POST',
-      body: { shipment_id: [shipmentId] }
-    });
-    labelUrl = labelRes.label_url || '';
+    labelUrl = await generateLabelByShipmentId(shipmentId);
   } catch (err) {
     logger.warn(`[Shiprocket] Label generation notice for shipment ${shipmentId}: ${err.message}`);
   }
@@ -310,6 +348,34 @@ export async function bookPodShipment({
     pickup_scheduled: pickupScheduled,
     pickup_warning: pickupWarning
   };
+}
+
+export async function generateLabelByShipmentId(shipmentId) {
+  const cleanId = Number(shipmentId) || String(shipmentId || '').trim();
+  if (!cleanId) {
+    throw new Error('shipment_id is required to generate a Shiprocket label.');
+  }
+  const labelRes = await shiprocketRequest('/courier/generate/label', {
+    method: 'POST',
+    body: { shipment_id: [cleanId] }
+  });
+  if (!labelRes.label_url) {
+    throw new Error(labelRes.message || 'Shiprocket did not return a label URL.');
+  }
+  return labelRes.label_url;
+}
+
+export async function cancelShiprocketOrder(orderIds) {
+  const ids = (Array.isArray(orderIds) ? orderIds : [orderIds])
+    .map(id => Number(id) || String(id || '').trim())
+    .filter(Boolean);
+  if (ids.length === 0) {
+    throw new Error('order_id is required to cancel a Shiprocket booking.');
+  }
+  return shiprocketRequest('/orders/cancel', {
+    method: 'POST',
+    body: { ids }
+  });
 }
 
 export async function trackByAwb(awb) {

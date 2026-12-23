@@ -39,7 +39,11 @@ function getCourierTrackingUrl(partner, awb) {
   if (p.includes("DELHIVERY")) return "https://www.delhivery.com/track/package/" + encodeURIComponent(clean);
   if (p.includes("SPEED POST") || p.includes("POST")) return "https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx";
   if (p.includes("PROFESSIONAL")) return "https://www.tpcindia.com/track.aspx?awb=" + encodeURIComponent(clean);
-  return null;
+  if (p.includes("XPRESSBEES")) return "https://www.xpressbees.com/shipment/tracking?awbNo=" + encodeURIComponent(clean);
+  if (p.includes("EKART")) return "https://ekartlogistics.com/track/" + encodeURIComponent(clean);
+  if (p.includes("SHADOWFAX")) return "https://tracker.shadowfax.in/#/track/" + encodeURIComponent(clean);
+  if (p.includes("SHIPROCKET")) return "https://shiprocket.co/tracking/" + encodeURIComponent(clean);
+  return "https://shiprocket.co/tracking/" + encodeURIComponent(clean);
 }
 
 function getPodCourierInfo(trip, isRequired = true) {
@@ -167,6 +171,11 @@ function LorryReceiptsPodHubPage() {
   const [srSelectedCourierId, setSrSelectedCourierId] = useState(null);
   const [srBookedLabelUrl, setSrBookedLabelUrl] = useState("");
   const [srError, setSrError] = useState("");
+  const [srLoadingLabel, setSrLoadingLabel] = useState(false);
+  const [srCancelling, setSrCancelling] = useState(false);
+  const [liveTrackTrip, setLiveTrackTrip] = useState(null);
+  const [liveTrackData, setLiveTrackData] = useState(null);
+  const [liveTrackLoading, setLiveTrackLoading] = useState(false);
   const [courierFilter, setCourierFilter] = useState("all");
   const [courierAddresses, setCourierAddresses] = useState([]);
   const [selectedCourierAddressId, setSelectedCourierAddressId] = useState("");
@@ -1089,6 +1098,88 @@ function LorryReceiptsPodHubPage() {
     }
   };
 
+  const handlePrintShiprocketLabel = async (tripObj, cachedUrl) => {
+    const url = cachedUrl || tripObj?.shiprocket_label_url;
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (!tripObj?.shiprocket_shipment_id) {
+      toast.error("No Shiprocket shipment ID found for this trip.");
+      return;
+    }
+    setSrLoadingLabel(true);
+    try {
+      const res = await fetch("/api/pod-courier/label", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tripId: tripObj.id, shipmentId: tripObj.shiprocket_shipment_id })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.label_url) {
+        throw new Error(data.error || "Failed to generate Shiprocket label PDF");
+      }
+      setSrBookedLabelUrl(data.label_url);
+      setTrips(prev => prev.map(t => t.id === tripObj.id ? { ...t, shiprocket_label_url: data.label_url } : t));
+      window.open(data.label_url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast.error(err.message || "Could not open Shiprocket label");
+    } finally {
+      setSrLoadingLabel(false);
+    }
+  };
+
+  const handleCancelShiprocket = async () => {
+    if (!courierModalTrip?.shiprocket_order_id) return;
+    if (!window.confirm("Cancel this Shiprocket booking (Order #" + courierModalTrip.shiprocket_order_id + ")? Only cancel before courier pickup.")) return;
+    setSrCancelling(true);
+    setSrError("");
+    try {
+      const res = await fetch("/api/pod-courier/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tripId: courierModalTrip.id, orderId: courierModalTrip.shiprocket_order_id })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to cancel Shiprocket booking");
+      }
+      if (data.clearPatch) {
+        setTrips(prev => prev.map(t => t.id === courierModalTrip.id ? { ...t, ...data.clearPatch } : t));
+        setCourierModalTrip(prev => prev ? { ...prev, ...data.clearPatch } : prev);
+      }
+      setCourierForm(prev => ({ ...prev, awb: "", isDelivered: false }));
+      setSrBookedLabelUrl("");
+      toast.success("Shiprocket booking cancelled.");
+    } catch (err) {
+      setSrError(err.message || "Cancel failed");
+      toast.error(err.message || "Cancel failed");
+    } finally {
+      setSrCancelling(false);
+    }
+  };
+
+  const handleOpenLiveTrack = async (tripObj) => {
+    const awb = tripObj?.shiprocket_awb || tripObj?.pod_courier_awb;
+    if (!awb) return;
+    setLiveTrackTrip(tripObj);
+    setLiveTrackData(null);
+    setLiveTrackLoading(true);
+    try {
+      const res = await fetch("/api/pod-courier/track/" + encodeURIComponent(awb));
+      const data = await res.json();
+      if (res.ok && data.success && data.tracking) {
+        setLiveTrackData(data.tracking);
+      } else {
+        setLiveTrackData({ error: data.error || "No live scans available yet." });
+      }
+    } catch (err) {
+      setLiveTrackData({ error: err.message || "Tracking lookup failed." });
+    } finally {
+      setLiveTrackLoading(false);
+    }
+  };
+
   const handleSaveCourier = async () => {
     if (!courierModalTrip) return;
     setSavingCourier(true);
@@ -1143,6 +1234,9 @@ function LorryReceiptsPodHubPage() {
     const attn = f.recipient || selAddr?.attention_to || contactPerson || (cName + " Billing Desk");
     const truck = trip.truck_number || "FLEET";
     const tripId = trip.trip_id || trip.id?.slice(0, 8);
+    const tripDateRaw = trip.date ? String(trip.date).split("T")[0].split(" ")[0] : "";
+    const tripDateFmt = tripDateRaw || "—";
+    const routeStr = [trip.origin, trip.destination].filter(Boolean).join(" → ") || "—";
     const lrNum = getLrNumber(trip);
     const partner = f.partner || "DTDC";
     const awb = f.awb || "";
@@ -1154,7 +1248,7 @@ function LorryReceiptsPodHubPage() {
       return;
     }
 
-    const qrData = encodeURIComponent("JAI BHAVANI CARGO | POD COURIER\nTO: " + cName + (city ? " (" + city + ")" : "") + "\nTRIP: #" + tripId + "\nTRUCK: " + truck + "\nLR: " + lrNum + "\nAWB: " + awb);
+    const qrData = encodeURIComponent("JAI BHAVANI CARGO | POD COURIER\nTO: " + cName + (city ? " (" + city + ")" : "") + "\nTRIP: #" + tripId + " (" + tripDateFmt + ")\nTRUCK: " + truck + "\nROUTE: " + routeStr + "\nLR: " + lrNum + "\nAWB: " + awb);
     const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + qrData;
 
     const fullAddrHtml = [addrLine1, addrLine2].filter(Boolean).join(", ")
@@ -1187,7 +1281,7 @@ function LorryReceiptsPodHubPage() {
             .brand-sub { font-size: 9px; color: #475569; margin: 1px 0 0 0; font-weight: 600; }
             .courier-badge { border: 1.5px solid #000; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; text-align: right; background: #f1f5f9; }
             .ref-grid {
-              display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 5px 8px; border-radius: 4px; margin-bottom: 7px; font-size: 10px;
+              display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 8px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 6px 8px; border-radius: 4px; margin-bottom: 7px; font-size: 10px;
             }
             .ref-item strong { display: block; color: #64748b; font-size: 8px; text-transform: uppercase; }
             .ref-item span { font-weight: 800; color: #0f172a; font-family: monospace; }
@@ -1224,14 +1318,17 @@ function LorryReceiptsPodHubPage() {
                 <div class="courier-badge">
                   <div>${partner.toUpperCase()} COURIER</div>
                   ${awb ? '<div style="font-family: monospace; font-size: 10px;">AWB: ' + awb + '</div>' : ''}
+                  ${trip.shiprocket_order_id ? '<div style="font-family: monospace; font-size: 8.5px; color: #334155;">SR Order: #' + trip.shiprocket_order_id + '</div>' : ''}
                 </div>
               </div>
 
               <div class="ref-grid">
-                <div class="ref-item"><strong>Date:</strong><span>${date}</span></div>
-                <div class="ref-item"><strong>Trip ID:</strong><span>${tripId}</span></div>
                 <div class="ref-item"><strong>Truck #:</strong><span>${truck}</span></div>
+                <div class="ref-item"><strong>Trip ID:</strong><span>${tripId}</span></div>
+                <div class="ref-item"><strong>Trip Date:</strong><span>${tripDateFmt}</span></div>
                 <div class="ref-item"><strong>LR Consignment:</strong><span>${lrNum || 'N/A'}</span></div>
+                <div class="ref-item"><strong>Dispatch Date:</strong><span>${date}</span></div>
+                <div class="ref-item"><strong>Route:</strong><span>${routeStr}</span></div>
               </div>
 
               <div class="to-section">
@@ -1730,6 +1827,14 @@ function LorryReceiptsPodHubPage() {
         className: "text-[9px] text-blue-400 hover:underline font-mono"
       },
       "Track \u2197"
+    ), trip.shiprocket_awb && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => handleOpenLiveTrack(trip),
+        className: "text-[9px] text-cyan-300 hover:underline font-mono cursor-pointer"
+      },
+      "\u{1F6F0}\uFE0F Live"
     )))), /* @__PURE__ */ React.createElement("td", { className: "p-3.5 pr-5 text-right" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -3140,13 +3245,24 @@ function LorryReceiptsPodHubPage() {
         /* @__PURE__ */ React.createElement("span", { className: "text-xs font-extrabold text-indigo-300 block" }, "🚀 Shiprocket Auto-Dispatch & AWB"),
         /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-400" }, "Compare live courier rates, auto-generate AWB & download label PDF")
       ),
-      /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
-        srBookedLabelUrl ? /* @__PURE__ */ React.createElement("a", {
-          href: srBookedLabelUrl,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          className: "px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold"
-        }, "📄 Label PDF") : null,
+      /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" },
+        (srBookedLabelUrl || courierModalTrip?.shiprocket_shipment_id) ? /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: () => handlePrintShiprocketLabel(courierModalTrip, srBookedLabelUrl),
+          disabled: srLoadingLabel,
+          className: "px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+        }, srLoadingLabel ? "Loading Label..." : "🖨️ Official Label PDF") : null,
+        (courierModalTrip?.shiprocket_awb || courierForm.awb) ? /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: () => handleOpenLiveTrack({ ...courierModalTrip, pod_courier_awb: courierForm.awb || courierModalTrip?.pod_courier_awb }),
+          className: "px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold cursor-pointer"
+        }, "🛰️ Live Track") : null,
+        (courierModalTrip?.shiprocket_order_id && !courierForm.isDelivered) ? /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: handleCancelShiprocket,
+          disabled: srCancelling,
+          className: "px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+        }, srCancelling ? "Cancelling..." : "Cancel SR") : null,
         /* @__PURE__ */ React.createElement("button", {
           type: "button",
           onClick: handleCheckShiprocketRates,
@@ -3294,6 +3410,58 @@ editLrTrip && /* @__PURE__ */ React.createElement("div", { className: "fixed ins
       className: "rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
     },
     "Save LR Number"
-  )))));
+  )))),
+    liveTrackTrip && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4" },
+      /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl" },
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" },
+          /* @__PURE__ */ React.createElement("div", null,
+            /* @__PURE__ */ React.createElement("h3", { className: "font-black text-white text-base" }, "🛰️ Live Shiprocket POD Tracking"),
+            /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 font-mono" },
+              (liveTrackTrip.trip_id || liveTrackTrip.id) + " • " + (liveTrackTrip.truck_number || "") + " • AWB: " + (liveTrackTrip.shiprocket_awb || liveTrackTrip.pod_courier_awb || "")
+            )
+          ),
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            onClick: () => setLiveTrackTrip(null),
+            className: "text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer"
+          }, "✕")
+        ),
+        liveTrackLoading ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-cyan-300 py-4 text-center" }, "Fetching live Shiprocket tracking scans...")
+          : liveTrackData?.error ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3" }, liveTrackData.error)
+          : /* @__PURE__ */ React.createElement("div", { className: "space-y-3" },
+            /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs" },
+              /* @__PURE__ */ React.createElement("span", { className: "text-slate-400" }, "Current Status"),
+              /* @__PURE__ */ React.createElement("span", { className: "font-bold text-emerald-400" }, liveTrackData?.shipment_status || liveTrackTrip.shiprocket_last_status || "In Transit")
+            ),
+            liveTrackData?.etd ? /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400 font-mono" }, "Estimated Delivery: " + liveTrackData.etd) : null,
+            /* @__PURE__ */ React.createElement("div", { className: "max-h-56 overflow-y-auto space-y-2 pr-1" },
+              (liveTrackData?.activities || []).length === 0
+                ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-500" }, "No scan checkpoints recorded yet.")
+                : liveTrackData.activities.map((act, idx) =>
+                    /* @__PURE__ */ React.createElement("div", { key: idx, className: "p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs space-y-0.5" },
+                      /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-slate-200" }, act.activity || act.status),
+                      /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-400 font-mono flex justify-between" },
+                        /* @__PURE__ */ React.createElement("span", null, act.location || ""),
+                        /* @__PURE__ */ React.createElement("span", null, act.date || "")
+                      )
+                    )
+                  )
+            )
+          ),
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 pt-2 border-t border-slate-800" },
+          /* @__PURE__ */ React.createElement("a", {
+            href: liveTrackData?.track_url || getCourierTrackingUrl(liveTrackTrip.pod_courier_partner || "Shiprocket", liveTrackTrip.shiprocket_awb || liveTrackTrip.pod_courier_awb),
+            target: "_blank",
+            rel: "noopener noreferrer",
+            className: "px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+          }, "Open Shiprocket Portal ↗"),
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            onClick: () => setLiveTrackTrip(null),
+            className: "px-3 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+          }, "Close")
+        )
+      )
+    ));
 }
 export { LorryReceiptsPodHubPage as default };
