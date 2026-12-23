@@ -31,6 +31,7 @@ export function getShiprocketConfig() {
   ]);
   const password = findEnvByKeys([
     'SHIPROCKET_API_PASSWORD',
+    'SHIPROCKET_API_PASSW',
     'SHIPROCKET_PASSWORD',
     'SHIPROCKET_USER_PASSWORD',
     'SHIPROCKET_API_PASS',
