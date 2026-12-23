@@ -5,28 +5,51 @@ const SHIPROCKET_BASE = 'https://apiv2.shiprocket.in/v1/external';
 let cachedToken = null;
 let tokenExpiresAt = 0;
 
+function findEnvByKeys(candidates) {
+  for (const key of candidates) {
+    if (process.env[key] && String(process.env[key]).trim()) {
+      return String(process.env[key]).trim();
+    }
+  }
+  // Fallback: match case-insensitively and ignore accidental spaces in key names on Render
+  const normalizedSet = new Set(candidates.map(c => c.toUpperCase()));
+  for (const [k, v] of Object.entries(process.env)) {
+    if (normalizedSet.has(k.trim().toUpperCase()) && v && String(v).trim()) {
+      return String(v).trim();
+    }
+  }
+  return '';
+}
+
 export function getShiprocketConfig() {
-  const email = String(
-    process.env.SHIPROCKET_API_EMAIL ||
-    process.env.SHIPROCKET_EMAIL ||
-    process.env.SHIPROCKET_USER_EMAIL ||
-    process.env.SHIPROCKET_USERNAME ||
-    ''
-  ).trim();
-  const password = String(
-    process.env.SHIPROCKET_API_PASSWORD ||
-    process.env.SHIPROCKET_PASSWORD ||
-    process.env.SHIPROCKET_USER_PASSWORD ||
-    ''
-  ).trim();
-  const pickupLocation = String(process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary').trim();
-  const defaultPickupPincode = String(process.env.SHIPROCKET_DEFAULT_PICKUP_PINCODE || '500070').trim();
-  const webhookToken = String(process.env.SHIPROCKET_WEBHOOK_TOKEN || '').trim();
+  const email = findEnvByKeys([
+    'SHIPROCKET_API_EMAIL',
+    'SHIPROCKET_EMAIL',
+    'SHIPROCKET_USER_EMAIL',
+    'SHIPROCKET_USERNAME',
+    'SHIPROCKET_USER'
+  ]);
+  const password = findEnvByKeys([
+    'SHIPROCKET_API_PASSWORD',
+    'SHIPROCKET_PASSWORD',
+    'SHIPROCKET_USER_PASSWORD',
+    'SHIPROCKET_API_PASS',
+    'SHIPROCKET_PASS',
+    'SHIPROCKET_API_SECRET',
+    'SHIPROCKET_SECRET'
+  ]);
+  const pickupLocation = findEnvByKeys(['SHIPROCKET_PICKUP_LOCATION']) || 'Primary';
+  const defaultPickupPincode = findEnvByKeys(['SHIPROCKET_DEFAULT_PICKUP_PINCODE']) || '500070';
+  const webhookToken = findEnvByKeys(['SHIPROCKET_WEBHOOK_TOKEN']);
+  const detectedEnvKeys = Object.keys(process.env)
+    .filter(k => /ship|rocket|pod_courier/i.test(k))
+    .sort();
 
   return {
     configured: Boolean(email && password),
     hasEmail: Boolean(email),
     hasPassword: Boolean(password),
+    detectedEnvKeys,
     email,
     password,
     pickupLocation,

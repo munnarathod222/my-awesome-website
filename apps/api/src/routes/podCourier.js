@@ -19,6 +19,7 @@ router.get('/status', (req, res) => {
     configured: cfg.configured,
     hasEmail: cfg.hasEmail,
     hasPassword: cfg.hasPassword,
+    detectedEnvKeys: cfg.detectedEnvKeys,
     pickupLocation: cfg.pickupLocation,
     defaultPickupPincode: cfg.defaultPickupPincode,
     webhookConfigured: Boolean(cfg.webhookToken)
