@@ -3177,7 +3177,7 @@ function Va() {
   };
 
   return h.createElement("div", {
-    className: "max-w-7xl mx-auto p-2.5 sm:p-6 pb-36 sm:pb-8 space-y-3 sm:space-y-6 animate-in fade-in duration-300 overflow-x-hidden min-w-0 font-sans"
+    className: "w-full px-3 sm:px-5 lg:px-6 py-4 pb-36 sm:pb-8 space-y-3 sm:space-y-6 animate-in fade-in duration-300 overflow-x-hidden min-w-0 font-sans"
   },
     h.createElement(oa, null, h.createElement("title", null, "Transport CRM & Fleet Directory | Jai Bhavani Cargo")),
     

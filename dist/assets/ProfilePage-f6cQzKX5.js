@@ -1398,7 +1398,7 @@ function ProfilePage() {
 
   return h(
     "div",
-    { className: "p-4 md:p-6 max-w-6xl mx-auto space-y-5 text-slate-100" },
+    { className: "w-full px-3 sm:px-5 lg:px-6 py-4 space-y-5 text-slate-100" },
     h("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3" },
       h("div", null,
         h("h1", { className: "text-2xl font-extrabold tracking-tight text-white" }, "Settings & Account Preferences"),

@@ -277,7 +277,7 @@ function SupportTicketsPage() {
 
   return h(
     "div",
-    { className: "p-4 md:p-6 space-y-5 text-slate-100 max-w-7xl mx-auto" },
+    { className: "w-full px-3 sm:px-5 lg:px-6 py-4 space-y-5 text-slate-100" },
 
     // Header
     h(

@@ -75,7 +75,7 @@ function EmployeeDocsUnifiedPage() {
     critical: alerts.filter((a) => ["critical_7d", "warning_15d"].includes(a.severity)).length,
     missing: alerts.filter((a) => a.severity === "missing_doc").length
   }), [alerts]);
-  return /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 md:px-6 pt-4 max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800" }, /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "w-full px-3 sm:px-5 lg:px-6 pt-4 flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800" }, /* @__PURE__ */ React.createElement(
     "button",
     {
       onClick: () => setActiveTab("vault"),
@@ -101,7 +101,7 @@ function EmployeeDocsUnifiedPage() {
     " Expired / ",
     counts.critical,
     " Urgent Docs \u2014 Review Alerts"
-  )), activeTab === "alerts" ? /* @__PURE__ */ React.createElement("div", { className: "px-4 md:px-6 pb-6 max-w-7xl mx-auto space-y-4 text-slate-100" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: "text-lg font-bold text-white" }, "Automated Employee Document Expiry Alerts"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-1" }, "Monitors Driving Licenses, Aadhaar/PAN IDs, Employment Contracts, Medical & Police Verification and notifies Notification Centre automatically.")), /* @__PURE__ */ React.createElement(
+  )), activeTab === "alerts" ? /* @__PURE__ */ React.createElement("div", { className: "w-full px-3 sm:px-5 lg:px-6 pb-6 space-y-4 text-slate-100" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: "text-lg font-bold text-white" }, "Automated Employee Document Expiry Alerts"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 mt-1" }, "Monitors Driving Licenses, Aadhaar/PAN IDs, Employment Contracts, Medical & Police Verification and notifies Notification Centre automatically.")), /* @__PURE__ */ React.createElement(
     "button",
     {
       onClick: handleScanNow,
