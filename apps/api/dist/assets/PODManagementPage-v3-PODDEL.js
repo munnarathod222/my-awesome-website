@@ -119,6 +119,15 @@ function getPodCourierInfo(trip, isRequired = true) {
 
 function LorryReceiptsPodHubPage() {
   const [activeTab, setActiveTab] = useState("pod");
+  const [srWallet, setSrWallet] = useState({ loading: false, balance: null, error: "" });
+  const [srStatement, setSrStatement] = useState({ open: false, loading: false, transactions: [], error: "", search: "" });
+  const [srExpenseMap, setSrExpenseMap] = useState({});
+  const [srHubSearch, setSrHubSearch] = useState("");
+  const [srHubFilter, setSrHubFilter] = useState("all");
+  const [srSyncingAll, setSrSyncingAll] = useState(false);
+  const [srSyncingTripId, setSrSyncingTripId] = useState(null);
+  const [srLoggingTripId, setSrLoggingTripId] = useState(null);
+  const [srExpenseAmounts, setSrExpenseAmounts] = useState({});
   const [trips, setTrips] = useState([]);
   const [clientList, setClientList] = useState([]);
   const [clientMap, setClientMap] = useState({});
@@ -1089,12 +1098,192 @@ function LorryReceiptsPodHubPage() {
         setTrips(prev => prev.map(t => t.id === courierModalTrip.id ? { ...t, ...data.tripUpdate } : t));
         setCourierModalTrip(prev => prev ? { ...prev, ...data.tripUpdate } : prev);
       }
-      toast.success("Shiprocket AWB " + booked.awb_code + " booked via " + booked.courier_name + "!");
+      fetchPodExpenseStatus();
+      fetchShiprocketWallet();
+      if (data.expenseError) {
+        toast.warning("Shiprocket AWB " + booked.awb_code + " booked, but expense log failed: " + data.expenseError);
+      } else if (data.expenseId) {
+        toast.success("Shiprocket AWB " + booked.awb_code + " booked & courier charge logged to Expenses!");
+      } else {
+        toast.success("Shiprocket AWB " + booked.awb_code + " booked via " + booked.courier_name + "!");
+      }
     } catch (err) {
       setSrError(err.message || "Shiprocket booking failed");
       toast.error(err.message || "Shiprocket booking failed");
     } finally {
       setSrBooking(false);
+    }
+  };
+
+  const fetchShiprocketWallet = async () => {
+    setSrWallet(prev => ({ ...prev, loading: true, error: "" }));
+    try {
+      const res = await fetch("/api/pod-courier/wallet");
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch wallet balance");
+      setSrWallet({ loading: false, balance: Number(data.balance || 0), error: "" });
+    } catch (err) {
+      setSrWallet(prev => ({ ...prev, loading: false, error: err.message || "Wallet fetch failed" }));
+    }
+  };
+
+  const fetchShiprocketStatement = async () => {
+    setSrStatement(prev => ({ ...prev, open: true, loading: true, error: "" }));
+    try {
+      const res = await fetch("/api/pod-courier/wallet-statement");
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch statement");
+      setSrStatement(prev => ({ ...prev, open: true, loading: false, transactions: data.transactions || [], error: "" }));
+    } catch (err) {
+      setSrStatement(prev => ({ ...prev, open: true, loading: false, error: err.message || "Statement fetch failed" }));
+    }
+  };
+
+  const fetchPodExpenseStatus = async () => {
+    try {
+      const res = await fetch("/api/pod-courier/expense-status");
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const map = {};
+        for (const exp of (data.expenses || [])) {
+          if (exp.trip_id) map["trip:" + exp.trip_id] = exp;
+          if (exp.awb) map["awb:" + exp.awb] = exp;
+        }
+        setSrExpenseMap(map);
+      }
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    fetchPodExpenseStatus();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "shiprocket") {
+      fetchShiprocketWallet();
+      fetchPodExpenseStatus();
+    }
+  }, [activeTab]);
+
+  const extractChargeFromNotes = (notes) => {
+    const m = String(notes || "").match(/(?:Charge:\s*Rs\.?|Rs\.?|₹)\s*([0-9]+(?:\.[0-9]+)?)/i);
+    return m ? m[1] : "";
+  };
+
+  const getExpenseForTrip = (trip) => {
+    if (!trip) return null;
+    const awb = String(trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || "").trim();
+    return srExpenseMap["trip:" + trip.id] || (awb ? srExpenseMap["awb:" + awb] : null) || null;
+  };
+
+  const classifyShiprocketStatus = (trip) => {
+    const last = String(trip?.shiprocket_last_status || "").trim();
+    const isDel = trip?.pod_hardcopy_status === "Delivered to Client" || trip?.hpod_status === "Delivered to Hub" || (/\bdelivered\b/i.test(last) && !/undelivered|rto|failed/i.test(last));
+    if (isDel) {
+      return { key: "delivered", label: last && /\bdelivered\b/i.test(last) ? last : "Delivered", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" };
+    }
+    if (/cancel/i.test(last)) {
+      return { key: "cancelled", label: "Cancelled", cls: "bg-slate-700/40 text-slate-300 border-slate-600/40" };
+    }
+    if (/rto|undelivered|failed|lost|return/i.test(last)) {
+      return { key: "rto", label: last || "RTO / Exception", cls: "bg-rose-500/15 text-rose-300 border-rose-500/30" };
+    }
+    if (/picked up|in transit|out for delivery|dispatched|shipped|reached|manifested/i.test(last)) {
+      return { key: "picked_up", label: last, cls: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30" };
+    }
+    return { key: "pickup_pending", label: last || "Pickup Pending", cls: "bg-amber-500/15 text-amber-300 border-amber-500/30" };
+  };
+
+  const handleSyncAllShiprocket = async () => {
+    setSrSyncingAll(true);
+    try {
+      const res = await fetch("/api/pod-courier/sync-statuses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ includeDelivered: false })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Sync failed");
+      if (Array.isArray(data.updates) && data.updates.length > 0) {
+        const uMap = {};
+        for (const u of data.updates) uMap[u.tripId] = u;
+        setTrips(prev => prev.map(t => {
+          const u = uMap[t.id];
+          if (!u) return t;
+          return {
+            ...t,
+            shiprocket_last_status: u.status,
+            ...(u.delivered ? { pod_hardcopy_status: "Delivered to Client", hpod_status: "Delivered to Hub" } : {})
+          };
+        }));
+      }
+      toast.success("Synced " + (data.syncedCount || 0) + " Shiprocket shipment(s)!");
+    } catch (err) {
+      toast.error(err.message || "Failed to sync Shiprocket statuses");
+    } finally {
+      setSrSyncingAll(false);
+    }
+  };
+
+  const handleSyncSingleShiprocket = async (trip) => {
+    if (!trip?.id) return;
+    setSrSyncingTripId(trip.id);
+    try {
+      const res = await fetch("/api/pod-courier/sync-statuses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tripIds: [trip.id], includeDelivered: true })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Sync failed");
+      const u = (data.updates || [])[0];
+      if (u) {
+        setTrips(prev => prev.map(t => t.id === trip.id ? {
+          ...t,
+          shiprocket_last_status: u.status,
+          ...(u.delivered ? { pod_hardcopy_status: "Delivered to Client", hpod_status: "Delivered to Hub" } : {})
+        } : t));
+        toast.success("Status updated: " + u.status);
+      } else {
+        toast.info("No new tracking scan available yet.");
+      }
+    } catch (err) {
+      toast.error(err.message || "Sync failed");
+    } finally {
+      setSrSyncingTripId(null);
+    }
+  };
+
+  const handleLogCourierExpense = async (trip) => {
+    if (!trip?.id) return;
+    const rawAmt = srExpenseAmounts[trip.id] !== undefined ? srExpenseAmounts[trip.id] : extractChargeFromNotes(trip.pod_courier_notes);
+    const amt = Number(rawAmt || 0);
+    if (!amt || amt <= 0) {
+      toast.error("Please enter a valid courier charge (Rs.) before logging.");
+      return;
+    }
+    setSrLoggingTripId(trip.id);
+    try {
+      const res = await fetch("/api/pod-courier/log-expense", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tripId: trip.id,
+          amount: amt,
+          courierName: trip.shiprocket_courier_name || trip.pod_courier_partner || "Shiprocket",
+          awbCode: trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || "",
+          paymentMode: trip.shiprocket_awb ? "Shiprocket Wallet" : "Cash / UPI",
+          date: trip.pod_courier_date || new Date().toISOString().split("T")[0]
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to log expense");
+      await fetchPodExpenseStatus();
+      toast.success(data.alreadyExists ? "Expense already exists for this shipment." : "Logged Rs." + amt + " courier charge to Expenses!");
+    } catch (err) {
+      toast.error(err.message || "Failed to log expense");
+    } finally {
+      setSrLoggingTripId(null);
     }
   };
 
@@ -1710,6 +1899,16 @@ function LorryReceiptsPodHubPage() {
   /* @__PURE__ */ React.createElement(FileTextIcon, { className: "w-4 h-4 shrink-0" }),
   /* @__PURE__ */ React.createElement("span", null, "Lorry Receipts (LR / Bilty)"),
   /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-mono " + (activeTab === "lr" ? "bg-slate-950 text-amber-400 font-bold" : "bg-slate-800 text-slate-300") }, trips.length)
+), /* @__PURE__ */ React.createElement(
+  "button",
+  {
+    type: "button",
+    onClick: () => setActiveTab("shiprocket"),
+    className: "flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer " + (activeTab === "shiprocket" ? "bg-emerald-600 text-white shadow-md font-extrabold" : "text-slate-400 hover:text-white hover:bg-slate-800/60")
+  },
+  /* @__PURE__ */ React.createElement(TruckIcon, { className: "w-4 h-4 shrink-0" }),
+  /* @__PURE__ */ React.createElement("span", null, "Shiprocket"),
+  /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-mono " + (activeTab === "shiprocket" ? "bg-white text-emerald-900 font-bold" : "bg-slate-800 text-slate-300") }, trips.filter(t => Boolean(t.shiprocket_awb || t.shiprocket_order_id || t.pod_courier_awb || t.hpod_tracking_number)).length)
 )), activeTab === "pod" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap bg-slate-900/90 p-2 sm:p-2.5 rounded-2xl border border-slate-800/80" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-slate-400 font-bold uppercase px-2 shrink-0" }, "\u{1F4E6} Courier Status:"), (() => {
   const pCount = trips.filter((t) => isTripPodRequired(t) && !(t.pod_courier_awb || t.hpod_tracking_number) && t.pod_hardcopy_status !== "Delivered to Client" && t.hpod_status !== "Delivered to Hub").length;
   const cCount = trips.filter((t) => (t.pod_courier_awb || t.hpod_tracking_number) && t.pod_hardcopy_status !== "Delivered to Client" && t.hpod_status !== "Delivered to Hub").length;
@@ -1729,7 +1928,7 @@ function LorryReceiptsPodHubPage() {
     className: "px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer " + (courierFilter === f.id ? f.isAlert ? "bg-rose-500 text-white shadow-md font-extrabold" : "bg-blue-600 text-white shadow-md font-extrabold" : "bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700")
   },
   f.label
-))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/40 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "Required POD Trips"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Clients requiring POD (", podClientsCount, " clients)")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Pending Review"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, pendingPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Awaiting receiver signed paper")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-cyan-950/30 via-slate-900 to-slate-950 border border-cyan-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-cyan-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Uploaded"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-cyan-400 mt-1 font-mono" }, uploadedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Uploaded & awaiting verify")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Officially signed & cleared")))) : /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-slate-400 text-[11px] font-bold uppercase tracking-wider" }, "Total Consignments"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, trips.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Complete fleet dispatch register")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "In-Transit / Live"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, inTransitCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Dispatched on highway")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/30 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Required LRs"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-blue-400 mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Mandated by consignor/client")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Delivery fully acknowledged"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row items-stretch md:items-center gap-3 bg-slate-900/90 p-3 sm:p-4 rounded-2xl border border-slate-800" }, /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 w-full" }, /* @__PURE__ */ React.createElement(SearchIcon, { className: "absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" }), /* @__PURE__ */ React.createElement(
+))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/40 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "Required POD Trips"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Clients requiring POD (", podClientsCount, " clients)")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Pending Review"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, pendingPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Awaiting receiver signed paper")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-cyan-950/30 via-slate-900 to-slate-950 border border-cyan-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-cyan-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Uploaded"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-cyan-400 mt-1 font-mono" }, uploadedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Uploaded & awaiting verify")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl relative overflow-hidden" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400 mt-1 truncate" }, "Officially signed & cleared")))) : activeTab === "lr" ? /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-slate-400 text-[11px] font-bold uppercase tracking-wider" }, "Total Consignments"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white mt-1 font-mono" }, trips.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Complete fleet dispatch register")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-amber-950/30 via-slate-900 to-slate-950 border border-amber-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-amber-400 text-[11px] font-bold uppercase tracking-wider" }, "In-Transit / Live"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-amber-400 mt-1 font-mono" }, inTransitCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Dispatched on highway")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-blue-950/30 via-slate-900 to-slate-950 border border-blue-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-blue-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Required LRs"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-blue-400 mt-1 font-mono" }, podTripsList.length), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Mandated by consignor/client")), /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-br from-emerald-950/30 via-slate-900 to-slate-950 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl" }, /* @__PURE__ */ React.createElement("p", { className: "text-emerald-400 text-[11px] font-bold uppercase tracking-wider" }, "POD Verified"), /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-emerald-400 mt-1 font-mono" }, verifiedPodCount), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-500 mt-1" }, "Delivery fully acknowledged"))) : null, activeTab !== "shiprocket" && /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row items-stretch md:items-center gap-3 bg-slate-900/90 p-3 sm:p-4 rounded-2xl border border-slate-800" }, /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 w-full" }, /* @__PURE__ */ React.createElement(SearchIcon, { className: "absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" }), /* @__PURE__ */ React.createElement(
   Input,
   {
     placeholder: activeTab === "lr" ? "Search by LR #, Trip ID, Truck #, Client, Route..." : "Search POD by Trip ID, Truck #, Client, Route...",
@@ -1764,7 +1963,273 @@ function LorryReceiptsPodHubPage() {
   /* @__PURE__ */ React.createElement("option", { value: "pod_verified" }, "\u2713 POD Verified"),
   /* @__PURE__ */ React.createElement("option", { value: "in_transit" }, "In-Transit Only"),
   /* @__PURE__ */ React.createElement("option", { value: "completed" }, "Completed / Delivered")
-))), /* @__PURE__ */ React.createElement(Card, { className: "border border-slate-800 bg-slate-900/60 rounded-3xl overflow-hidden shadow-2xl" }, /* @__PURE__ */ React.createElement(CardContent, { className: "p-0" }, loading ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center text-slate-400" }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-8 h-8 animate-spin mx-auto text-amber-500 mb-3" }), /* @__PURE__ */ React.createElement("p", { className: "font-semibold text-sm" }, "Loading records from server...")) : filteredTrips.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-16 text-center text-slate-400 p-4" }, /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-12 h-12 mx-auto text-slate-600 mb-2 opacity-50" }), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-slate-300" }, "No matching consignments found"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-500 mt-1 max-w-md mx-auto" }, activeTab === "pod" ? "Showing trips for clients who require POD. Try changing the client or status filter above." : "Try adjusting your search query or client filter."), activeTab === "pod" && clientFilter === "pod_required" && /* @__PURE__ */ React.createElement(
+))), /* @__PURE__ */ React.createElement(Card, { className: "border border-slate-800 bg-slate-900/60 rounded-3xl overflow-hidden shadow-2xl" }, /* @__PURE__ */ React.createElement(CardContent, { className: "p-0" }, loading ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center text-slate-400" }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-8 h-8 animate-spin mx-auto text-amber-500 mb-3" }), /* @__PURE__ */ React.createElement("p", { className: "font-semibold text-sm" }, "Loading records from server...")) : activeTab === "shiprocket" ? (() => {
+  const srTripsAll = trips.filter(t => Boolean(t.shiprocket_awb || t.shiprocket_order_id || t.pod_courier_awb || t.hpod_tracking_number));
+  const pickupPendingCount = srTripsAll.filter(t => classifyShiprocketStatus(t).key === "pickup_pending").length;
+  const pickedUpCount = srTripsAll.filter(t => classifyShiprocketStatus(t).key === "picked_up").length;
+  const deliveredCount = srTripsAll.filter(t => classifyShiprocketStatus(t).key === "delivered").length;
+  const missingExpenseCount = srTripsAll.filter(t => !getExpenseForTrip(t)).length;
+
+  const q = srHubSearch.trim().toLowerCase();
+  const srFiltered = srTripsAll.filter(t => {
+    const st = classifyShiprocketStatus(t);
+    if (srHubFilter === "pickup_pending" && st.key !== "pickup_pending") return false;
+    if (srHubFilter === "picked_up" && st.key !== "picked_up") return false;
+    if (srHubFilter === "delivered" && st.key !== "delivered") return false;
+    if (srHubFilter === "missing_expense" && Boolean(getExpenseForTrip(t))) return false;
+    if (!q) return true;
+    const hay = [
+      t.trip_id, getLrNumber(t), t.truck_number, getClientName(t),
+      t.shiprocket_awb, t.pod_courier_awb, t.hpod_tracking_number,
+      t.shiprocket_order_id, t.shiprocket_courier_name, t.pod_courier_partner,
+      t.origin, t.destination
+    ].filter(Boolean).join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+
+  const stmtQuery = srStatement.search.trim().toLowerCase();
+  const filteredTx = (srStatement.transactions || []).filter(tx => {
+    if (!stmtQuery) return true;
+    return [tx.date, tx.type, tx.description, tx.awb, tx.order_id, tx.reference].filter(Boolean).join(" ").toLowerCase().includes(stmtQuery);
+  });
+
+  return /* @__PURE__ */ React.createElement("div", { className: "p-4 sm:p-5 space-y-5" },
+    /* Wallet & Sync Header */
+    /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" },
+      /* @__PURE__ */ React.createElement("div", { className: "lg:col-span-5 bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 border border-emerald-500/30 rounded-2xl p-4 flex flex-col justify-between gap-3" },
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" },
+          /* @__PURE__ */ React.createElement("div", null,
+            /* @__PURE__ */ React.createElement("p", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-400" }, "Shiprocket Wallet Balance"),
+            /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white font-mono mt-1" }, srWallet.loading ? "..." : srWallet.balance !== null ? "\u20B9" + Number(srWallet.balance).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "\u2014"),
+            srWallet.error && /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-rose-400 mt-1" }, srWallet.error)
+          ),
+          /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
+            /* @__PURE__ */ React.createElement("button", {
+              type: "button",
+              onClick: fetchShiprocketWallet,
+              disabled: srWallet.loading,
+              className: "px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3.5 h-3.5 " + (srWallet.loading ? "animate-spin" : "") }), "Refresh"),
+            /* @__PURE__ */ React.createElement("button", {
+              type: "button",
+              onClick: () => srStatement.open ? setSrStatement(prev => ({ ...prev, open: false })) : fetchShiprocketStatement(),
+              className: "px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+            }, srStatement.open ? "Hide Statement" : "Statement")
+          )
+        )
+      ),
+      /* @__PURE__ */ React.createElement("div", { className: "lg:col-span-7 grid grid-cols-2 sm:grid-cols-5 gap-2.5" },
+        /* @__PURE__ */ React.createElement("div", { className: "bg-slate-900/90 border border-slate-800 rounded-2xl p-3" },
+          /* @__PURE__ */ React.createElement("p", { className: "text-[10px] font-bold uppercase text-slate-400" }, "Total Couriered"),
+          /* @__PURE__ */ React.createElement("p", { className: "text-xl font-black text-white font-mono mt-1" }, srTripsAll.length)
+        ),
+        /* @__PURE__ */ React.createElement("div", { className: "bg-amber-950/25 border border-amber-500/25 rounded-2xl p-3" },
+          /* @__PURE__ */ React.createElement("p", { className: "text-[10px] font-bold uppercase text-amber-400" }, "Pickup Pending"),
+          /* @__PURE__ */ React.createElement("p", { className: "text-xl font-black text-amber-300 font-mono mt-1" }, pickupPendingCount)
+        ),
+        /* @__PURE__ */ React.createElement("div", { className: "bg-cyan-950/25 border border-cyan-500/25 rounded-2xl p-3" },
+          /* @__PURE__ */ React.createElement("p", { className: "text-[10px] font-bold uppercase text-cyan-400" }, "Picked Up / Transit"),
+          /* @__PURE__ */ React.createElement("p", { className: "text-xl font-black text-cyan-300 font-mono mt-1" }, pickedUpCount)
+        ),
+        /* @__PURE__ */ React.createElement("div", { className: "bg-emerald-950/25 border border-emerald-500/25 rounded-2xl p-3" },
+          /* @__PURE__ */ React.createElement("p", { className: "text-[10px] font-bold uppercase text-emerald-400" }, "Delivered"),
+          /* @__PURE__ */ React.createElement("p", { className: "text-xl font-black text-emerald-300 font-mono mt-1" }, deliveredCount)
+        ),
+        /* @__PURE__ */ React.createElement("div", { className: "bg-rose-950/25 border border-rose-500/25 rounded-2xl p-3" },
+          /* @__PURE__ */ React.createElement("p", { className: "text-[10px] font-bold uppercase text-rose-400" }, "No Expense Log"),
+          /* @__PURE__ */ React.createElement("p", { className: "text-xl font-black text-rose-300 font-mono mt-1" }, missingExpenseCount)
+        )
+      )
+    ),
+
+    /* Collapsible Wallet Statement */
+    srStatement.open && /* @__PURE__ */ React.createElement("div", { className: "bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3" },
+      /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2" },
+        /* @__PURE__ */ React.createElement("div", null,
+          /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-extrabold text-white" }, "Shiprocket Wallet Statement"),
+          /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-slate-400" }, "Recent wallet recharges, courier debits, and refunds")
+        ),
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
+          /* @__PURE__ */ React.createElement(Input, {
+            placeholder: "Search statement (AWB, desc, type)...",
+            value: srStatement.search,
+            onChange: (e) => setSrStatement(prev => ({ ...prev, search: e.target.value })),
+            className: "bg-slate-900 border-slate-800 text-xs h-9 w-56"
+          }),
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            onClick: fetchShiprocketStatement,
+            disabled: srStatement.loading,
+            className: "px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+          }, srStatement.loading ? "Loading..." : "Reload"),
+          /* @__PURE__ */ React.createElement("button", {
+            type: "button",
+            onClick: () => setSrStatement(prev => ({ ...prev, open: false })),
+            className: "p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+          }, /* @__PURE__ */ React.createElement(CloseIcon, { className: "w-4 h-4" }))
+        )
+      ),
+      srStatement.error ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-rose-400 py-3" }, srStatement.error) :
+      srStatement.loading ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 py-4 text-center" }, "Loading Shiprocket statement...") :
+      filteredTx.length === 0 ? /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-400 py-4 text-center" }, "No wallet transactions returned.") :
+      /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto max-h-72 overflow-y-auto border border-slate-800 rounded-xl" },
+        /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" },
+          /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 bg-slate-900 text-slate-400 text-[10px] uppercase font-bold border-b border-slate-800" },
+            /* @__PURE__ */ React.createElement("tr", null,
+              /* @__PURE__ */ React.createElement("th", { className: "p-2.5" }, "Date"),
+              /* @__PURE__ */ React.createElement("th", { className: "p-2.5" }, "Type"),
+              /* @__PURE__ */ React.createElement("th", { className: "p-2.5" }, "Description / AWB"),
+              /* @__PURE__ */ React.createElement("th", { className: "p-2.5 text-right" }, "Amount"),
+              /* @__PURE__ */ React.createElement("th", { className: "p-2.5 text-right" }, "Balance")
+            )
+          ),
+          /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60" }, filteredTx.slice(0, 100).map(tx =>
+            /* @__PURE__ */ React.createElement("tr", { key: tx.id, className: "hover:bg-slate-900/50" },
+              /* @__PURE__ */ React.createElement("td", { className: "p-2.5 font-mono text-slate-300 whitespace-nowrap" }, tx.date || "\u2014"),
+              /* @__PURE__ */ React.createElement("td", { className: "p-2.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (tx.type === "Credit" ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300") }, tx.type)),
+              /* @__PURE__ */ React.createElement("td", { className: "p-2.5 text-slate-200" }, tx.description, tx.awb ? /* @__PURE__ */ React.createElement("span", { className: "ml-2 font-mono text-[10px] text-cyan-300" }, "AWB: ", tx.awb) : null),
+              /* @__PURE__ */ React.createElement("td", { className: "p-2.5 text-right font-mono font-bold " + (tx.type === "Credit" ? "text-emerald-400" : "text-rose-400") }, (tx.type === "Credit" ? "+" : "-") + "\u20B9" + Number(tx.amount || 0).toLocaleString("en-IN")),
+              /* @__PURE__ */ React.createElement("td", { className: "p-2.5 text-right font-mono text-slate-300" }, tx.closing_balance !== null ? "\u20B9" + Number(tx.closing_balance).toLocaleString("en-IN") : "\u2014")
+            )
+          ))
+        )
+      )
+    ),
+
+    /* Filter Pills, Search & Sync All */
+    /* @__PURE__ */ React.createElement("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-950/70 p-3 rounded-2xl border border-slate-800" },
+      /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" },
+        [
+          { id: "all", label: "All (" + srTripsAll.length + ")" },
+          { id: "pickup_pending", label: "Pickup Pending (" + pickupPendingCount + ")" },
+          { id: "picked_up", label: "Picked Up / Transit (" + pickedUpCount + ")" },
+          { id: "delivered", label: "Delivered (" + deliveredCount + ")" },
+          { id: "missing_expense", label: "Missing Expense (" + missingExpenseCount + ")" }
+        ].map(f => /* @__PURE__ */ React.createElement("button", {
+          key: f.id,
+          type: "button",
+          onClick: () => setSrHubFilter(f.id),
+          className: "px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer " + (srHubFilter === f.id ? "bg-emerald-600 text-white shadow" : "bg-slate-900 border border-slate-800 text-slate-400 hover:text-white")
+        }, f.label))
+      ),
+      /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },
+        /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 sm:w-64" },
+          /* @__PURE__ */ React.createElement(SearchIcon, { className: "absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" }),
+          /* @__PURE__ */ React.createElement(Input, {
+            placeholder: "Search Trip, LR, AWB, Truck, Client...",
+            value: srHubSearch,
+            onChange: (e) => setSrHubSearch(e.target.value),
+            className: "pl-9 bg-slate-900 border-slate-800 text-xs h-9"
+          })
+        ),
+        /* @__PURE__ */ React.createElement("button", {
+          type: "button",
+          onClick: handleSyncAllShiprocket,
+          disabled: srSyncingAll,
+          className: "px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+        }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3.5 h-3.5 " + (srSyncingAll ? "animate-spin" : "") }), srSyncingAll ? "Syncing..." : "Sync Live Statuses")
+      )
+    ),
+
+    /* Shiprocket Shipments Table */
+    srFiltered.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-14 text-center text-slate-400 border border-slate-800/60 rounded-2xl" }, "No couriered POD shipments match your current filter.") :
+    /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto border border-slate-800 rounded-2xl" },
+      /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" },
+        /* @__PURE__ */ React.createElement("thead", null,
+          /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/90 text-slate-400 uppercase font-bold text-[10px] border-b border-slate-800" },
+            /* @__PURE__ */ React.createElement("th", { className: "p-3 pl-4" }, "Trip & LR / Bilty"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Client & Route"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Courier & AWB"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Pickup / Delivery Status"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "POD Soft Copy"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Courier Expense Log"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3 pr-4 text-right" }, "Actions")
+          )
+        ),
+        /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-slate-800/60 text-slate-200" }, srFiltered.map(trip => {
+          const lrNum = getLrNumber(trip);
+          const podSt = getPodStatus(trip);
+          const st = classifyShiprocketStatus(trip);
+          const awb = String(trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || "").trim();
+          const partner = trip.shiprocket_courier_name || trip.pod_courier_partner || "Shiprocket";
+          const exp = getExpenseForTrip(trip);
+          const defaultAmt = srExpenseAmounts[trip.id] !== undefined ? srExpenseAmounts[trip.id] : extractChargeFromNotes(trip.pod_courier_notes);
+          const trackUrl = getCourierTrackingUrl(partner, awb);
+
+          return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-900/50" },
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 pl-4 align-top" },
+              /* @__PURE__ */ React.createElement("div", { className: "font-bold text-amber-400 font-mono" }, lrNum),
+              /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-300 font-semibold" }, trip.trip_id || trip.id.slice(0, 8)),
+              /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, trip.truck_number || "\u2014", " \u2022 ", formatDate(trip.date))
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
+              /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white" }, getClientName(trip)),
+              /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400" }, formatRoute(trip))
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
+              /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-cyan-300" }, partner),
+              /* @__PURE__ */ React.createElement("div", { className: "font-mono text-[11px] text-slate-200" }, awb || "\u2014"),
+              trip.shiprocket_order_id && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500 font-mono" }, "Order #", trip.shiprocket_order_id),
+              trip.pod_courier_date && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, "Booked: ", formatDate(trip.pod_courier_date))
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
+              /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" },
+                /* @__PURE__ */ React.createElement("span", { className: "px-2.5 py-1 rounded-full text-[11px] font-bold border " + st.cls }, st.label),
+                awb && /* @__PURE__ */ React.createElement("button", {
+                  type: "button",
+                  title: "Sync live status",
+                  onClick: () => handleSyncSingleShiprocket(trip),
+                  disabled: srSyncingTripId === trip.id,
+                  className: "p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3 h-3 " + (srSyncingTripId === trip.id ? "animate-spin" : "") }))
+              ),
+              trip.pod_courier_delivered_date && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-400 mt-1" }, "Delivered: ", formatDate(trip.pod_courier_delivered_date))
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
+              /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (podSt.key === "verified" ? "bg-emerald-500/15 text-emerald-300" : podSt.key === "uploaded" ? "bg-cyan-500/15 text-cyan-300" : "bg-amber-500/15 text-amber-300") }, podSt.label)
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
+              exp ? /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold" },
+                /* @__PURE__ */ React.createElement(CheckCircleIcon, { className: "w-3.5 h-3.5" }),
+                "\u20B9", Number(exp.amount || 0).toLocaleString("en-IN"), " Logged"
+              ) : /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" },
+                /* @__PURE__ */ React.createElement("input", {
+                  type: "number",
+                  min: "1",
+                  placeholder: "\u20B9 Amt",
+                  value: defaultAmt,
+                  onChange: (e) => setSrExpenseAmounts(prev => ({ ...prev, [trip.id]: e.target.value })),
+                  className: "w-20 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono"
+                }),
+                /* @__PURE__ */ React.createElement("button", {
+                  type: "button",
+                  onClick: () => handleLogCourierExpense(trip),
+                  disabled: srLoggingTripId === trip.id,
+                  className: "px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
+                }, srLoggingTripId === trip.id ? "Saving..." : "+ Log Expense")
+              )
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 pr-4 align-top text-right" },
+              /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5" },
+                trackUrl && /* @__PURE__ */ React.createElement("a", {
+                  href: trackUrl,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  className: "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-semibold"
+                }, "Track"),
+                (trip.shiprocket_label_url || trip.shiprocket_shipment_id) && /* @__PURE__ */ React.createElement("button", {
+                  type: "button",
+                  onClick: () => handlePrintShiprocketLabel(trip),
+                  className: "px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-semibold cursor-pointer"
+                }, "Label")
+              )
+            )
+          );
+        }))
+      )
+    )
+  );
+})() : filteredTrips.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-16 text-center text-slate-400 p-4" }, /* @__PURE__ */ React.createElement(FileCheckIcon, { className: "w-12 h-12 mx-auto text-slate-600 mb-2 opacity-50" }), /* @__PURE__ */ React.createElement("p", { className: "text-base font-bold text-slate-300" }, "No matching consignments found"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-slate-500 mt-1 max-w-md mx-auto" }, activeTab === "pod" ? "Showing trips for clients who require POD. Try changing the client or status filter above." : "Try adjusting your search query or client filter."), activeTab === "pod" && clientFilter === "pod_required" && /* @__PURE__ */ React.createElement(
   "button",
   {
     type: "button",

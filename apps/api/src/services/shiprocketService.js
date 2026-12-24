@@ -407,3 +407,66 @@ export async function trackByAwb(awb) {
     }))
   };
 }
+
+export async function getWalletBalance() {
+  const data = await shiprocketRequest('/account/details/wallet-balance');
+  const rawBalance =
+    data?.data?.balance_amount ??
+    data?.data?.balance ??
+    data?.balance_amount ??
+    data?.balance ??
+    0;
+  const numericBalance = Number(String(rawBalance).replace(/[^0-9.-]/g, '')) || 0;
+  return {
+    balance: numericBalance,
+    currency: 'INR',
+    raw: data?.data || data || {}
+  };
+}
+
+export async function getWalletStatement({ from = '', to = '' } = {}) {
+  const qs = new URLSearchParams();
+  if (from) qs.set('from', String(from));
+  if (to) qs.set('to', String(to));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const data = await shiprocketRequest(`/account/details/statement${suffix}`);
+
+  const rawList =
+    (Array.isArray(data?.data) && data.data) ||
+    (Array.isArray(data?.data?.data) && data.data.data) ||
+    (Array.isArray(data?.statement) && data.statement) ||
+    (Array.isArray(data?.transactions) && data.transactions) ||
+    [];
+
+  const transactions = rawList.map((row, idx) => {
+    const debit = Number(row.debit ?? row.debit_amount ?? 0) || 0;
+    const credit = Number(row.credit ?? row.credit_amount ?? 0) || 0;
+    const rawAmt = Number(row.amount ?? (credit > 0 ? credit : debit) ?? 0) || 0;
+    const rawType = String(row.type || row.transaction_type || (credit > 0 ? 'Credit' : debit > 0 ? 'Debit' : '')).trim();
+    const isCredit = /credit|recharge|refund|cashback|cr\b/i.test(rawType) || (credit > 0 && debit === 0);
+    const desc = String(row.description || row.remarks || row.narration || row.particulars || row.reason || '').trim();
+    const awbMatch = desc.match(/\b(\d{10,16}|[A-Z]{2,4}\d{8,14})\b/);
+
+    return {
+      id: String(row.id || row.transaction_id || `sr-tx-${idx}`),
+      date: String(row.date || row.created_at || row.transaction_date || '').trim(),
+      type: isCredit ? 'Credit' : 'Debit',
+      amount: Math.abs(rawAmt),
+      credit: isCredit ? Math.abs(rawAmt) : 0,
+      debit: isCredit ? 0 : Math.abs(rawAmt),
+      closing_balance: row.closing_balance !== undefined && row.closing_balance !== null
+        ? Number(String(row.closing_balance).replace(/[^0-9.-]/g, '')) || 0
+        : null,
+      description: desc || rawType || 'Shiprocket Wallet Transaction',
+      awb: String(row.awb || row.awb_code || (awbMatch ? awbMatch[1] : '') || '').trim(),
+      order_id: String(row.order_id || row.sr_order_id || '').trim(),
+      reference: String(row.reference_id || row.ref_no || row.utr || '').trim()
+    };
+  });
+
+  return {
+    transactions,
+    total: transactions.length,
+    raw: data?.data || data || {}
+  };
+}

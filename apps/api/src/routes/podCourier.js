@@ -9,10 +9,77 @@ import {
   bookPodShipment,
   generateLabelByShipmentId,
   cancelShiprocketOrder,
-  trackByAwb
+  trackByAwb,
+  getWalletBalance,
+  getWalletStatement
 } from '../services/shiprocketService.js';
 
 const router = express.Router();
+
+async function createPodCourierExpense({
+  trip,
+  tripCount = 1,
+  courierName = 'Shiprocket',
+  awbCode = '',
+  chargeAmt = 0,
+  paymentMode = 'Shiprocket Wallet',
+  notes = '',
+  dateStr = ''
+}) {
+  const amt = Number(chargeAmt || 0);
+  if (!trip || amt <= 0) {
+    return { expenseRecord: null, alreadyExists: false, error: 'Valid trip and positive amount are required.' };
+  }
+  const cleanDate = (dateStr || new Date().toISOString().split('T')[0]).split('T')[0].split(' ')[0];
+  const cleanAwb = String(awbCode || '').trim();
+  const cleanCourier = String(courierName || 'Shiprocket').trim();
+
+  try {
+    const filterStr = cleanAwb
+      ? pb.filter('trip_id = {:tid} && subcategory = "Courier / POD" && description ~ {:awb}', {
+          tid: trip.id,
+          awb: cleanAwb
+        })
+      : pb.filter('trip_id = {:tid} && subcategory = "Courier / POD"', {
+          tid: trip.id
+        });
+
+    const existingExp = await pb.collection('expenses').getList(1, 1, {
+      filter: filterStr,
+      $autoCancel: false
+    }).catch(() => ({ items: [] }));
+
+    if (existingExp.items && existingExp.items.length > 0) {
+      return { expenseRecord: existingExp.items[0], alreadyExists: true, error: null };
+    }
+
+    const descParts = [
+      `POD Courier via ${cleanCourier}`,
+      cleanAwb ? `AWB: ${cleanAwb}` : '',
+      trip.trip_id ? `Trip: ${trip.trip_id}` : '',
+      tripCount > 1 ? `(${tripCount} trips)` : ''
+    ].filter(Boolean);
+
+    const expenseRecord = await pb.collection('expenses').create({
+      date: `${cleanDate} 12:00:00.000Z`,
+      category: 'Miscellaneous',
+      subcategory: 'Courier / POD',
+      amount: amt,
+      payment_method: paymentMode || 'Shiprocket Wallet',
+      description: descParts.join(' • '),
+      notes: notes ? String(notes).trim() : `Auto-logged POD courier charge${cleanAwb ? ` (AWB ${cleanAwb})` : ''}`,
+      trip_id: trip.id,
+      truck_id: trip.truck_id || '',
+      truck_number: trip.truck_number || '',
+      status: 'Approved'
+    }, { $autoCancel: false });
+
+    return { expenseRecord, alreadyExists: false, error: null };
+  } catch (expErr) {
+    logger.warn(`[POD Courier] Auto-expense creation failed: ${expErr.message}`);
+    return { expenseRecord: null, alreadyExists: false, error: expErr.message };
+  }
+}
 
 // GET /api/pod-courier/status
 router.get('/status', (req, res) => {
@@ -122,12 +189,18 @@ router.post('/book', async (req, res) => {
     const todayStr = new Date().toISOString().split('T')[0];
     const recipientLabel = String(recipient.attention_to || recipient.company_name || 'Client Billing Desk').trim();
 
+    const chargeAmt = Number(courierRate || 0);
+    const noteBase = notes ? String(notes).trim() : '';
+    const noteWithCharge = chargeAmt > 0 && !/Rs\.|₹|Charge:/i.test(noteBase)
+      ? [noteBase, `Charge: Rs.${chargeAmt}`].filter(Boolean).join(' | ')
+      : noteBase;
+
     const tripUpdate = {
       pod_courier_partner: booked.courier_name || 'Shiprocket',
       pod_courier_awb: booked.awb_code,
       pod_courier_date: todayStr,
       pod_courier_recipient: recipientLabel,
-      pod_courier_notes: notes ? String(notes).trim() : '',
+      pod_courier_notes: noteWithCharge,
       pod_hardcopy_status: 'Couriered',
       hpod_courier_name: booked.courier_name || 'Shiprocket',
       hpod_tracking_number: booked.awb_code,
@@ -138,7 +211,7 @@ router.post('/book', async (req, res) => {
       shiprocket_awb: String(booked.awb_code || ''),
       shiprocket_courier_name: String(booked.courier_name || ''),
       shiprocket_label_url: String(booked.label_url || ''),
-      shiprocket_last_status: 'AWB Assigned'
+      shiprocket_last_status: booked.pickup_scheduled ? 'Pickup Scheduled' : 'AWB Assigned'
     };
 
     const updatedTrips = [];
@@ -151,35 +224,18 @@ router.post('/book', async (req, res) => {
       }
     }
 
-    let expenseRecord = null;
-    const chargeAmt = Number(courierRate || 0);
+    let expenseResult = { expenseRecord: null, alreadyExists: false, error: null };
     if (autoAddExpense && chargeAmt > 0) {
-      try {
-        const existingExp = await pb.collection('expenses').getList(1, 1, {
-          filter: pb.filter('trip_id = {:tid} && subcategory = "Courier / POD" && description ~ {:awb}', {
-            tid: primaryTrip.id,
-            awb: booked.awb_code
-          }),
-          $autoCancel: false
-        }).catch(() => ({ items: [] }));
-
-        if (!existingExp.items || existingExp.items.length === 0) {
-          expenseRecord = await pb.collection('expenses').create({
-            date: todayStr,
-            category: 'Trip Operational',
-            subcategory: 'Courier / POD',
-            amount: chargeAmt,
-            payment_mode: paymentMode || 'Shiprocket Wallet',
-            description: `POD Courier via Shiprocket (${booked.courier_name}) • AWB: ${booked.awb_code} • ${allTripIds.length} trip(s)`,
-            trip_id: primaryTrip.id,
-            truck_id: primaryTrip.truck_id || '',
-            truck_number: primaryTrip.truck_number || '',
-            status: 'Approved'
-          }, { $autoCancel: false });
-        }
-      } catch (expErr) {
-        logger.warn(`[POD Courier] Auto-expense creation failed: ${expErr.message}`);
-      }
+      expenseResult = await createPodCourierExpense({
+        trip: primaryTrip,
+        tripCount: allTripIds.length,
+        courierName: booked.courier_name || 'Shiprocket',
+        awbCode: booked.awb_code,
+        chargeAmt,
+        paymentMode: paymentMode || 'Shiprocket Wallet',
+        notes: noteBase,
+        dateStr: todayStr
+      });
     }
 
     return res.json({
@@ -187,7 +243,8 @@ router.post('/book', async (req, res) => {
       booking: booked,
       tripUpdate,
       updatedTripIds: updatedTrips,
-      expenseId: expenseRecord?.id || null
+      expenseId: expenseResult.expenseRecord?.id || null,
+      expenseError: expenseResult.error || null
     });
   } catch (err) {
     logger.error('[POD Courier] Booking error:', err);
@@ -408,6 +465,180 @@ router.get('/track/:awb', async (req, res) => {
     return res.json({ success: true, tracking });
   } catch (err) {
     logger.error('[POD Courier] Tracking error:', err);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/pod-courier/wallet
+router.get('/wallet', async (req, res) => {
+  try {
+    const wallet = await getWalletBalance();
+    return res.json({ success: true, ...wallet });
+  } catch (err) {
+    logger.error('[POD Courier] Wallet balance error:', err);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/pod-courier/wallet-statement
+router.get('/wallet-statement', async (req, res) => {
+  try {
+    const { from = '', to = '' } = req.query || {};
+    const statement = await getWalletStatement({ from, to });
+    return res.json({ success: true, ...statement });
+  } catch (err) {
+    logger.error('[POD Courier] Wallet statement error:', err);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/pod-courier/expense-status
+router.get('/expense-status', async (req, res) => {
+  try {
+    const records = await pb.collection('expenses').getFullList({
+      filter: 'subcategory = "Courier / POD" || description ~ "POD Courier"',
+      sort: '-date,-created',
+      $autoCancel: false
+    }).catch(() => []);
+
+    const items = records.map(r => {
+      const desc = String(r.description || '');
+      const awbMatch = desc.match(/AWB:\s*([A-Za-z0-9_-]+)/i);
+      return {
+        id: r.id,
+        trip_id: r.trip_id || '',
+        amount: Number(r.amount || 0),
+        date: r.date || r.created || '',
+        payment_method: r.payment_method || r.payment_mode || '',
+        description: desc,
+        awb: awbMatch ? awbMatch[1] : ''
+      };
+    });
+
+    return res.json({ success: true, expenses: items });
+  } catch (err) {
+    logger.error('[POD Courier] Expense status error:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/pod-courier/log-expense
+router.post('/log-expense', async (req, res) => {
+  try {
+    const { tripId, amount, courierName, awbCode, paymentMode, notes, date } = req.body || {};
+    if (!tripId) {
+      return res.status(400).json({ success: false, error: 'tripId is required.' });
+    }
+    const amt = Number(amount || 0);
+    if (!amt || amt <= 0) {
+      return res.status(400).json({ success: false, error: 'Valid positive courier charge amount is required.' });
+    }
+    const trip = await pb.collection('trip_logs').getOne(tripId, { $autoCancel: false }).catch(() => null);
+    if (!trip) {
+      return res.status(404).json({ success: false, error: 'Trip record not found.' });
+    }
+
+    const resExp = await createPodCourierExpense({
+      trip,
+      tripCount: 1,
+      courierName: courierName || trip.shiprocket_courier_name || trip.pod_courier_partner || 'Shiprocket',
+      awbCode: awbCode || trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || '',
+      chargeAmt: amt,
+      paymentMode: paymentMode || (trip.shiprocket_awb ? 'Shiprocket Wallet' : 'Cash / UPI'),
+      notes: notes || '',
+      dateStr: date || trip.pod_courier_date || new Date().toISOString().split('T')[0]
+    });
+
+    if (resExp.error) {
+      return res.status(400).json({ success: false, error: resExp.error });
+    }
+
+    return res.json({
+      success: true,
+      expenseId: resExp.expenseRecord?.id || null,
+      alreadyExists: resExp.alreadyExists,
+      expense: resExp.expenseRecord
+    });
+  } catch (err) {
+    logger.error('[POD Courier] Manual expense log error:', err);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/pod-courier/sync-statuses
+router.post('/sync-statuses', async (req, res) => {
+  try {
+    const { tripIds = [], includeDelivered = false } = req.body || {};
+    let tripsToSync = [];
+
+    if (Array.isArray(tripIds) && tripIds.length > 0) {
+      const filterParts = tripIds.slice(0, 30).map(id => pb.filter('id = {:id}', { id: String(id) }));
+      tripsToSync = await pb.collection('trip_logs').getFullList({
+        filter: filterParts.join(' || '),
+        $autoCancel: false
+      }).catch(() => []);
+    } else {
+      const filter = includeDelivered
+        ? 'shiprocket_awb != ""'
+        : 'shiprocket_awb != "" && pod_hardcopy_status != "Delivered to Client"';
+      tripsToSync = await pb.collection('trip_logs').getFullList({
+        filter,
+        sort: '-pod_courier_date,-created',
+        $autoCancel: false
+      }).catch(() => []);
+    }
+
+    const uniqueAwbs = Array.from(new Set(
+      tripsToSync
+        .map(t => String(t.shiprocket_awb || t.pod_courier_awb || '').trim())
+        .filter(Boolean)
+    )).slice(0, 25);
+
+    const trackingByAwb = {};
+    for (const awb of uniqueAwbs) {
+      try {
+        trackingByAwb[awb] = await trackByAwb(awb);
+      } catch (tErr) {
+        logger.warn(`[POD Courier] Sync skipped AWB ${awb}: ${tErr.message}`);
+      }
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    let syncedCount = 0;
+    const updates = [];
+
+    for (const trip of tripsToSync) {
+      const awb = String(trip.shiprocket_awb || trip.pod_courier_awb || '').trim();
+      const tr = trackingByAwb[awb];
+      if (!tr || !tr.shipment_status) continue;
+
+      const statusText = String(tr.shipment_status).trim();
+      const isDelivered = /\bdelivered\b/i.test(statusText) && !/undelivered|rto|failed/i.test(statusText);
+      const patch = {
+        shiprocket_last_status: statusText
+      };
+      if (isDelivered) {
+        patch.pod_hardcopy_status = 'Delivered to Client';
+        patch.hpod_status = 'Delivered to Hub';
+        if (!trip.pod_courier_delivered_date) {
+          patch.pod_courier_delivered_date = tr.delivered_date
+            ? String(tr.delivered_date).split('T')[0].split(' ')[0]
+            : todayStr;
+        }
+      }
+      await pb.collection('trip_logs').update(trip.id, patch, { $autoCancel: false }).catch(() => {});
+      syncedCount++;
+      updates.push({ tripId: trip.id, awb, status: statusText, delivered: isDelivered });
+    }
+
+    return res.json({
+      success: true,
+      checkedAwbs: uniqueAwbs.length,
+      syncedCount,
+      updates
+    });
+  } catch (err) {
+    logger.error('[POD Courier] Sync statuses error:', err);
     return res.status(400).json({ success: false, error: err.message });
   }
 });
