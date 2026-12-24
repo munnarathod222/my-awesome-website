@@ -81,6 +81,46 @@ async function createPodCourierExpense({
   }
 }
 
+function computeTripFallbackBalance(trip) {
+  if (!trip) return 0;
+  const st = String(trip.client_payment_status || '').trim().toLowerCase();
+  if (st === 'paid' || st === 'received' || st === 'settled') return 0;
+  const basic = Number(trip.revenue || trip.freight || 0);
+  const hamali = Number(trip.hamali_charges || trip.loading_charges || 0);
+  const detention = Number(trip.detention_charges || 0);
+  const advance = Number(trip.advance_received_from_client || 0);
+  const munshiyana = Number(trip.munshiyana || 0);
+  return Math.max(0, Math.round((basic + hamali + detention - advance - munshiyana) * 100) / 100);
+}
+
+async function computePodPendingBalance(tripIds) {
+  const ids = Array.from(new Set((Array.isArray(tripIds) ? tripIds : [tripIds]).filter(Boolean)));
+  if (ids.length === 0) return 0;
+  let total = 0;
+  for (const tid of ids) {
+    const trip = await pb.collection('trip_logs').getOne(tid, { $autoCancel: false }).catch(() => null);
+    if (!trip) continue;
+    const prList = await pb.collection('payment_requests').getList(1, 5, {
+      filter: pb.filter('trip_id = {:tid}', { tid }),
+      sort: '-created',
+      $autoCancel: false
+    }).catch(() => ({ items: [] }));
+
+    if (prList.items && prList.items.length > 0) {
+      let tripBal = 0;
+      for (const pr of prList.items) {
+        const prStatus = String(pr.status || '').trim().toLowerCase();
+        if (prStatus === 'paid' || prStatus === 'settled' || prStatus === 'cancelled') continue;
+        tripBal += Number(pr.balance_due ?? pr.amount ?? 0);
+      }
+      total += Math.max(0, tripBal);
+    } else {
+      total += computeTripFallbackBalance(trip);
+    }
+  }
+  return Math.round(total * 100) / 100;
+}
+
 // GET /api/pod-courier/status
 router.get('/status', (req, res) => {
   const cfg = getShiprocketConfig();
@@ -153,11 +193,13 @@ router.post('/book', async (req, res) => {
     const truckSlug = String(primaryTrip.truck_number || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
     const orderId = `JBC-${truckSlug ? truckSlug + '-' : ''}${safeRef}-${Date.now().toString().slice(-4)}`.slice(0, 45);
     const tripDateStr = primaryTrip.date ? String(primaryTrip.date).split('T')[0].split(' ')[0] : '';
+    const podPendingBalance = await computePodPendingBalance(allTripIds);
     const tripSummary = {
       tripRef: primaryTrip.trip_id || safeRef,
       truckNumber: primaryTrip.truck_number || '',
       tripDate: tripDateStr,
-      lrNumber: primaryTrip.lr_number || '',
+      lrNumber: primaryTrip.lr_number || primaryTrip.waybill_no || '',
+      clientRef: primaryTrip.client_trip_id || '',
       route: [primaryTrip.origin, primaryTrip.destination].filter(Boolean).join(' -> '),
       clientName: recipient.company_name || primaryTrip.client_name || ''
     };
@@ -173,6 +215,7 @@ router.post('/book', async (req, res) => {
         tripSummary,
         weight,
         courierCompanyId,
+        podPendingBalance,
         notes
       });
     } catch (bookErr) {
@@ -241,6 +284,7 @@ router.post('/book', async (req, res) => {
     return res.json({
       success: true,
       booking: booked,
+      podPendingBalance,
       tripUpdate,
       updatedTripIds: updatedTrips,
       expenseId: expenseResult.expenseRecord?.id || null,
@@ -279,35 +323,45 @@ router.get('/label-pdf/:tripId', async (req, res) => {
     const pages = pdfDoc.getPages();
     if (pages.length > 0) {
       const page = pages[0];
-      const { width, height } = page.getSize();
+      const cropBox = page.getCropBox() || page.getMediaBox();
+      const originX = cropBox?.x || 0;
+      const originY = cropBox?.y || 0;
+      const width = cropBox?.width || page.getSize().width;
+      const height = cropBox?.height || page.getSize().height;
       const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
       const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
-      const safeText = (val, fallback = '—') => {
+      const safeText = (val, fallback = '-') => {
         const s = String(val || fallback).replace(/[^\x20-\x7E]/g, ' ').trim();
         return s || fallback;
       };
 
+      const pendingBal = await computePodPendingBalance([trip.id]);
       const truckNo = safeText(trip.truck_number, 'FLEET');
       const tripRef = safeText(trip.trip_id || trip.id?.slice(0, 8));
       const tripDate = safeText(trip.date ? String(trip.date).split('T')[0].split(' ')[0] : '');
       const lrNo = safeText(trip.lr_number || trip.waybill_no);
-      const clientName = safeText(trip.expand?.client_id?.company_name || trip.expand?.client_id?.client_name || trip.client_name);
+      const clientRefNo = safeText(trip.client_trip_id);
+      const clObj = trip.expand?.client_id || {};
+      const clPhone = safeText(clObj.phone || trip.consignee_phone, '');
+      const clientNameRaw = safeText(clObj.company_name || clObj.client_name || trip.client_name);
+      const clientDisplay = clPhone && clPhone !== '-' ? `${clientNameRaw} (${clPhone})` : clientNameRaw;
       const routeStr = safeText([trip.origin, trip.destination].filter(Boolean).join(' -> '));
       const dispatchDate = safeText(trip.pod_courier_date);
       const awbNo = safeText(trip.shiprocket_awb || trip.pod_courier_awb);
       const courierName = safeText(trip.shiprocket_courier_name || trip.pod_courier_partner, 'Shiprocket');
+      const pendingDisplay = pendingBal > 0 ? `Rs.${pendingBal.toLocaleString('en-IN')}` : 'Settled (Rs.0)';
 
-      const margin = Math.max(16, Math.round(width * 0.045));
+      const margin = Math.max(14, Math.round(width * 0.04));
       const boxW = width - margin * 2;
-      const boxH = Math.min(132, Math.max(96, Math.round(height * 0.19)));
-      const boxX = margin;
-      const boxY = Math.max(18, Math.round(height * 0.035));
+      const boxH = Math.min(144, Math.max(106, Math.round(height * 0.21)));
+      const boxX = originX + margin;
+      const boxY = originY + Math.max(16, Math.round(height * 0.03));
 
       const isCompact = width < 380;
-      const hdrSize = isCompact ? 7.5 : 9.5;
-      const lblSize = isCompact ? 5.8 : 7.0;
-      const valSize = isCompact ? 7.2 : 9.0;
+      const hdrSize = isCompact ? 7.2 : 9.2;
+      const lblSize = isCompact ? 5.6 : 6.8;
+      const valSize = isCompact ? 7.0 : 8.6;
 
       // White card background + crisp black border
       page.drawRectangle({
@@ -321,7 +375,7 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       });
 
       // Header strip
-      const hdrH = isCompact ? 16 : 20;
+      const hdrH = isCompact ? 15 : 19;
       page.drawRectangle({
         x: boxX,
         y: boxY + boxH - hdrH,
@@ -332,7 +386,7 @@ router.get('/label-pdf/:tripId', async (req, res) => {
 
       page.drawText('JAI BHAVANI CARGO - POD CONSIGNMENT DETAILS', {
         x: boxX + 8,
-        y: boxY + boxH - hdrH + (isCompact ? 5 : 6),
+        y: boxY + boxH - hdrH + (isCompact ? 4.5 : 5.5),
         size: hdrSize,
         font: fontBold,
         color: rgb(1, 1, 1)
@@ -342,7 +396,7 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       const rightW = fontBold.widthOfTextAtSize(rightHdr, hdrSize - 1);
       page.drawText(rightHdr, {
         x: Math.max(boxX + boxW - rightW - 8, boxX + boxW * 0.55),
-        y: boxY + boxH - hdrH + (isCompact ? 5 : 6),
+        y: boxY + boxH - hdrH + (isCompact ? 4.5 : 5.5),
         size: hdrSize - 1,
         font: fontBold,
         color: rgb(0.85, 0.92, 1)
@@ -351,13 +405,14 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       const col1 = boxX + 8;
       const col2 = boxX + Math.round(boxW * 0.35);
       const col3 = boxX + Math.round(boxW * 0.68);
-      const row1Y = boxY + boxH - hdrH - (isCompact ? 14 : 18);
-      const row2Y = row1Y - (isCompact ? 22 : 27);
-      const row3Y = row2Y - (isCompact ? 22 : 27);
-      const row4Y = boxY + (isCompact ? 7 : 9);
+      const stepY = isCompact ? 20 : 25;
+      const row1Y = boxY + boxH - hdrH - (isCompact ? 14 : 17);
+      const row2Y = row1Y - stepY;
+      const row3Y = row2Y - stepY;
+      const row4Y = row3Y - stepY;
 
       const drawField = (x, y, label, value, maxChars = 26) => {
-        page.drawText(label, { x, y: y + (isCompact ? 8 : 10), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+        page.drawText(label, { x, y: y + (isCompact ? 7.5 : 9.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
         page.drawText(String(value).slice(0, maxChars), { x, y, size: valSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
       };
 
@@ -366,18 +421,13 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       drawField(col3, row1Y, 'TRIP DATE', tripDate, 18);
 
       drawField(col1, row2Y, 'LR / BILTY #', lrNo, 20);
-      drawField(col2, row2Y, 'CLIENT', clientName, 22);
+      drawField(col2, row2Y, 'CLIENT REF / #', clientRefNo, 20);
       drawField(col3, row2Y, 'DISPATCH DATE', dispatchDate, 18);
 
-      drawField(col1, row3Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 62);
+      drawField(col1, row3Y, 'CLIENT & PHONE', clientDisplay, 40);
+      drawField(col3, row3Y, 'POD PENDING BAL', pendingDisplay, 18);
 
-      page.drawText('CONTENTS: Original Hard-Copy POD & Billing Documents (Handle with Care)', {
-        x: col1,
-        y: row4Y,
-        size: lblSize + 0.3,
-        font: fontBold,
-        color: rgb(0.15, 0.2, 0.28)
-      });
+      drawField(col1, row4Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 64);
     }
 
     const stampedBytes = await pdfDoc.save();

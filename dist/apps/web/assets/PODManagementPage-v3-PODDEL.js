@@ -2139,6 +2139,7 @@ function LorryReceiptsPodHubPage() {
           /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/90 text-slate-400 uppercase font-bold text-[10px] border-b border-slate-800" },
             /* @__PURE__ */ React.createElement("th", { className: "p-3 pl-4" }, "Trip & LR / Bilty"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Client & Route"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "POD Pending Bal"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Courier & AWB"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Pickup / Delivery Status"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "POD Soft Copy"),
@@ -2155,16 +2156,21 @@ function LorryReceiptsPodHubPage() {
           const exp = getExpenseForTrip(trip);
           const defaultAmt = srExpenseAmounts[trip.id] !== undefined ? srExpenseAmounts[trip.id] : extractChargeFromNotes(trip.pod_courier_notes);
           const trackUrl = getCourierTrackingUrl(partner, awb);
+          const pendingBal = getFreightCharges(trip).balance;
 
           return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-900/50" },
             /* @__PURE__ */ React.createElement("td", { className: "p-3 pl-4 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "font-bold text-amber-400 font-mono" }, lrNum),
               /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-300 font-semibold" }, trip.trip_id || trip.id.slice(0, 8)),
+              trip.client_trip_id && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-cyan-300 font-mono" }, "Ref: ", trip.client_trip_id),
               /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, trip.truck_number || "\u2014", " \u2022 ", formatTripDate(trip.date))
             ),
             /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white" }, getClientName(trip)),
               /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-400" }, formatRoute(trip))
+            ),
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
+              pendingBal > 0 ? /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono font-bold text-[11px]" }, "\u20B9", Number(pendingBal).toLocaleString("en-IN")) : /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-[10px]" }, "Settled (\u20B90)")
             ),
             /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-cyan-300" }, partner),
@@ -3686,7 +3692,8 @@ function LorryReceiptsPodHubPage() {
     /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" },
       /* @__PURE__ */ React.createElement("div", null,
         /* @__PURE__ */ React.createElement("span", { className: "text-xs font-extrabold text-indigo-300 block" }, "🚀 Shiprocket Auto-Dispatch & AWB"),
-        /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-400" }, "Compare live courier rates, auto-generate AWB & download label PDF")
+        /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-slate-400 block" }, "Compare live courier rates, auto-generate AWB & download label PDF"),
+        /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-bold text-amber-300 mt-0.5 block" }, "POD Pending Balance (Shiprocket Declared Value): ", (() => { const b = getFreightCharges(courierModalTrip).balance; return b > 0 ? "\u20B9" + b.toLocaleString("en-IN") : "Settled (\u20B91 min)"; })())
       ),
       /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" },
         (srBookedLabelUrl || courierModalTrip?.shiprocket_shipment_id) ? /* @__PURE__ */ React.createElement("button", {

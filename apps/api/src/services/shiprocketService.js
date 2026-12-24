@@ -193,6 +193,7 @@ export async function bookPodShipment({
   breadth = 18,
   height = 2,
   courierCompanyId = null,
+  podPendingBalance = 0,
   notes = ''
 }) {
   const cfg = getShiprocketConfig();
@@ -210,19 +211,24 @@ export async function bookPodShipment({
     const addrLine1 = String(recipient.address_line1 || recipient.address || `${recipient.company_name || 'Client'} Office`).trim();
     const safeAddr = addrLine1.length < 5 ? `${addrLine1}, Billing Desk` : addrLine1;
 
+    const cleanPending = Number(podPendingBalance || 0);
+    const declaredValue = cleanPending > 0 ? Math.round(cleanPending * 100) / 100 : 1;
+
     const itemNameParts = [
       tripSummary.tripRef ? `POD ${tripSummary.tripRef}` : 'Original POD',
-      tripSummary.truckNumber ? `Truck ${tripSummary.truckNumber}` : '',
-      tripSummary.tripDate ? `Dt ${tripSummary.tripDate}` : '',
-      tripSummary.lrNumber ? `LR ${tripSummary.lrNumber}` : ''
+      tripSummary.lrNumber ? `LR ${tripSummary.lrNumber}` : '',
+      tripSummary.clientRef ? `Ref ${tripSummary.clientRef}` : '',
+      tripSummary.truckNumber ? `${tripSummary.truckNumber}` : ''
     ].filter(Boolean);
     const itemName = itemNameParts.join(' | ').slice(0, 180) || 'Original POD & Lorry Receipt Packet';
-    const skuParts = [tripSummary.truckNumber, tripSummary.lrNumber || tripSummary.tripRef].filter(Boolean);
-    const itemSku = (skuParts.join(' / ') || 'JBC-POD-DOC').slice(0, 45);
+    const skuParts = [tripSummary.truckNumber, tripSummary.lrNumber || tripSummary.tripRef, tripSummary.clientRef].filter(Boolean);
+    const itemSku = (skuParts.join(' | ') || 'JBC-POD-DOC').slice(0, 45);
     const commentParts = [
       tripSummary.truckNumber ? `Truck: ${tripSummary.truckNumber}` : '',
-      tripSummary.tripDate ? `Trip Date: ${tripSummary.tripDate}` : '',
+      tripSummary.tripDate ? `Trip Dt: ${tripSummary.tripDate}` : '',
       tripSummary.lrNumber ? `LR: ${tripSummary.lrNumber}` : '',
+      tripSummary.clientRef ? `Client#: ${tripSummary.clientRef}` : '',
+      cleanPending > 0 ? `Pending Bal: Rs.${declaredValue}` : 'Settled',
       tripSummary.route ? `Route: ${tripSummary.route}` : '',
       tripSummary.clientName ? `Client: ${tripSummary.clientName}` : '',
       notes ? String(notes).trim() : ''
@@ -250,14 +256,14 @@ export async function bookPodShipment({
           name: itemName,
           sku: itemSku,
           units: 1,
-          selling_price: '100',
+          selling_price: String(declaredValue),
           discount: '',
           tax: '',
           hsn: 4901
         }
       ],
       payment_method: 'Prepaid',
-      sub_total: 100,
+      sub_total: declaredValue,
       length: Number(length) || 25,
       breadth: Number(breadth) || 18,
       height: Number(height) || 2,
