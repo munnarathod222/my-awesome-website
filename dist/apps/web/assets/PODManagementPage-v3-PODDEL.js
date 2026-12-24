@@ -2160,7 +2160,7 @@ function LorryReceiptsPodHubPage() {
             /* @__PURE__ */ React.createElement("td", { className: "p-3 pl-4 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "font-bold text-amber-400 font-mono" }, lrNum),
               /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-300 font-semibold" }, trip.trip_id || trip.id.slice(0, 8)),
-              /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, trip.truck_number || "\u2014", " \u2022 ", formatDate(trip.date))
+              /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, trip.truck_number || "\u2014", " \u2022 ", formatTripDate(trip.date))
             ),
             /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white" }, getClientName(trip)),
@@ -2170,7 +2170,7 @@ function LorryReceiptsPodHubPage() {
               /* @__PURE__ */ React.createElement("div", { className: "font-semibold text-cyan-300" }, partner),
               /* @__PURE__ */ React.createElement("div", { className: "font-mono text-[11px] text-slate-200" }, awb || "\u2014"),
               trip.shiprocket_order_id && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500 font-mono" }, "Order #", trip.shiprocket_order_id),
-              trip.pod_courier_date && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, "Booked: ", formatDate(trip.pod_courier_date))
+              trip.pod_courier_date && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-slate-500" }, "Booked: ", formatTripDate(trip.pod_courier_date))
             ),
             /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" },
@@ -2183,7 +2183,7 @@ function LorryReceiptsPodHubPage() {
                   className: "p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
                 }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3 h-3 " + (srSyncingTripId === trip.id ? "animate-spin" : "") }))
               ),
-              trip.pod_courier_delivered_date && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-400 mt-1" }, "Delivered: ", formatDate(trip.pod_courier_delivered_date))
+              trip.pod_courier_delivered_date && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-400 mt-1" }, "Delivered: ", formatTripDate(trip.pod_courier_delivered_date))
             ),
             /* @__PURE__ */ React.createElement("td", { className: "p-3 align-top" },
               /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold " + (podSt.key === "verified" ? "bg-emerald-500/15 text-emerald-300" : podSt.key === "uploaded" ? "bg-cyan-500/15 text-cyan-300" : "bg-amber-500/15 text-amber-300") }, podSt.label)
