@@ -503,7 +503,7 @@ router.get('/expense-status', async (req, res) => {
 
     const items = records.map(r => {
       const desc = String(r.description || '');
-      const awbMatch = desc.match(/AWB:\s*([A-Za-z0-9_-]+)/i);
+      const awbMatch = desc.match(/AWB[:\s]+([A-Za-z0-9_-]+)/i);
       return {
         id: r.id,
         trip_id: r.trip_id || '',

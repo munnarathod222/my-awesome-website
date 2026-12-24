@@ -441,26 +441,27 @@ export async function getWalletStatement({ from = '', to = '' } = {}) {
   const transactions = rawList.map((row, idx) => {
     const debit = Number(row.debit ?? row.debit_amount ?? 0) || 0;
     const credit = Number(row.credit ?? row.credit_amount ?? 0) || 0;
-    const rawAmt = Number(row.amount ?? (credit > 0 ? credit : debit) ?? 0) || 0;
-    const rawType = String(row.type || row.transaction_type || (credit > 0 ? 'Credit' : debit > 0 ? 'Debit' : '')).trim();
-    const isCredit = /credit|recharge|refund|cashback|cr\b/i.test(rawType) || (credit > 0 && debit === 0);
+    const rawAmt = Number(row.amount ?? row.charge ?? (credit > 0 ? credit : debit) ?? 0) || 0;
+    const rawType = String(row.type || row.transaction_type || row.action || (credit > 0 ? 'Credit' : debit > 0 ? 'Debit' : 'Balance')).trim();
+    const isCredit = /credit|recharge|refund|cashback|cr\b|add/i.test(rawType) || (credit > 0 && debit === 0);
     const desc = String(row.description || row.remarks || row.narration || row.particulars || row.reason || '').trim();
     const awbMatch = desc.match(/\b(\d{10,16}|[A-Z]{2,4}\d{8,14})\b/);
+    const rawBal = row.closing_balance ?? row.balance_amount ?? row.balance;
 
     return {
       id: String(row.id || row.transaction_id || `sr-tx-${idx}`),
       date: String(row.date || row.created_at || row.transaction_date || '').trim(),
-      type: isCredit ? 'Credit' : 'Debit',
+      type: rawAmt === 0 && !debit && !credit ? 'Balance' : (isCredit ? 'Credit' : 'Debit'),
       amount: Math.abs(rawAmt),
       credit: isCredit ? Math.abs(rawAmt) : 0,
       debit: isCredit ? 0 : Math.abs(rawAmt),
-      closing_balance: row.closing_balance !== undefined && row.closing_balance !== null
-        ? Number(String(row.closing_balance).replace(/[^0-9.-]/g, '')) || 0
+      closing_balance: rawBal !== undefined && rawBal !== null && rawBal !== ''
+        ? Number(String(rawBal).replace(/[^0-9.-]/g, '')) || 0
         : null,
       description: desc || rawType || 'Shiprocket Wallet Transaction',
       awb: String(row.awb || row.awb_code || (awbMatch ? awbMatch[1] : '') || '').trim(),
-      order_id: String(row.order_id || row.sr_order_id || '').trim(),
-      reference: String(row.reference_id || row.ref_no || row.utr || '').trim()
+      order_id: String(row.channel_order_id || row.order_id || row.sr_order_id || '').trim(),
+      reference: String(row.reference_id || row.ref_no || row.utr || row.transaction_id || '').trim()
     };
   });
 
