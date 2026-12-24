@@ -100,8 +100,24 @@ app.use(cors({
   origin: corsOrigin,
   credentials: true,
 }));
-app.use(morgan('combined'));
-app.use(globalRateLimit);
+app.use(morgan('combined', {
+  skip: (req) => req.path.startsWith('/assets/') || req.path === '/api/health'
+}));
+app.use((req, res, next) => {
+  if (req.path.startsWith('/assets/')) return next();
+  return globalRateLimit(req, res, next);
+});
+app.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && (req.path.startsWith('/api/pod-courier') || req.path.startsWith('/api/expenses'))) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        invalidatePbReadCache('trip_logs');
+        invalidatePbReadCache('expenses');
+      }
+    });
+  }
+  next();
+});
 app.use(express.json({ limit: BodyLimit }));
 app.use(express.urlencoded({ extended: true, limit: BodyLimit }));
 
@@ -5736,7 +5752,12 @@ function resolvePbCollectionInfo(collectionNameOrId) {
   return _pbColMapCache.byKey.get(collectionNameOrId) || null;
 }
 
-const PB_READ_CACHE_COLS = new Set(['trucks', 'clients', 'employees', 'routes', 'company_settings', 'locations', 'no_entry_zones']);
+const PB_READ_CACHE_COLS = new Set([
+  'trucks', 'clients', 'employees', 'routes', 'company_settings', 'locations', 'no_entry_zones',
+  'trip_logs', 'expenses', 'payment_requests', 'fuel_logs', 'maintenance_logs',
+  'payroll', 'quotes', 'truck_documents', 'attendance_logs', 'courier_addresses',
+  'vehicle_tyres', 'batteries', 'insurance_policies'
+]);
 const _pbReadCache = new Map();
 function invalidatePbReadCache(colName) {
   for (const k of _pbReadCache.keys()) {
@@ -5753,13 +5774,13 @@ app.use('/hcgi/platform', (req, res, next) => {
   const targetUrl = 'http://127.0.0.1:8090' + req.url;
   const parsedUrl = new URL(targetUrl);
 
-  // Micro-cache GETs for read-heavy reference collections (10s TTL, bounded 120 entries)
+  // Micro-cache GETs for read-heavy collections (20s TTL, bounded 240 entries)
   const colMatch = req.method === 'GET' ? parsedUrl.pathname.match(/^\/api\/collections\/([^/]+)\/records$/) : null;
   const cacheCol = colMatch && PB_READ_CACHE_COLS.has(colMatch[1]) ? colMatch[1] : null;
   const cacheKey = cacheCol ? `${cacheCol}|${parsedUrl.search}|${req.headers.authorization ? 'auth' : 'pub'}` : null;
   if (cacheKey) {
     const hit = _pbReadCache.get(cacheKey);
-    if (hit && Date.now() - hit.ts < 10000) {
+    if (hit && Date.now() - hit.ts < 20000) {
       res.status(hit.status);
       if (hit.contentType) res.setHeader('Content-Type', hit.contentType);
       res.setHeader('X-JBC-Cache', 'HIT');
@@ -5931,14 +5952,14 @@ app.use('/hcgi/platform', (req, res, next) => {
         res.write(chunk);
         if (!tooBig) {
           totalLen += chunk.length;
-          if (totalLen <= 524288) chunks.push(chunk);
+          if (totalLen <= 2097152) chunks.push(chunk);
           else tooBig = true;
         }
       });
       proxyRes.on('end', () => {
         res.end();
         if (!tooBig) {
-          if (_pbReadCache.size >= 120) {
+          if (_pbReadCache.size >= 240) {
             const oldestKey = _pbReadCache.keys().next().value;
             if (oldestKey) _pbReadCache.delete(oldestKey);
           }
