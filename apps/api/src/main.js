@@ -6252,23 +6252,9 @@ const serveInvoicePdf = async (req, res) => {
     const { tripId } = req.params;
     let trip = null;
     let invRecord = null;
+    let clientObj = null;
 
-    // 1. Try querying invoices collection first for existing official invoice record
-    try {
-      if (pb) {
-        try {
-          invRecord = await pb.collection('invoices').getOne(tripId, { $autoCancel: false });
-        } catch (e) {
-          const invList = await pb.collection('invoices').getList(1, 1, {
-            filter: `trip_id = "${tripId}" || invoice_number = "${tripId}" || id = "${tripId}"`,
-            $autoCancel: false
-          }).catch(() => ({ items: [] }));
-          if (invList.items && invList.items.length > 0) invRecord = invList.items[0];
-        }
-      }
-    } catch (e) {}
-
-    // 2. Query trip_logs collection
+    // 1. Query trip_logs collection first (by record id, trip_id, or lr_number)
     try {
       if (pb) {
         try {
@@ -6284,8 +6270,8 @@ const serveInvoicePdf = async (req, res) => {
       }
     } catch (e) {}
 
-    // 3. Fallback SQLite direct query if PocketBase client was unauthenticated
-    if (!trip && !invRecord) {
+    // 2. SQLite direct fallback for trip_logs & clients if PocketBase client wasn't authenticated
+    if (!trip) {
       try {
         const dbPath = path.resolve(process.cwd(), 'apps/pocketbase/pb_data/data.db');
         const altPath = path.resolve(__dirname, '../../pocketbase/pb_data/data.db');
@@ -6299,10 +6285,14 @@ const serveInvoicePdf = async (req, res) => {
               const stmtTrip = db.prepare('SELECT * FROM trip_logs WHERE trip_id = ? OR lr_number = ? OR id = ? LIMIT 1');
               const row = stmtTrip.get(String(tripId), String(tripId), String(tripId));
               if (row) trip = row;
+              if (trip && trip.client_id) {
+                const cRow = db.prepare('SELECT * FROM clients WHERE id = ? LIMIT 1').get(String(trip.client_id));
+                if (cRow) clientObj = cRow;
+              }
             } catch (e) {}
             try {
               const stmtInv = db.prepare('SELECT * FROM invoices WHERE trip_id = ? OR invoice_number = ? OR id = ? LIMIT 1');
-              const rowInv = stmtInv.get(String(tripId), String(tripId), String(tripId));
+              const rowInv = stmtInv.get(String(trip?.id || tripId), String(trip?.trip_id || tripId), String(tripId));
               if (rowInv) invRecord = rowInv;
             } catch (e) {}
             try { db.close(); } catch(e) {}
@@ -6311,13 +6301,44 @@ const serveInvoicePdf = async (req, res) => {
       } catch (e) {}
     }
 
-    const tripRef = trip?.trip_id || trip?.lr_number || invRecord?.trip_id || tripId || 'TRIP-235';
+    // 3. Resolve client from PocketBase if trip.client_id is present without expand
+    if (trip && !clientObj) {
+      clientObj = trip?.expand?.client_id || null;
+      if (!clientObj && trip.client_id && pb) {
+        try {
+          clientObj = await pb.collection('clients').getOne(trip.client_id, { $autoCancel: false });
+        } catch (e) {}
+      }
+    }
+
+    // 4. Query invoices collection by resolved trip or tripId
+    if (!invRecord && pb) {
+      try {
+        const lookupKey = trip?.id || tripId;
+        try {
+          invRecord = await pb.collection('invoices').getOne(tripId, { $autoCancel: false });
+        } catch (e) {
+          const invList = await pb.collection('invoices').getList(1, 1, {
+            filter: `trip_id = "${lookupKey}" || trip_id = "${trip?.trip_id || tripId}" || invoice_number = "${tripId}"`,
+            $autoCancel: false
+          }).catch(() => ({ items: [] }));
+          if (invList.items && invList.items.length > 0) invRecord = invList.items[0];
+        }
+      } catch (e) {}
+    }
+
+    const tripRef = trip?.trip_id || trip?.lr_number || invRecord?.trip_id || tripId || 'TRIP';
     const invNumber = invRecord?.invoice_number || trip?.invoice_no || `INV-${String(tripRef).replace(/^TRIP-?/i, '')}`;
-    const clientName = invRecord?.customer_name || trip?.expand?.client_id?.client_name || trip?.client_name || 'Amazon';
-    const clientAddr = invRecord?.customer_address || trip?.destination || 'mhyd';
-    const clientPhone = invRecord?.customer_phone || trip?.expand?.client_id?.phone || '';
-    const clientEmail = invRecord?.customer_email || trip?.expand?.client_id?.email || 'raghunathrathod346@gmail.com';
-    const amount = Number(invRecord?.total_amount || trip?.revenue || trip?.total_freight || trip?.freight_rate || 17100);
+    const clientName = clientObj?.client_name || clientObj?.company_name || trip?.client_name || invRecord?.customer_name || 'Valued Client';
+    const clientAddr = clientObj?.address || invRecord?.customer_address || (trip?.origin && trip?.destination ? `${trip.origin} -> ${trip.destination}` : (trip?.route || trip?.destination || ''));
+    const clientPhone = clientObj?.phone || clientObj?.mobile || invRecord?.customer_phone || '';
+    const clientEmail = clientObj?.email || invRecord?.customer_email || '';
+    const baseRev = Number(trip?.revenue || trip?.total_freight || trip?.freight_rate || 0);
+    const extraCh = Number(trip?.extra_charges || 0);
+    const rawDet = Math.max(Number(trip?.detention_amount || 0), Number(trip?.detention_charges || 0));
+    const detCh = (trip?.detention_status === 'manual_billable' && rawDet > 0) ? rawDet : 0;
+    const tripComputedAmt = baseRev + extraCh + detCh;
+    const amount = tripComputedAmt > 0 ? tripComputedAmt : Number(invRecord?.total_amount || 0);
     const tripDateRaw = invRecord?.invoice_date || trip?.date || trip?.created || new Date().toISOString();
     const tripDateObj = new Date(tripDateRaw);
     const formattedTripDate = isNaN(tripDateObj.getTime()) ? '14 Aug 2026' : tripDateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
