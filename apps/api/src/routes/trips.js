@@ -606,9 +606,27 @@ router.get('/public-track/:ref', async (req, res) => {
       }).catch(() => ({ items: [] }));
       if (foundEmp.items && foundEmp.items.length > 0) empRec = foundEmp.items[0];
     }
+    if (!empRec && trip.truck_number) {
+      const cleanTruck = String(trip.truck_number).replace(/["'\\]/g, '').trim();
+      const foundByTruck = await pb.collection('employees').getList(1, 1, {
+        filter: pb.filter('assigned_truck ~ {:trk} && active_status = "active"', { trk: cleanTruck }),
+        $autoCancel: false
+      }).catch(() => ({ items: [] }));
+      if (foundByTruck.items && foundByTruck.items.length > 0) empRec = foundByTruck.items[0];
+    }
+
+    let truckRec = null;
+    if (trip.truck_number) {
+      const cleanTruck = String(trip.truck_number).replace(/["'\\]/g, '').trim();
+      const trkRes = await pb.collection('trucks').getList(1, 1, {
+        filter: pb.filter('truck_number ~ {:trk}', { trk: cleanTruck }),
+        $autoCancel: false
+      }).catch(() => ({ items: [] }));
+      if (trkRes.items && trkRes.items.length > 0) truckRec = trkRes.items[0];
+    }
 
     let photoUrl = '';
-    const rawPhoto = empRec?.photo_url || empRec?.avatar_url || empRec?.photo || empRec?.avatar || '';
+    const rawPhoto = empRec?.driver_photo || empRec?.photo_url || empRec?.avatar_url || empRec?.photo || empRec?.avatar || '';
     if (rawPhoto) {
       if (/^https?:\/\//i.test(rawPhoto) || rawPhoto.startsWith('/')) {
         photoUrl = rawPhoto;
@@ -635,10 +653,51 @@ router.get('/public-track/:ref', async (req, res) => {
     const dlVerified = Boolean(empRec?.dl_verified === true && (hasValidCommercialClass || !licenseClass)) ||
       (empRec?.dl_verified !== false && hasValidCommercialClass);
 
+    // Driver contact availability: Trip Created / Vehicle Assigned -> Delivered + 24 hours
+    const statusLower = String(trip.trip_status || trip.status || '').toLowerCase();
+    const isDeliveredTrip = statusLower.includes('deliver') || statusLower.includes('complete') || statusLower.includes('closed') ||
+      Boolean(trip.delivered_at || trip.delivery_actual_time || trip.delivered_time);
+    let contactAvailable = true;
+    let contactExpiresAt = null;
+    if (isDeliveredTrip) {
+      const rawDel = trip.delivered_at || trip.delivery_actual_time || trip.delivered_time || trip.updated || '';
+      const delIso = typeof rawDel === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(rawDel) ? rawDel.replace(' ', 'T') : rawDel;
+      const delDate = delIso ? new Date(delIso) : null;
+      if (delDate && !isNaN(delDate.getTime())) {
+        const expiryMs = delDate.getTime() + 24 * 60 * 60 * 1000;
+        contactExpiresAt = new Date(expiryMs).toISOString();
+        if (Date.now() > expiryMs) {
+          contactAvailable = false;
+        }
+      }
+    }
+
+    const resolvedPhone = String(
+      empRec?.contact ||
+      empRec?.phone ||
+      empRec?.phone_number ||
+      empRec?.mobile ||
+      empRec?.whatsapp_number ||
+      empRec?.contact_number ||
+      trip.driver_phone ||
+      trip.driver_mobile ||
+      truckRec?.assigned_driver_phone ||
+      ''
+    ).trim();
+
+    if (!contactAvailable) {
+      safeTrip.driver_phone = '';
+    } else if (resolvedPhone && !safeTrip.driver_phone) {
+      safeTrip.driver_phone = resolvedPhone;
+    }
+
     safeTrip.driver = {
       photo_url: photoUrl,
       full_name: empRec?.name || trip.driver_name || 'Assigned Driver',
-      phone: empRec?.phone || empRec?.phone_number || empRec?.mobile || empRec?.whatsapp_number || empRec?.contact_number || trip.driver_phone || trip.driver_mobile || '',
+      phone: contactAvailable ? resolvedPhone : '',
+      contact_available: contactAvailable,
+      contact_expired: !contactAvailable,
+      contact_expires_at: contactExpiresAt,
       languages: langs,
       dl_verified: dlVerified,
       license_class: licenseClass || (dlVerified ? 'HMV' : '')

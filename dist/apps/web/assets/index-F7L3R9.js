@@ -2262,6 +2262,16 @@ return e.jsxs(e.Fragment,{children:[
         }
       } catch {}
     }
+    if (!foundEmp && T.truck_number) {
+      try {
+        const C = T.truck_number.replace(/["'\\]/g, "").trim(),
+          _ = await $.collection("employees").getList(1, 1, {
+            filter: `assigned_truck ~ "${C}" && active_status = "active"`,
+            $autoCancel: !1
+          });
+        if (_.items.length > 0) foundEmp = _.items[0];
+      } catch {}
+    }
     u(foundEmp || null);
 
     if (T.truck_number)
@@ -2542,7 +2552,19 @@ return e.jsxs(e.Fragment,{children:[
 
   const B = c?.expand?.client_id?.client_name || c?.expand?.client_id?.company_name || c?.client_name || "Client Shipment",
     Z = c?.driver_name || m?.name || "Driver Assigned",
-    te = m?.phone || m?.phone_number || m?.mobile || m?.whatsapp_number || m?.contact_number || c?.driver_phone || c?.driver_mobile || "",
+    te = m?.contact || m?.phone || m?.phone_number || m?.mobile || m?.whatsapp_number || m?.contact_number || c?.driver_phone || c?.driver_mobile || x?.assigned_driver_phone || "",
+    isDriverContactAvailable = (() => {
+      if (!c) return true;
+      if (c?.driver?.contact_expired === true) return false;
+      const stL = String(c.trip_status || c.status || "").toLowerCase();
+      const isDel = stL.includes("deliver") || stL.includes("complete") || stL.includes("closed") || Boolean(c.delivered_at || c.delivery_actual_time || c.delivered_time);
+      if (!isDel) return true;
+      const rawD = c.delivered_at || c.delivery_actual_time || c.delivered_time || c.updated || "";
+      const isoD = typeof rawD === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(rawD) ? rawD.replace(" ", "T") : rawD;
+      const dtD = isoD ? new Date(isoD) : null;
+      if (!dtD || isNaN(dtD.getTime())) return true;
+      return Date.now() <= dtD.getTime() + 24 * 60 * 60 * 1000;
+    })(),
     fmtTrackTs = val => {
       if (!val) return null;
       const s = typeof val === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(val) ? val.replace(" ", "T") : val;
@@ -3033,13 +3055,13 @@ return e.jsxs(e.Fragment,{children:[
                   (() => {
                     const drv = c?.driver || null;
                     const dName = drv?.full_name || Z || "Assigned Driver";
-                    const dPhone = String(drv?.phone || drv?.phone_number || drv?.mobile || drv?.whatsapp_number || te || "").trim();
+                    const dPhone = isDriverContactAvailable ? String(drv?.phone || drv?.phone_number || drv?.mobile || drv?.whatsapp_number || te || "").trim() : "";
                     const cleanDigits = dPhone.replace(/\D/g, "");
                     const cleanPhone10 = cleanDigits.length > 10 ? cleanDigits.slice(-10) : cleanDigits;
                     const telHref = cleanPhone10 ? ("tel:+91" + cleanPhone10) : "";
                     const waText = encodeURIComponent("Hi " + dName + ", checking status for Shipment #" + L);
                     const waHref = cleanPhone10 ? ("https://wa.me/91" + cleanPhone10 + "?text=" + waText) : "";
-                    const rawPhoto = drv?.photo_url || m?.photo_url || m?.avatar_url || m?.photo || m?.avatar || "";
+                    const rawPhoto = drv?.photo_url || m?.driver_photo || m?.photo_url || m?.avatar_url || m?.photo || m?.avatar || "";
                     const dPhoto = rawPhoto ? ((/^https?:\/\//i.test(rawPhoto) || rawPhoto.startsWith("/")) ? rawPhoto : (m?.collectionId && m?.id ? ("/api/files/" + m.collectionId + "/" + m.id + "/" + encodeURIComponent(rawPhoto)) : "")) : "";
                     const initials = String(dName).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "DR";
                     let dLangs = [];
@@ -3095,34 +3117,41 @@ return e.jsxs(e.Fragment,{children:[
                         }),
                         e.jsxs("div", {
                           className: "flex items-center gap-2 shrink-0",
-                          children: [
-                            telHref
-                              ? e.jsx("a", {
-                                  href: telHref,
-                                  className: "h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition",
-                                  children: "📞 Call"
-                                })
-                              : e.jsx("button", {
-                                  type: "button",
-                                  disabled: !0,
-                                  className: "h-9 px-3.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-semibold cursor-not-allowed",
-                                  children: "No Phone"
-                                }),
-                            waHref
-                              ? e.jsx("a", {
-                                  href: waHref,
-                                  target: "_blank",
-                                  rel: "noopener noreferrer",
-                                  className: "h-9 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition",
-                                  children: "💬 WhatsApp"
-                                })
-                              : e.jsx("button", {
-                                  type: "button",
-                                  disabled: !0,
-                                  className: "h-9 px-3.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-semibold cursor-not-allowed",
-                                  children: "No WA"
-                                })
-                          ]
+                          children: !isDriverContactAvailable
+                            ? [
+                                e.jsx("span", {
+                                  className: "h-9 px-3.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-400 text-xs font-semibold inline-flex items-center",
+                                  children: "Contact Closed (24h post-delivery)"
+                                }, "expired")
+                              ]
+                            : [
+                                telHref
+                                  ? e.jsx("a", {
+                                      href: telHref,
+                                      className: "h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition font-mono",
+                                      children: "📞 " + cleanPhone10
+                                    }, "call")
+                                  : e.jsx("button", {
+                                      type: "button",
+                                      disabled: !0,
+                                      className: "h-9 px-3.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-semibold cursor-not-allowed",
+                                      children: "No Phone"
+                                    }, "nophone"),
+                                waHref
+                                  ? e.jsx("a", {
+                                      href: waHref,
+                                      target: "_blank",
+                                      rel: "noopener noreferrer",
+                                      className: "h-9 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition",
+                                      children: "💬 WhatsApp"
+                                    }, "wa")
+                                  : e.jsx("button", {
+                                      type: "button",
+                                      disabled: !0,
+                                      className: "h-9 px-3.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-semibold cursor-not-allowed",
+                                      children: "No WA"
+                                    }, "nowa")
+                              ]
                         })
                       ]
                     });
@@ -3218,6 +3247,20 @@ return e.jsxs(e.Fragment,{children:[
                                 children: [
                                   e.jsx("span", { className: "text-slate-400", children: "Driver Pilot" }),
                                   e.jsx("strong", { className: "text-white text-sm font-semibold", children: Z })
+                                ]
+                              }),
+                              e.jsxs("div", {
+                                className: "flex justify-between items-center py-1 border-b border-slate-800/40",
+                                children: [
+                                  e.jsx("span", { className: "text-slate-400", children: "Driver Contact" }),
+                                  (() => {
+                                    if (!isDriverContactAvailable) return e.jsx("span", { className: "text-slate-400 text-xs font-medium", children: "Closed (24h post-delivery)" });
+                                    const rawP = String(c?.driver?.phone || te || "").replace(/\D/g, "");
+                                    const p10 = rawP.length > 10 ? rawP.slice(-10) : rawP;
+                                    return p10
+                                      ? e.jsx("a", { href: "tel:+91" + p10, className: "font-mono font-bold text-emerald-400 hover:underline text-sm", children: "+91 " + p10 })
+                                      : e.jsx("span", { className: "text-slate-500 text-xs", children: "Not Assigned" });
+                                  })()
                                 ]
                               }),
                               e.jsxs("div", {
