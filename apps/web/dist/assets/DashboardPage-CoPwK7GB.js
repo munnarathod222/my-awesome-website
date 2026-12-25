@@ -180,8 +180,14 @@ function _generateGrowthWhatsAppSnapshot(growth) {
 
 function _BusinessGrowthWidget({ trips = [], expenses = [], trucks = [], onOpenFullGrowth, ReactModule, jsx }) {
   const [copied, setCopied] = ReactModule.useState(false);
-  const storedTarget = typeof window !== 'undefined' ? Number(localStorage.getItem('jbc_monthly_growth_target')) : null;
-  const growth = _computeGrowthMetrics(trips, expenses, trucks, storedTarget);
+  const [customRevTarget, setCustomRevTarget] = ReactModule.useState(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = Number(localStorage.getItem('jbc_monthly_growth_target'));
+    return raw > 0 ? raw : null;
+  });
+  const [editingRevTarget, setEditingRevTarget] = ReactModule.useState(false);
+  const [revTargetDraft, setRevTargetDraft] = ReactModule.useState('');
+  const growth = _computeGrowthMetrics(trips, expenses, trucks, customRevTarget);
 
   const { currentMonth, target, daysElapsed, daysInCurrentMonth, daysRemaining, projectedMonthRevenue, targetPctAchieved, pacingStatus, yieldPerTruckPerDay, scalePotentialOneTruck } = growth;
 
@@ -260,7 +266,63 @@ function _BusinessGrowthWidget({ trips = [], expenses = [], trucks = [], onOpenF
                 children: [
                   jsx.jsxs("div", { className: "text-[11px] font-medium text-slate-400 flex items-center justify-between", children: [jsx.jsx("span", { children: "Month Revenue" }), jsx.jsx("span", { className: "text-indigo-400", children: "🎯" })] }),
                   jsx.jsxs("div", { className: "text-lg font-bold text-slate-100 mt-1", children: ["₹", (currentMonth.revenue || 0).toLocaleString("en-IN")] }),
-                  jsx.jsxs("div", { className: "text-[11px] text-slate-400 mt-0.5", children: ["Target: ₹", target.toLocaleString("en-IN")] })
+                  editingRevTarget ? jsx.jsxs("div", {
+                    className: "flex items-center gap-1.5 mt-1.5 flex-wrap",
+                    children: [
+                      jsx.jsx("input", {
+                        type: "number",
+                        min: "10000",
+                        step: "5000",
+                        value: revTargetDraft,
+                        onChange: ev => setRevTargetDraft(ev.target.value),
+                        placeholder: String(target),
+                        className: "w-28 px-2 py-0.5 rounded bg-slate-950 border border-indigo-500/50 text-xs text-white font-mono outline-none"
+                      }),
+                      jsx.jsx("button", {
+                        type: "button",
+                        onClick: () => {
+                          const val = Number(revTargetDraft);
+                          if (val >= 10000) {
+                            localStorage.setItem('jbc_monthly_growth_target', String(val));
+                            setCustomRevTarget(val);
+                            setEditingRevTarget(false);
+                          }
+                        },
+                        className: "px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold cursor-pointer",
+                        children: "Save"
+                      }),
+                      customRevTarget ? jsx.jsx("button", {
+                        type: "button",
+                        onClick: () => {
+                          localStorage.removeItem('jbc_monthly_growth_target');
+                          setCustomRevTarget(null);
+                          setEditingRevTarget(false);
+                        },
+                        className: "px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] cursor-pointer",
+                        children: "Auto"
+                      }) : null,
+                      jsx.jsx("button", {
+                        type: "button",
+                        onClick: () => setEditingRevTarget(false),
+                        className: "px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] cursor-pointer",
+                        children: "✕"
+                      })
+                    ]
+                  }) : jsx.jsxs("div", {
+                    className: "text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap",
+                    children: [
+                      jsx.jsxs("span", { children: ["Target: ₹", target.toLocaleString("en-IN")] }),
+                      jsx.jsx("button", {
+                        type: "button",
+                        onClick: () => {
+                          setRevTargetDraft(String(target));
+                          setEditingRevTarget(true);
+                        },
+                        className: "px-1.5 py-0.5 rounded bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-300 text-[10px] font-semibold cursor-pointer",
+                        children: "✎ Edit"
+                      })
+                    ]
+                  })
                 ]
               }),
               jsx.jsxs("div", {
@@ -636,6 +698,13 @@ const MonthlyTripIntelligenceTracker = () => {
   const curYm = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
   const [selectedMonth, setSelectedMonth] = a.useState(curYm);
   const [activeTab, setActiveTab] = a.useState("trucks");
+  const [driverTripTarget, setDriverTripTarget] = a.useState(() => {
+    if (typeof window === 'undefined') return 10;
+    const raw = Number(localStorage.getItem('jbc_driver_trip_target'));
+    return raw > 0 ? raw : 10;
+  });
+  const [editingTripTarget, setEditingTripTarget] = a.useState(false);
+  const [tripTargetDraft, setTripTargetDraft] = a.useState('');
   const [detailItem, setDetailItem] = a.useState(null), [selectedIdleLossTruck, setSelectedIdleLossTruck] = a.useState(null), [isIdleLossModalOpen, setIsIdleLossModalOpen] = a.useState(false);
 
   const loadData = async () => {
@@ -648,6 +717,8 @@ const MonthlyTripIntelligenceTracker = () => {
       setTrips(Array.isArray(trps) ? trps : []);
       setTrucks(Array.isArray(trks) ? trks : []);
       const drvList = (emps || []).filter(e => {
+        const st = String(e.active_status || e.status || "active").trim().toLowerCase();
+        if (st !== "active" || e.deleted_at) return false;
         const t = (e.employee_type || e.role || e.designation || "").toLowerCase();
         return t.includes("driver") || (!t.includes("manager") && !t.includes("admin") && !t.includes("accountant"));
       });
@@ -762,7 +833,7 @@ const MonthlyTripIntelligenceTracker = () => {
       });
 
       const count = dTrips.length;
-      const target = 10;
+      const target = Math.max(1, Number(driverTripTarget) || 10);
       const targetPct = Math.min(100, Math.round((count / target) * 100));
       const km = dTrips.reduce((sum, t) => sum + (Number(t.actual_km) || Number(t.kms) || Number(t.trip_km) || 0), 0);
       const rev = dTrips.reduce((sum, t) => sum + (Number(t.revenue) || Number(t.freight_amount) || Number(t.amount) || 0), 0);
@@ -787,7 +858,7 @@ const MonthlyTripIntelligenceTracker = () => {
         trips: dTrips
       };
     }).sort((a, b) => b.count - a.count);
-  }, [drivers, monthTrips]);
+  }, [drivers, monthTrips, driverTripTarget]);
 
   const totalFleetTrips = monthTrips.length;
   const avgTrips = truckStats.length > 0 ? (totalFleetTrips / truckStats.length).toFixed(1) : 0;
@@ -846,6 +917,47 @@ const MonthlyTripIntelligenceTracker = () => {
           e.jsxs("div", {
             className: "flex flex-wrap items-center gap-2.5",
             children: [
+              editingTripTarget ? e.jsxs("div", {
+                className: "flex items-center gap-1.5 bg-slate-900/90 border border-emerald-500/40 rounded-xl px-2.5 py-1",
+                children: [
+                  e.jsx("span", { className: "text-[11px] text-slate-400 font-semibold", children: "Trip Target:" }),
+                  e.jsx("input", {
+                    type: "number",
+                    min: "1",
+                    max: "100",
+                    value: tripTargetDraft,
+                    onChange: ev => setTripTargetDraft(ev.target.value),
+                    className: "w-14 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-xs text-white font-mono outline-none"
+                  }),
+                  e.jsx("button", {
+                    type: "button",
+                    onClick: () => {
+                      const v = Math.round(Number(tripTargetDraft));
+                      if (v >= 1) {
+                        localStorage.setItem('jbc_driver_trip_target', String(v));
+                        setDriverTripTarget(v);
+                        setEditingTripTarget(false);
+                      }
+                    },
+                    className: "px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer",
+                    children: "Save"
+                  }),
+                  e.jsx("button", {
+                    type: "button",
+                    onClick: () => setEditingTripTarget(false),
+                    className: "px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] cursor-pointer",
+                    children: "✕"
+                  })
+                ]
+              }) : e.jsxs("button", {
+                type: "button",
+                onClick: () => {
+                  setTripTargetDraft(String(driverTripTarget));
+                  setEditingTripTarget(true);
+                },
+                className: "flex items-center gap-1.5 bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs font-bold text-emerald-300 cursor-pointer transition",
+                children: ["🎯 Target: ", driverTripTarget, " ✎"]
+              }),
               e.jsxs("div", {
                 className: "flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/80 rounded-xl px-2.5 py-1.5 shadow-sm",
                 children: [
