@@ -2178,6 +2178,7 @@ return e.jsxs(e.Fragment,{children:[
     [podZoom, setPodZoom] = h.useState(1), [podRotate, setPodRotate] = h.useState(0), [podFullscreen, setPodFullscreen] = h.useState(!1),
     [showTrackVehicleModal, setShowTrackVehicleModal] = h.useState(!1), [showTrackPodModal, setShowTrackPodModal] = h.useState(!1),
     [editingEta, setEditingEta] = h.useState(!1), [etaDraft, setEtaDraft] = h.useState(""), [savingEta, setSavingEta] = h.useState(!1),
+    [driverPhotoZoom, setDriverPhotoZoom] = h.useState(null),
     [trackTruckData, setTrackTruckData] = h.useState(null),
     jbcOpenTrackVehicle = async () => {
       setShowTrackVehicleModal(!0);
@@ -3079,26 +3080,28 @@ return e.jsxs(e.Fragment,{children:[
                       className: "rounded-2xl bg-[#0d1424] border border-slate-800/90 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg",
                       children: [
                         e.jsxs("div", {
-                          className: "flex items-center gap-3 min-w-0",
+                          className: "flex items-center gap-4 min-w-0",
                           children: [
                             dPhoto
                               ? e.jsx("img", {
                                   src: dPhoto,
                                   alt: dName,
+                                  title: "Click to view full photo",
+                                  onClick: () => setDriverPhotoZoom({ url: dPhoto, name: dName }),
                                   onError: ev => { ev.currentTarget.style.display = "none"; },
-                                  className: "w-12 h-12 rounded-full object-cover border border-slate-700 shrink-0"
+                                  className: "w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-slate-700 ring-2 ring-blue-500/30 shadow-xl shrink-0 cursor-pointer hover:scale-105 transition"
                                 })
                               : e.jsx("div", {
-                                  className: "w-12 h-12 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-300 font-bold text-sm flex items-center justify-center shrink-0",
+                                  className: "w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-blue-600/20 border-2 border-blue-500/30 text-blue-300 font-bold text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-lg",
                                   children: initials
                                 }),
                             e.jsxs("div", {
-                              className: "min-w-0 space-y-1",
+                              className: "min-w-0 space-y-1.5",
                               children: [
                                 e.jsxs("div", {
                                   className: "flex flex-wrap items-center gap-2",
                                   children: [
-                                    e.jsx("span", { className: "text-sm font-bold text-white truncate", children: dName }),
+                                    e.jsx("span", { className: "text-base sm:text-lg font-extrabold text-white truncate", children: dName }),
                                     isDlVerified
                                       ? e.jsx("span", { className: "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold whitespace-nowrap", children: "✓ Sarathi DL Verified" })
                                       : e.jsx("span", { className: "px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-semibold whitespace-nowrap", children: "DL Unverified" })
@@ -3156,6 +3159,33 @@ return e.jsxs(e.Fragment,{children:[
                       ]
                     });
                   })(),
+                  driverPhotoZoom && e.jsx("div", {
+                    onClick: () => setDriverPhotoZoom(null),
+                    className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4",
+                    children: e.jsxs("div", {
+                      onClick: ev => ev.stopPropagation(),
+                      className: "relative max-w-md w-full bg-slate-900 border border-slate-700 rounded-3xl p-4 shadow-2xl space-y-3",
+                      children: [
+                        e.jsxs("div", {
+                          className: "flex items-center justify-between",
+                          children: [
+                            e.jsx("span", { className: "text-sm font-bold text-white", children: driverPhotoZoom.name }),
+                            e.jsx("button", {
+                              type: "button",
+                              onClick: () => setDriverPhotoZoom(null),
+                              className: "px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer",
+                              children: "Close"
+                            })
+                          ]
+                        }),
+                        e.jsx("img", {
+                          src: driverPhotoZoom.url,
+                          alt: driverPhotoZoom.name,
+                          className: "w-full max-h-[70vh] object-contain rounded-2xl bg-slate-950"
+                        })
+                      ]
+                    })
+                  }),
                   // --- MILESTONE PIPELINE (Mobile Swipeable / Desktop 7-Col) ---
                   e.jsxs("div", {
                     className: "pt-2 space-y-3",
