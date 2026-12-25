@@ -743,18 +743,33 @@ function LocationsDirectoryPage({ embedded = false, onUseInRoute = null }) {
     };
     if (primaryUrl.includes("{s}")) tileOpts.subdomains = ["0", "1", "2", "3"];
     const nextLayer = L.tileLayer(primaryUrl, tileOpts).addTo(map);
-    const fallbackChain = mapStyle === "google" ? [] : (LEAFLET_TILE_FALLBACKS || []).filter((u) => u !== primaryUrl);
+    const fallbackChain = [
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      ...(LEAFLET_TILE_FALLBACKS || [])
+    ].filter((u) => u && u !== primaryUrl && !u.includes("{s}"));
     let fallbackIdx = 0;
     let errCount = 0;
-    nextLayer.on("tileerror", () => {
+    let activeFallbackLayer = nextLayer;
+    const onTileErr = () => {
       errCount += 1;
-      if (errCount >= 3 && fallbackIdx < fallbackChain.length) {
+      if (errCount >= 2 && fallbackIdx < fallbackChain.length) {
         errCount = 0;
         const nextUrl = fallbackChain[fallbackIdx++];
-        nextLayer.setUrl(nextUrl);
+        try { if (activeFallbackLayer) map.removeLayer(activeFallbackLayer); } catch {}
+        activeFallbackLayer = L.tileLayer(nextUrl, {
+          maxNativeZoom: 19,
+          maxZoom: 20,
+          attribution: "Map Tiles"
+        }).addTo(map);
+        activeFallbackLayer.on("tileerror", onTileErr);
+        tileLayerRef.current = activeFallbackLayer;
       }
-    });
+    };
+    nextLayer.on("tileerror", onTileErr);
     tileLayerRef.current = nextLayer;
+    setTimeout(() => { try { map.invalidateSize(); } catch {} }, 200);
+    setTimeout(() => { try { map.invalidateSize(); } catch {} }, 750);
     if (typeof map.setOptions === "function") {
       map.setOptions({ styles: [] });
     }
