@@ -180,8 +180,9 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
   const balanceRem=isFull?0:Math.max(0,effectiveGross-totalDeductions-parsedReceived);
 
   const buildNotesAndTripUpdates=()=>{
-    const detItems=additions.filter(a=>a.source==="detention");
-    const extraItems=additions.filter(a=>a.source!=="detention");
+    const isDetItem=a=>a?.source==="detention"||/detention|halting/i.test(String(a?.type||""));
+    const detItems=additions.filter(isDetItem);
+    const extraItems=additions.filter(a=>!isDetItem(a));
     const detSum=detItems.reduce((s2,a)=>s2+(parseFloat(a.amount)||0),0);
     const extraSum=extraItems.reduce((s2,a)=>s2+(parseFloat(a.amount)||0),0);
     const cleanedBaseNotes=jbcStripExtraTagsFromNotes(l?.notes||"");
@@ -259,25 +260,24 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
             g=l.linkedTrip?.id||l.expand?.trip_id?.id||(l.trip_id&&!String(l.trip_id).startsWith("TRIP-")&&!String(l.trip_id).startsWith("virt-")?l.trip_id:null),
             O=l.client_id||l.linkedTrip?.client_id||l.expand?.client_id?.id;
       const {detSum,extraSum,cleanedBaseNotes,extraTagLines}=buildNotesAndTripUpdates();
-      const {dedTagLines:curDedTagLines}=jbcCategorizeDeductions(deductions);
+      const {totalDedSum,dedTagLines:curDedTagLines}=jbcCategorizeDeductions(deductions);
       const cleanedBaseNotesNoDed=jbcStripDeductionTagsFromNotes(cleanedBaseNotes);
       const updatedNotes=[cleanedBaseNotesNoDed,...extraTagLines,...curDedTagLines].filter(Boolean).join("\n");
+      const newNetAmt=Math.max(0,effectiveGross-totalDedSum);
       if(g){
-        try{
-          const tripPatch={
-            detention_amount:detSum,
-            detention_charges:detSum,
-            detention_status:detSum>0?"manual_billable":"none",
-            extra_charges:extraSum
-          };
-          await T.collection("trip_logs").update(g,tripPatch,{$autoCancel:!1});
-        }catch(_){}
+        const tripPatch={
+          detention_amount:detSum,
+          detention_charges:detSum,
+          detention_status:detSum>0?"manual_billable":"none",
+          extra_charges:extraSum
+        };
+        await T.collection("trip_logs").update(g,tripPatch,{$autoCancel:!1});
       }
       if(ae){
         if(g){
           const reqBody={
             trip_id:g,
-            amount:Number(effectiveGross||0),
+            amount:Number(newNetAmt||0),
             request_date:l.request_date?new Date(l.request_date).toISOString():new Date().toISOString(),
             due_date:l.due_date?new Date(l.due_date).toISOString():new Date().toISOString(),
             status:"Pending",
@@ -288,12 +288,13 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
         }
       }else{
         await T.collection("payment_requests").update(l.id,{
-          amount:Number(effectiveGross||0),
+          amount:Number(newNetAmt||0),
           notes:updatedNotes
         },{$autoCancel:!1});
       }
       f.success("Added expenses & detention charges updated!");
       ee?.();
+      C?.();
     }catch(err){
       console.error("Failed to update added expenses:",err);
       f.error("Failed to save added expenses");
