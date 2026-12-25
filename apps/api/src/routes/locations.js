@@ -1,7 +1,6 @@
 import express from 'express';
-import fs from 'fs';
-import path from 'path';
-import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   listLocations,
   searchLocations,
@@ -47,38 +46,35 @@ router.post('/sync-from-routes', async (req, res) => {
   }
 });
 
-function openTripPinsDb() {
-  const candidates = [
-    global.dbFilePath,
-    path.resolve(process.cwd(), 'apps/pocketbase/pb_data/data.db'),
-    path.resolve(process.cwd(), 'pocketbase/pb_data/data.db'),
-  ].filter(Boolean);
-  const dbPath = candidates.find(p => fs.existsSync(p)) || candidates[0];
-  const db = new DatabaseSync(dbPath);
-  db.exec(`CREATE TABLE IF NOT EXISTS trip_location_pins (
-    trip_key TEXT PRIMARY KEY,
-    trip_id TEXT,
-    lr_number TEXT,
-    origin_location_id TEXT,
-    destination_location_id TEXT,
-    origin_pin_json TEXT,
-    destination_pin_json TEXT,
-    updated_at TEXT
-  )`);
-  return db;
+function getTripPinsFile() {
+  const pbDir = global.dbFilePath ? path.dirname(global.dbFilePath) : path.resolve(process.cwd(), 'apps/pocketbase/pb_data');
+  const baseDir = fs.existsSync(pbDir) ? pbDir : path.resolve(process.cwd(), 'data');
+  try { fs.mkdirSync(baseDir, { recursive: true }); } catch {}
+  return path.join(baseDir, 'trip_location_pins.json');
+}
+
+function readTripPinsMap() {
+  try {
+    const fp = getTripPinsFile();
+    if (!fs.existsSync(fp)) return {};
+    return JSON.parse(fs.readFileSync(fp, 'utf8') || '{}') || {};
+  } catch { return {}; }
+}
+
+function writeTripPinsMap(map) {
+  const fp = getTripPinsFile();
+  fs.writeFileSync(fp, JSON.stringify(map, null, 2), 'utf8');
 }
 
 router.get('/trip-pins/:tripRef', async (req, res) => {
-  let db = null;
   try {
     const ref = String(req.params.tripRef || '').trim();
     if (!ref) return res.json({ success: true, data: null });
-    db = openTripPinsDb();
-    const row = db.prepare('SELECT * FROM trip_location_pins WHERE trip_key = ? OR trip_id = ? OR lr_number = ? ORDER BY updated_at DESC LIMIT 1').get(ref, ref, ref);
+    const map = readTripPinsMap();
+    const row = map[ref] || Object.values(map).find(r => r && (r.trip_key === ref || r.trip_id === ref || r.lr_number === ref));
     if (!row) return res.json({ success: true, data: null });
-    let originPin = null, destinationPin = null;
-    try { if (row.origin_pin_json) originPin = JSON.parse(row.origin_pin_json); } catch {}
-    try { if (row.destination_pin_json) destinationPin = JSON.parse(row.destination_pin_json); } catch {}
+    let originPin = row.originPin || null;
+    let destinationPin = row.destinationPin || null;
     try {
       const locs = await listLocations({});
       if (row.origin_location_id) {
@@ -105,43 +101,30 @@ router.get('/trip-pins/:tripRef', async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
-  } finally {
-    try { db?.close(); } catch {}
   }
 });
 
 router.post('/trip-pins/:tripRef', async (req, res) => {
-  let db = null;
   try {
     const ref = String(req.params.tripRef || '').trim();
     if (!ref) return res.status(400).json({ success: false, error: 'Missing tripRef' });
     const body = req.body || {};
-    db = openTripPinsDb();
-    const now = new Date().toISOString();
-    db.prepare(`INSERT INTO trip_location_pins (trip_key, trip_id, lr_number, origin_location_id, destination_location_id, origin_pin_json, destination_pin_json, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(trip_key) DO UPDATE SET
-        trip_id = COALESCE(NULLIF(excluded.trip_id, ''), trip_location_pins.trip_id),
-        lr_number = COALESCE(NULLIF(excluded.lr_number, ''), trip_location_pins.lr_number),
-        origin_location_id = excluded.origin_location_id,
-        destination_location_id = excluded.destination_location_id,
-        origin_pin_json = excluded.origin_pin_json,
-        destination_pin_json = excluded.destination_pin_json,
-        updated_at = excluded.updated_at`).run(
-      ref,
-      String(body.trip_id || ''),
-      String(body.lr_number || ''),
-      String(body.origin_location_id || ''),
-      String(body.destination_location_id || ''),
-      body.originPin ? JSON.stringify(body.originPin) : '',
-      body.destinationPin ? JSON.stringify(body.destinationPin) : '',
-      now
-    );
+    const map = readTripPinsMap();
+    const prev = map[ref] || {};
+    map[ref] = {
+      trip_key: ref,
+      trip_id: String(body.trip_id || prev.trip_id || ''),
+      lr_number: String(body.lr_number || prev.lr_number || ''),
+      origin_location_id: String(body.origin_location_id || ''),
+      destination_location_id: String(body.destination_location_id || ''),
+      originPin: body.originPin || null,
+      destinationPin: body.destinationPin || null,
+      updated_at: new Date().toISOString(),
+    };
+    writeTripPinsMap(map);
     return res.json({ success: true, trip_key: ref });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
-  } finally {
-    try { db?.close(); } catch {}
   }
 });
 
