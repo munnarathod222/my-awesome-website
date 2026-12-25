@@ -1,4 +1,47 @@
 import{r as a,j as e,bs as Qe,ai as ue,cx as U,aP as k,a6 as Xe,bt as Ge,bu as Je,aQ as Ue,ak as he,a4 as Ye,aE as Ze,b$ as pe,a2 as es}from"./vendor-react-Bs5V2qFE.js";import{B as c,n as ss,s as ts,v as be,x as ge,C,o as L,q as P,r as I,O as V,L as n,I as d,X as x,D as fe,a as je,b as Ne,c as ve,d as as,S as ye,e as we,g as ke,h as Ce,i as Y,j as _e,t as i,p as Se}from"./index-F7L3R9.js";import{S as p}from"./slider-MQ0bc9CC.js";import{R as rs,T as ls,B as ns,C as os}from"./generateCategoricalChart-BEnIo3F8.js";import{B as ds}from"./BarChart-DOVIJigh.js";import{C as is}from"./CartesianGrid-BCC_9QQg.js";import{X as cs,Y as xs}from"./YAxis-C3vl7O1m.js";import"./vendor-radix-BQCqNqg0.js";import"./vendor-pdf-DtmgLs_2.js";
+function JbcLocAutocomplete({locations:locs=[],placeholder:ph="Search location...",onPick,compact}){
+  const[q,setQ]=a.useState("");
+  const[open,setOpen]=a.useState(!1);
+  const terms=q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches=(locs||[]).filter(loc=>{
+    if(terms.length===0)return!0;
+    const hay=[loc.name,loc.city,loc.state,loc.category,loc.address].filter(Boolean).join(" ").toLowerCase();
+    return terms.every(t=>hay.includes(t));
+  }).slice(0,40);
+  const pick=loc=>{
+    onPick&&onPick(loc);
+    setQ(compact?"":(loc.name+(loc.city?", "+loc.city:"")));
+    setOpen(!1);
+  };
+  return a.createElement("div",{className:"relative "+(compact?"w-44":"w-full")},
+    a.createElement("div",{className:"relative flex items-center"},
+      a.createElement("input",{
+        type:"text",
+        value:q,
+        placeholder:ph,
+        onFocus:()=>setOpen(!0),
+        onBlur:()=>setTimeout(()=>setOpen(!1),170),
+        onChange:ev=>{setQ(ev.target.value);setOpen(!0);},
+        onKeyDown:ev=>{if(ev.key==="Enter"&&matches.length>0){ev.preventDefault();pick(matches[0]);}else if(ev.key==="Escape"){setOpen(!1);}},
+        className:(compact?"h-6 px-2 pr-5 text-[10px] rounded ":"w-full h-8 px-2.5 pr-7 text-[11px] rounded-lg ")+"w-full border border-cyan-500/30 bg-slate-950 text-cyan-300 placeholder:text-cyan-400/60 focus:outline-none focus:border-cyan-400"
+      }),
+      q&&a.createElement("button",{type:"button",onMouseDown:ev=>{ev.preventDefault();setQ("");setOpen(!0);},className:"absolute right-1.5 text-[10px] text-slate-400 hover:text-white cursor-pointer"},"✕")
+    ),
+    open&&a.createElement("div",{className:"absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 shadow-2xl z-50 divide-y divide-slate-800/70"},
+      matches.length===0
+        ?a.createElement("div",{className:"px-3 py-2 text-[11px] text-slate-400"},"No matching locations found")
+        :matches.map(loc=>a.createElement("button",{
+          key:loc.id,
+          type:"button",
+          onMouseDown:ev=>{ev.preventDefault();pick(loc);},
+          className:"w-full text-left px-2.5 py-1.5 hover:bg-cyan-500/15 text-[11px] flex items-center justify-between gap-2 cursor-pointer"
+        },
+          a.createElement("span",{className:"text-slate-100 font-medium truncate"},loc.name+(loc.city?" — "+loc.city:"")),
+          loc.category&&a.createElement("span",{className:"text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 shrink-0"},loc.category)
+        ))
+    )
+  );
+}
 const ORR_IC=[{id:"1",code:"1",name:"Kokapet"},{id:"1A",code:"1A",name:"Neopolis"},{id:"2",code:"2",name:"Edula nagulapally"},{id:"3",code:"3",name:"Patancheru"},{id:"4",code:"4",name:"Sultanpur"},{id:"4A",code:"4A",name:"Mallampet"},{id:"5",code:"5",name:"Dindigal / Saragudem"},{id:"6",code:"6",name:"Medchal"},{id:"7",code:"7",name:"Shamirpet"},{id:"8",code:"8",name:"Keesara"},{id:"9",code:"9",name:"Ghatkesar"},{id:"10",code:"10",name:"Taramptipet"},{id:"11",code:"11",name:"Pedda Amberpet"},{id:"12",code:"12",name:"Bonguluru"},{id:"13",code:"13",name:"Raviryal"},{id:"14",code:"14",name:"Tukkuguda"},{id:"15",code:"15",name:"Pedda Golconda"},{id:"16",code:"16",name:"Shamshabad"},{id:"17",code:"17",name:"Rajendra Nagar"},{id:"18",code:"18",name:"TGPA"},{id:"18A",code:"18A",name:"Narsingi"},{id:"19",code:"19",name:"Nanakramguda"}];
 const ORR_CATS=[{id:"car_jeep_van_lmv",label:"Car / Jeep / Van / LMV"},{id:"lcv_minibus",label:"LCV / Mini Bus"},{id:"bus_2axle",label:"Bus / 2 Axle Truck"},{id:"truck_3axle",label:"3 Axle Commercial Truck"},{id:"heavy_4_6axle",label:"Heavy Machinery / 4-6 Axle Truck"},{id:"oversized_7plus",label:"Oversized Vehicle (7+ Axles)"}];
 const ORR_MAP={"1":0,"1A":1,"2":2,"3":3,"4":4,"4A":5,"5":6,"6":7,"7":8,"8":9,"9":10,"10":11,"11":12,"12":13,"13":14,"14":15,"15":16,"16":17,"17":18,"18":19,"18A":20,"19":21};
@@ -260,10 +303,7 @@ a.createElement(S,{className:"border-border bg-slate-900/80 shadow-sm overflow-h
         a.createElement("div",{className:"space-y-1"},
           a.createElement("label",{className:"text-[10px] font-bold uppercase text-slate-400"},"Origin (India Places)"),
           a.createElement("input",{ref:originInputRef,type:"text",value:gmOrigin,onChange:e=>setGmOrigin(e.target.value),placeholder:"e.g. Hyderabad, Telangana",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
-          dirLocations.length>0?a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmOrigin(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
-            a.createElement("option",{value:""},"📍 Pick Origin from Locations Directory ("+dirLocations.length+")..."),
-            dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"))
-          ):a.createElement("select",{disabled:!0,className:"w-full h-8 px-2.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-500"},a.createElement("option",{value:""},"📍 Locations Directory: No saved places yet"))
+          dirLocations.length>0?a.createElement(JbcLocAutocomplete,{locations:dirLocations,placeholder:"🔍 Search Origin from Locations Directory ("+dirLocations.length+")...",onPick:loc=>setGmOrigin(loc.name+(loc.city?", "+loc.city:""))}):a.createElement("select",{disabled:!0,className:"w-full h-8 px-2.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-500"},a.createElement("option",{value:""},"📍 Locations Directory: No saved places yet"))
         ),
         gmStops.map((stp,idx)=>a.createElement("div",{key:idx,className:"flex items-center gap-1.5"},
           a.createElement("input",{type:"text",value:stp,onChange:e=>setGmStops(prev=>prev.map((x,i)=>i===idx?e.target.value:x)),placeholder:`Stop #${idx+1} (City / Industrial Area)`,className:"flex-1 h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
@@ -273,18 +313,12 @@ a.createElement(S,{className:"border-border bg-slate-900/80 shadow-sm overflow-h
           a.createElement("div",{className:"flex items-center justify-between gap-2"},
             a.createElement("label",{className:"text-[10px] font-bold uppercase text-slate-400"},"Destination (India Places)"),
             a.createElement("div",{className:"flex items-center gap-2"},
-              dirLocations.length>0&&a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmStops(prev=>[...prev,loc.name+(loc.city?", "+loc.city:"")])},className:"h-6 px-1.5 rounded border border-cyan-500/30 bg-slate-950 text-[10px] text-cyan-300 max-w-[140px]"},
-                a.createElement("option",{value:""},"+ Directory Stop"),
-                dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" ("+loc.city+")":"")))
-              ),
+              dirLocations.length>0&&a.createElement(JbcLocAutocomplete,{locations:dirLocations,compact:!0,placeholder:"🔍 + Stop ("+dirLocations.length+")",onPick:loc=>setGmStops(prev=>[...prev,loc.name+(loc.city?", "+loc.city:"")])}),
               a.createElement("button",{type:"button",onClick:()=>setGmStops(prev=>[...prev,""]),className:"text-[10px] font-bold text-amber-400 hover:underline cursor-pointer"},"+ Add Waypoint")
             )
           ),
           a.createElement("input",{ref:destInputRef,type:"text",value:gmDest,onChange:e=>setGmDest(e.target.value),placeholder:"e.g. Bengaluru, Karnataka",className:"w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder:text-slate-500"}),
-          dirLocations.length>0?a.createElement("select",{value:"",onChange:ev=>{const loc=dirLocations.find(l=>l.id===ev.target.value);if(!loc)return;setGmDest(loc.name+(loc.city?", "+loc.city:""))},className:"w-full h-8 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-950 text-[11px] text-cyan-300"},
-            a.createElement("option",{value:""},"📍 Pick Destination from Locations Directory ("+dirLocations.length+")..."),
-            dirLocations.map(loc=>a.createElement("option",{key:loc.id,value:loc.id},loc.name+(loc.city?" — "+loc.city:"")+" ["+loc.category+"]"))
-          ):a.createElement("select",{disabled:!0,className:"w-full h-8 px-2.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-500"},a.createElement("option",{value:""},"📍 Locations Directory: No saved places yet"))
+          dirLocations.length>0?a.createElement(JbcLocAutocomplete,{locations:dirLocations,placeholder:"🔍 Search Destination from Locations Directory ("+dirLocations.length+")...",onPick:loc=>setGmDest(loc.name+(loc.city?", "+loc.city:""))}):a.createElement("select",{disabled:!0,className:"w-full h-8 px-2.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-500"},a.createElement("option",{value:""},"📍 Locations Directory: No saved places yet"))
         ),
         a.createElement("div",{className:"flex flex-wrap items-center gap-2 pt-1"},
           a.createElement(N,{type:"button",size:"sm",onClick:handleComputeGoogleRoute,disabled:gmLoading,className:"rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-8 px-3.5 cursor-pointer"},gmLoading?"Mapping...":"Map Route & Auto-Fill KM / Tolls"),
