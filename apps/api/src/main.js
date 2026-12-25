@@ -5764,6 +5764,7 @@ function invalidatePbReadCache(colName) {
     if (k.startsWith(colName + '|')) _pbReadCache.delete(k);
   }
 }
+global.invalidatePbReadCache = invalidatePbReadCache;
 
 app.use('/hcgi/platform', (req, res, next) => {
   if (req.url && req.url.includes('/auth-with-password')) {

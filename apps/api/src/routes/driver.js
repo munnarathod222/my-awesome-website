@@ -286,18 +286,25 @@ router.post('/update-employee/:id', async (req, res) => {
     const payload = {};
     const allowedFields = [
       'name', 'employee_type', 'employment_type', 'contact', 'emergency_contact',
-      'address', 'joining_date', 'license_number', 'aadhaar_number', 'pan_card',
-      'salary_amount', 'salary_billing_cycle', 'active_status', 'assigned_truck',
+      'address', 'joining_date', 'hire_date', 'license_number', 'license_class', 'dl_verified', 'aadhaar_number', 'pan_card',
+      'salary_amount', 'is_pf_opted_in', 'pf_percentage', 'salary_billing_cycle', 'active_status', 'assigned_truck',
       'assigned_routes', 'education', 'payroll_cycle_start_day', 'payroll_cycle_end_day',
-      'salary_disbursement_day', 'known_corridors', 'known_states', 'languages_spoken', 'special_skills', 'languages'
+      'salary_disbursement_day', 'known_corridors', 'known_states', 'languages_spoken', 'special_skills', 'languages',
+      'approval_limits'
     ];
     for (const key of allowedFields) {
       if (data[key] !== undefined && data[key] !== null) {
         payload[key] = data[key];
       }
     }
+    if (payload.joining_date && !payload.hire_date) {
+      payload.hire_date = payload.joining_date;
+    }
 
     const record = await pb.collection('employees').update(id, payload, { $autoCancel: false });
+    if (typeof global.invalidatePbReadCache === 'function') {
+      global.invalidatePbReadCache('employees');
+    }
 
     // Save bank details if provided
     let bankRecord = null;
