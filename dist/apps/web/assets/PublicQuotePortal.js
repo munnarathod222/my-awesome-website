@@ -70,7 +70,7 @@ export default function PublicQuotePortal() {
       const link = document.createElement("link");
       link.id = "jbc-quote-portal-css";
       link.rel = "stylesheet";
-      link.href = "/assets/quotePortal.css?v=20261221_qperf1";
+      link.href = "/assets/quotePortal.css?v=20261225_qmob1";
       document.head.appendChild(link);
     }
     fetch("/api/quotes/public-corridor-rates")
