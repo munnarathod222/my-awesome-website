@@ -2293,7 +2293,45 @@ function _DispatchComplianceSection({ formData, setFormData, ReactModule, jsx })
   });
 }
 
-import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as la,ch as ia,ci as oa,cj as da,ck as bs,cl as lt,cm as He,c as ca,P as ma,O as ua,C as pa,cn as ut,at as vs,aW as Ut,co as xa,n as ha,ad as ys,a_ as js,ao as fa,ae as _s,be as ga,af as vt,a0 as ba,ah as va,aB as ya,bs as ja,cp as _a,cq as Na,a6 as tt,a4 as ns,a3 as Tt,bt as At,a7 as ls,aM as is,a2 as Mt,cr as wa,al as ka,cs as Rt,aK as Sa,ct as Ca,R as Da}from"./vendor-react-Bs5V2qFE.js";import{aa as os,D as Me,a as Re,b as Fe,c as $e,d as ze,L as z,I as se,S as pe,e as xe,g as he,h as fe,i as F,f as Bt,ab as st,ac as Ta,j as Pe,B as S,p as D,k as ce,t as $,ad as Aa,ae as yt,af as Ma,ag as ae,X as V,T as Ra,u as Ns,w as jt,ah as Fa,ai as $a,N as Ia,m as Pa,C as La,o as Ea,q as Oa,O as Ua,y as Ba,z as za,A as Ft,E as Ce,aj as ds,F as Va,G as Ne,ak as $t,al as It,a3 as cs,a4 as ms,a5 as us,a8 as Be,Q as Ha,am as qa,a9 as Ka}from"./index-DLxf9dwO.js?v=20261213_track1";import{l as Wa}from"./auditLogger-6WQ95Cvr.js";import{d as ct,A as Ga}from"./AddRecurringTripModal-Q3Q3c2Tu.js";import{P as ws}from"./progress-55zf5paG.js";import{read as Ja,utils as Ya}from"./xlsx-CNerDvZX.js";import{S as Qa}from"./SendMailDialog-DwU-GlVi.js";import{E as Za}from"./vendor-pdf-DtmgLs_2.js";import{f as Xa}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./addDays-D4tJXVkB.js";const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=>{
+import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as la,ch as ia,ci as oa,cj as da,ck as bs,cl as lt,cm as He,c as ca,P as ma,O as ua,C as pa,cn as ut,at as vs,aW as Ut,co as xa,n as ha,ad as ys,a_ as js,ao as fa,ae as _s,be as ga,af as vt,a0 as ba,ah as va,aB as ya,bs as ja,cp as _a,cq as Na,a6 as tt,a4 as ns,a3 as Tt,bt as At,a7 as ls,aM as is,a2 as Mt,cr as wa,al as ka,cs as Rt,aK as Sa,ct as Ca,R as Da}from"./vendor-react-Bs5V2qFE.js";import{aa as os,D as Me,a as Re,b as Fe,c as $e,d as ze,L as z,I as se,S as pe,e as xe,g as he,h as fe,i as F,f as Bt,ab as st,ac as Ta,j as Pe,B as S,p as D,k as ce,t as $,ad as Aa,ae as yt,af as Ma,ag as ae,X as V,T as Ra,u as Ns,w as jt,ah as Fa,ai as $a,N as Ia,m as Pa,C as La,o as Ea,q as Oa,O as Ua,y as Ba,z as za,A as Ft,E as Ce,aj as ds,F as Va,G as Ne,ak as $t,al as It,a3 as cs,a4 as ms,a5 as us,a8 as Be,Q as Ha,am as qa,a9 as Ka}from"./index-DLxf9dwO.js?v=20261213_track1";import{l as Wa}from"./auditLogger-6WQ95Cvr.js";import{d as ct,A as Ga}from"./AddRecurringTripModal-Q3Q3c2Tu.js";import{P as ws}from"./progress-55zf5paG.js";import{read as Ja,utils as Ya}from"./xlsx-CNerDvZX.js";import{S as Qa}from"./SendMailDialog-DwU-GlVi.js";import{E as Za}from"./vendor-pdf-DtmgLs_2.js";import{f as Xa}from"./locationUtils-CJF9iFYv.js";import"./vendor-radix-BQCqNqg0.js";import"./addDays-D4tJXVkB.js";function JbcEditPinSearch({id,valueId,pins=[],placeholder="🔍 Search Pin...",onSelect}){
+  const selected=pins.find(l0=>l0.id===valueId);
+  const[q,setQ]=a.useState("");
+  const[open,setOpen]=a.useState(!1);
+  a.useEffect(()=>{if(selected){setQ(`${selected.name}${selected.city?` (${selected.city})`:""}`);}else if(!valueId){setQ("");}},[valueId,selected?.id]);
+  const terms=q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const isSelText=selected&&q===`${selected.name}${selected.city?` (${selected.city})`:""}`;
+  const matches=pins.filter(l0=>{
+    if(terms.length===0||isSelText)return!0;
+    const hay=[l0.name,l0.city,l0.state,l0.category,l0.address].filter(Boolean).join(" ").toLowerCase();
+    return terms.every(t=>hay.includes(t));
+  }).slice(0,40);
+  const pick=loc=>{
+    setQ(`${loc.name}${loc.city?` (${loc.city})`:""}`);
+    setOpen(!1);
+    onSelect&&onSelect(loc);
+  };
+  return e.jsxs("div",{className:"relative",children:[
+    e.jsxs("div",{className:"relative flex items-center",children:[
+      e.jsx("input",{
+        id,type:"text",value:q,placeholder,
+        onFocus:()=>setOpen(!0),
+        onBlur:()=>setTimeout(()=>setOpen(!1),170),
+        onChange:ev=>{setQ(ev.target.value);if(valueId)onSelect&&onSelect(null);setOpen(!0);},
+        onKeyDown:ev=>{if(ev.key==="Enter"&&matches.length>0){ev.preventDefault();pick(matches[0]);}else if(ev.key==="Escape"){setOpen(!1);}},
+        className:"w-full h-9 rounded-md border border-input bg-background px-3 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+      }),
+      q&&e.jsx("button",{type:"button",onMouseDown:ev=>{ev.preventDefault();setQ("");onSelect&&onSelect(null);setOpen(!0);},className:"absolute right-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"},"✕")
+    ]}),
+    open&&e.jsx("div",{className:"absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 shadow-2xl z-50 divide-y divide-slate-800/60",children:
+      matches.length===0?e.jsx("div",{className:"px-3 py-2 text-xs text-slate-400",children:"No matching pins found"})
+      :matches.map(l0=>e.jsxs("button",{type:"button",onMouseDown:ev=>{ev.preventDefault();pick(l0);},className:"w-full text-left px-2.5 py-1.5 hover:bg-primary/20 text-xs flex items-center justify-between gap-2 cursor-pointer",children:[
+        e.jsxs("span",{className:"text-slate-100 font-medium truncate",children:[l0.name,l0.city?` (${l0.city})`:""]}),
+        l0.lat&&l0.lng&&e.jsx("span",{className:"text-[9px] font-mono text-emerald-300 shrink-0",children:`${Number(l0.lat).toFixed(4)},${Number(l0.lng).toFixed(4)}`})
+      ]},l0.id))
+    })
+  ]});
+}
+const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=>{
   const[p,h]=a.useState(!1);
   const[_,b]=a.useState(!1);
   const[clients,setClients]=a.useState([]);
@@ -2699,17 +2737,11 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
             // 12. Locations Directory Pins (for Driver GPS Navigation Share)
             e.jsxs("div",{className:"space-y-1.5 md:col-span-2",children:[
               e.jsx(z,{htmlFor:"edit-orig-loc-pin",className:"text-xs font-semibold text-sky-400",children:"📍 Loading / Pickup Pin (Locations Directory)"}),
-              e.jsxs("select",{id:"edit-orig-loc-pin",value:r.origin_location_id||"",onChange:m=>{const loc=dirLocs.find(l0=>l0.id===m.target.value);if(!loc){x({...r,origin_location_id:"",origin_location_name:"",origin_lat:null,origin_lng:null,start_location_map_link:"",loading_supervisor_phone:"",loading_gate_notes:""});return;}const pin=`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}${loc.google_place_id?`&query_place_id=${encodeURIComponent(loc.google_place_id)}`:""}`;x({...r,origin_location_id:loc.id,origin_location_name:loc.name,origin_lat:Number(loc.lat)||null,origin_lng:Number(loc.lng)||null,start_location_map_link:pin,loading_supervisor_phone:loc.contact_phone||loc.supervisor_phone||"",loading_gate_notes:loc.gate_notes||""});},className:"w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground",children:[
-                e.jsx("option",{value:"",children:"-- Select Loading Hub Pin (Optional) --"}),
-                dirLocs.map(l0=>e.jsx("option",{value:l0.id,children:`${l0.name}${l0.city?` (${l0.city})`:""}`},l0.id))
-              ]})
+              e.jsx(JbcEditPinSearch,{id:"edit-orig-loc-pin",valueId:r.origin_location_id||"",pins:dirLocs,placeholder:`🔍 Search Loading Hub Pin (${dirLocs.length})...`,onSelect:loc=>{if(!loc){x({...r,origin_location_id:"",origin_location_name:"",origin_lat:null,origin_lng:null,start_location_map_link:"",loading_supervisor_phone:"",loading_gate_notes:""});return;}const pin=`https://maps.google.com/?q=${loc.lat},${loc.lng}`;x({...r,origin_location_id:loc.id,origin_location_name:loc.name,origin_lat:Number(loc.lat)||null,origin_lng:Number(loc.lng)||null,start_location_map_link:pin,loading_supervisor_phone:loc.contact_phone||loc.supervisor_phone||"",loading_gate_notes:loc.gate_notes||""});}})
             ]}),
             e.jsxs("div",{className:"space-y-1.5 md:col-span-2",children:[
               e.jsx(z,{htmlFor:"edit-dest-loc-pin",className:"text-xs font-semibold text-emerald-400",children:"🎯 Unloading / Delivery Pin (Locations Directory)"}),
-              e.jsxs("select",{id:"edit-dest-loc-pin",value:r.destination_location_id||"",onChange:m=>{const loc=dirLocs.find(l0=>l0.id===m.target.value);if(!loc){x({...r,destination_location_id:"",destination_location_name:"",destination_lat:null,destination_lng:null,end_location_map_link:"",unloading_supervisor_phone:"",unloading_gate_notes:""});return;}const pin=`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}${loc.google_place_id?`&query_place_id=${encodeURIComponent(loc.google_place_id)}`:""}`;x({...r,destination_location_id:loc.id,destination_location_name:loc.name,destination_lat:Number(loc.lat)||null,destination_lng:Number(loc.lng)||null,end_location_map_link:pin,unloading_supervisor_phone:loc.contact_phone||loc.supervisor_phone||"",unloading_gate_notes:loc.gate_notes||""});},className:"w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground",children:[
-                e.jsx("option",{value:"",children:"-- Select Delivery Pin (Optional) --"}),
-                dirLocs.map(l0=>e.jsx("option",{value:l0.id,children:`${l0.name}${l0.city?` (${l0.city})`:""}`},l0.id))
-              ]})
+              e.jsx(JbcEditPinSearch,{id:"edit-dest-loc-pin",valueId:r.destination_location_id||"",pins:dirLocs,placeholder:`🔍 Search Delivery Pin (${dirLocs.length})...`,onSelect:loc=>{if(!loc){x({...r,destination_location_id:"",destination_location_name:"",destination_lat:null,destination_lng:null,end_location_map_link:"",unloading_supervisor_phone:"",unloading_gate_notes:""});return;}const pin=`https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}`;x({...r,destination_location_id:loc.id,destination_location_name:loc.name,destination_lat:Number(loc.lat)||null,destination_lng:Number(loc.lng)||null,end_location_map_link:pin,unloading_supervisor_phone:loc.contact_phone||loc.supervisor_phone||"",unloading_gate_notes:loc.gate_notes||""});}})
             ]})
           ]})
         ]}),
