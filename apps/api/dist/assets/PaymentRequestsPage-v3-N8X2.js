@@ -98,7 +98,35 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
   const[grossAmt,setGrossAmt]=m.useState(0);
   const[isManualAmt,setIsManualAmt]=m.useState(!1);const[forceSettle,setForceSettle]=m.useState(!1);
   const[revertReason,setRevertReason]=m.useState("");const[reverting,setReverting]=m.useState(!1);
+  const[splitStage,setSplitStage]=m.useState("Final Balance / POD");
   const isEditingPaid=Boolean(l&&(l.calculatedStatus==="Paid"||l.status==="Paid"||l.calculatedStatus==="Partially Paid"||l.status==="Partially Paid"));
+
+  const splitHistory=m.useMemo(()=>{
+    if(!l)return[];
+    const list=[];
+    const rawNotes=String(l.notes||"");
+    const re=/\[SPLIT_PAY:(\{[^\]]+\})\]/g;
+    let m0;
+    while((m0=re.exec(rawNotes))!==null){
+      try{const obj=JSON.parse(m0[1]);if(obj&&Number(obj.amount)>0)list.push(obj);}catch(_){}
+    }
+    const tripObj=l.linkedTrip||l.expand?.trip_id;
+    const advAmt=Number(tripObj?.advance_received_from_client||0);
+    const advUtr=String(tripObj?.client_advance_utr||"").trim();
+    if(advAmt>0){
+      const alreadyListed=list.some(x=>(advUtr&&x.utr===advUtr)||(/advance|loading/i.test(String(x.stage||""))&&Math.abs(Number(x.amount)-advAmt)<1));
+      if(!alreadyListed){
+        list.unshift({
+          stage:"Advance / Loading",
+          amount:advAmt,
+          date:String(tripObj?.client_advance_date||tripObj?.date||"").split("T")[0],
+          method:"Bank Transfer",
+          utr:advUtr
+        });
+      }
+    }
+    return list;
+  },[l]);
 
   Qt.useEffect(()=>{
     if(l&&k){
@@ -137,7 +165,8 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
       setGrossAmt(baseDue);
       setDeductions(initDeductions);setAdditions(initAdditions);
       setIsManualAmt(Boolean(l.calculatedStatus==="Paid"||l.status==="Paid"));setForceSettle(!1);setRevertReason("");
-      const existingUtr=String(l.utr_number||tripObj?.client_balance_utr||tripObj?.client_advance_utr||(String(l.notes||"").match(/UTR[:\s#]*([A-Za-z0-9_-]+)/i)?.[1])||"").trim();
+      setSplitStage(l.calculatedStatus==="Paid"||l.status==="Paid"?"Full Settlement":"Final Balance / POD");
+      const existingUtr=String(l.utr_number||tripObj?.client_balance_utr||(String(l.notes||"").match(/UTR[:\s#]*([A-Za-z0-9_-]+)/i)?.[1])||"").trim();
       const existingPayDate=(l.payment_date||tripObj?.client_balance_date||"").split("T")[0]||new Date().toISOString().split("T")[0];
       const existingPaidAmt=Number(l.net_received_amount||0)>0&&(l.calculatedStatus==="Paid"||l.status==="Paid")?Number(l.net_received_amount):totalReqAmt;
       G({
@@ -145,7 +174,7 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
         amount:existingPaidAmt>0?String(existingPaidAmt):"",
         payment_method:l.payment_method||"Bank Transfer",
         notes:"",
-        ref:existingUtr
+        ref:(l.calculatedStatus==="Paid"||l.status==="Paid")?existingUtr:""
       });
     }
   },[l,k]);
@@ -335,6 +364,7 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
       }
       const settlementNote=[
         `[SETTLEMENT RECORDED ${h.date}]`,
+        `• Stage: ${splitStage}`,
         `• Base Freight Bill: Rs. ${grossAmt.toLocaleString("en-IN")}`,
         ...addLines,
         ...dedLines,
@@ -343,6 +373,7 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
         `• Status: ${isFull?"Fully Settled":`Partially Paid (Rs. ${balanceRem.toLocaleString("en-IN")} balance)`}`,
         h.notes?`• Remarks: ${h.notes}`:null
       ].filter(Boolean).join("\n");
+      const splitTag=parsedReceived>0?`[SPLIT_PAY:${JSON.stringify({stage:splitStage,amount:parsedReceived,date:h.date,method:h.payment_method,utr:h.ref?.trim()||"",bank:bsBankLabel||""})}]`:"";
 
       let anySaved=!1;
       if(g)try{
@@ -390,7 +421,7 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
             total_deductions:totalDedSum,
             deductions_json:serializedJson,
             net_received_amount:parsedReceived,
-            notes:[settlementNote,auditLine,...dedTagLines].filter(Boolean).join("\n")
+            notes:[settlementNote,splitTag,auditLine,...dedTagLines].filter(Boolean).join("\n")
           };
           O&&(W.client_id=O);
           await T.collection("payment_requests").create(W,{$autoCancel:!1});
@@ -398,7 +429,7 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
         }catch(W){console.warn("Payment request create notice:",W)}
       }else try{
         const baseNoDed=jbcStripDeductionTagsFromNotes(cleanedBaseNotes);
-        const combinedNotes=[baseNoDed,settlementNote,auditLine,...dedTagLines].filter(Boolean).join("\n");
+        const combinedNotes=[baseNoDed,settlementNote,splitTag,auditLine,...dedTagLines].filter(Boolean).join("\n");
         const prPatch={
           status:nextPrStatus,
           payment_method:h.payment_method,
@@ -421,8 +452,12 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
       try{
         if(parsedReceived>0){
           const refKey=l.id&&!String(l.id).startsWith("virt-")?l.id:g;
-          const cbDesc=`Client Collection: ${l?.expand?.client_id?.client_name||l?.client_name||"Client"} - ${l?.expand?.trip_id?.trip_id||l?.trip_id||""}${h.ref?.trim()?` (UTR: ${h.ref.trim()})`:""}`;
-          const existingCb=refKey?await T.collection("cashbook").getFullList({filter:`reference_id = "${refKey}" && transaction_type = "cash_in"`,$autoCancel:!1}).catch(()=>[]):[];
+          const cleanUtr=h.ref?.trim()||"";
+          const cbDesc=`Client Collection (${splitStage}): ${l?.expand?.client_id?.client_name||l?.client_name||"Client"} - ${l?.expand?.trip_id?.trip_id||l?.trip_id||""}${cleanUtr?` (UTR: ${cleanUtr})`:""}`;
+          const cbFilter=cleanUtr
+            ?`reference_id = "${refKey}" && transaction_type = "cash_in" && description ~ "${cleanUtr.replace(/"/g,'\\"')}"`
+            :`reference_id = "${refKey}" && transaction_type = "cash_in"`;
+          const existingCb=refKey?await T.collection("cashbook").getFullList({filter:cbFilter,$autoCancel:!1}).catch(()=>[]):[];
           const cbPayload={transaction_type:"cash_in",amount:parsedReceived,category:"Freight Collection",description:cbDesc,payment_method:h.payment_method,reference_id:refKey||"",reference_type:"payment_requests",date:h.date?`${h.date} 12:00:00.000Z`:new Date().toISOString(),status:"Completed"};
           if(existingCb.length>0)await T.collection("cashbook").update(existingCb[0].id,cbPayload,{$autoCancel:!1});
           else await T.collection("cashbook").create(cbPayload,{$autoCancel:!1});
@@ -537,151 +572,147 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
     {v:"Other Deduction",l:"✏️ Other Custom Deduction"}
   ];
 
-  return e.jsx(Re,{open:k,onOpenChange:_=>!_&&!p&&!savingExp&&C(),children:e.jsxs(Me,{className:"max-w-lg w-[95vw] sm:w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 rounded-2xl",children:[
-    e.jsxs(Le,{children:[
-      e.jsx(qe,{className:"text-lg sm:text-xl font-bold font-heading",children:"Receive Payment & Settlement"}),
-      e.jsx(Ee,{className:"text-xs text-muted-foreground",children:"Record client remittance, view/edit added expenses & detention, adjust deductions, and update ledger."})
-    ]}),
-    e.jsxs("div",{className:"bg-muted/40 border border-border/60 rounded-xl p-3 my-2 space-y-1.5",children:[
-      e.jsxs("div",{className:"flex justify-between items-center text-xs",children:[
-        e.jsxs("span",{className:"font-bold text-foreground",children:[l?.expand?.client_id?.client_name||l?.client_name||"Client"]}),
-        e.jsxs("div",{className:"text-right",children:[
-          e.jsxs("span",{className:"font-extrabold text-primary text-sm",children:["₹",effectiveGross.toLocaleString("en-IN")]}),
-          totalAdditions>0&&e.jsxs("span",{className:"block text-[10px] text-cyan-400 font-semibold",children:["Base ₹",grossAmt.toLocaleString("en-IN")," + Extra/Detention ₹",totalAdditions.toLocaleString("en-IN")]})
+  const tripObjForModal=l?.linkedTrip||l?.expand?.trip_id||{};
+  const tripCodeBadge=tripObjForModal?.trip_id||l?.trip_id||"-";
+  const lrBadge=tripObjForModal?.lr_number||"";
+  const clientRefBadge=tripObjForModal?.client_trip_id||"";
+  const routeBadge=tripObjForModal?.origin?`${tripObjForModal.origin} ➔ ${tripObjForModal.destination||""}`:(tripObjForModal?.route||"");
+  const advAlready=Number(tripObjForModal?.advance_received_from_client||0);
+  const fullTripGross=Math.max(effectiveGross,grossAmt+advAlready);
+
+  const applySplitPreset=(stageLabel,pct)=>{
+    setSplitStage(stageLabel);
+    if(pct===null){
+      setIsManualAmt(!1);
+      G(prev=>({...prev,amount:String(netExpected)}));
+    }else{
+      const calc=Math.round(fullTripGross*pct);
+      setIsManualAmt(!0);
+      G(prev=>({...prev,amount:String(Math.min(calc,netExpected>0?netExpected:calc))}));
+    }
+  };
+
+  return e.jsx(Re,{open:k,onOpenChange:_=>!_&&!p&&!savingExp&&C(),children:e.jsxs(Me,{className:"w-[95vw] max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden rounded-2xl bg-slate-950 border border-slate-800 text-slate-100 shadow-2xl",children:[
+    /* Fixed Header (Edit Trip Log Style) */
+    e.jsxs(Le,{className:"px-6 py-4 border-b border-slate-800 bg-slate-950/95 flex flex-row items-center justify-between gap-4 shrink-0 text-left",children:[
+      e.jsxs("div",{className:"min-w-0 space-y-1",children:[
+        e.jsx(qe,{className:"text-lg sm:text-xl font-extrabold font-heading text-white tracking-tight",children:"Receive Payment & Settlement"}),
+        e.jsxs(Ee,{className:"text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5",children:[
+          e.jsx("span",{className:"font-bold text-slate-200",children:l?.expand?.client_id?.client_name||l?.client_name||"Client"}),
+          routeBadge&&e.jsxs("span",{className:"text-cyan-300 font-medium",children:["• ",routeBadge]}),
+          lrBadge&&e.jsxs("span",{className:"font-mono text-amber-300",children:["• LR: ",lrBadge]}),
+          clientRefBadge&&e.jsxs("span",{className:"font-mono text-sky-300",children:["• Client ID: ",clientRefBadge]})
         ]})
       ]}),
-      e.jsxs("div",{className:"text-[11px] text-muted-foreground font-mono flex justify-between",children:[
-        e.jsxs("span",{children:["Trip: ",l?.expand?.trip_id?.trip_id||l?.trip_id||"-",l?.expand?.trip_id?.lr_number?(" • LR: "+l.expand.trip_id.lr_number):"",l?.expand?.trip_id?.client_trip_id?(" • Client ID: "+l.expand.trip_id.client_trip_id):""]}),
-        l?.expand?.trip_id?.origin&&e.jsxs("span",{children:[l.expand.trip_id.origin," ➔ ",l.expand.trip_id.destination]})
+      e.jsxs("div",{className:"flex items-center gap-3 shrink-0",children:[
+        e.jsxs("div",{className:"px-3.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-right",children:[
+          e.jsx("span",{className:"block text-[9px] font-bold uppercase tracking-wider text-slate-400",children:"TRIP ID"}),
+          e.jsx("span",{className:"font-mono font-extrabold text-sm text-white",children:tripCodeBadge})
+        ]}),
+        e.jsxs("div",{className:"hidden sm:block px-3.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-right",children:[
+          e.jsx("span",{className:"block text-[9px] font-bold uppercase tracking-wider text-emerald-400",children:"NET DUE"}),
+          e.jsxs("span",{className:"font-mono font-extrabold text-sm text-emerald-300",children:["₹",netExpected.toLocaleString("en-IN")]})
+        ]})
       ]})
     ]}),
-    e.jsxs("form",{id:"mark-paid-form",onSubmit:te,className:"space-y-3.5 py-1",children:[
-      e.jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3",children:[
-        e.jsxs("div",{className:"space-y-1",children:[
-          e.jsx(z,{htmlFor:"date",className:"text-xs font-semibold",children:"Payment Date"}),
-          e.jsx(ue,{id:"date",type:"date",required:!0,className:"h-9 text-xs bg-background",value:h.date,onChange:_=>G({...h,date:_.target.value})})
-        ]}),
-        e.jsxs("div",{className:"space-y-1",children:[
-          e.jsx(z,{className:"text-xs font-semibold",children:"Payment Method"}),
-          e.jsxs(De,{required:!0,value:h.payment_method,onValueChange:_=>G({...h,payment_method:_}),children:[
-            e.jsx(Pe,{className:"h-9 text-xs bg-background",children:e.jsx(Ie,{placeholder:"Select method"})}),
-            e.jsxs(Te,{children:[
-              e.jsx(M,{value:"Bank Transfer",children:"Bank Transfer (NEFT/RTGS)"}),
-              e.jsx(M,{value:"UPI",children:"UPI / QR"}),
-              e.jsx(M,{value:"Cash",children:"Cash"}),
-              e.jsx(M,{value:"Check",children:"Cheque"}),
-              e.jsx(M,{value:"Card",children:"Card"})
-            ]})
+
+    /* Scrollable 2-Column Body */
+    e.jsxs("form",{id:"mark-paid-form",onSubmit:te,className:"flex-1 overflow-y-auto p-5 sm:p-6 space-y-5",children:[
+      /* Section 1: Payment Split & Milestone Ledger */
+      e.jsxs("div",{className:"rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5 space-y-3.5",children:[
+        e.jsxs("div",{className:"flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80",children:[
+          e.jsxs("div",{children:[
+            e.jsx("h3",{className:"text-sm font-bold text-white flex items-center gap-2",children:"💳 Payment Splits & Milestone Tranches"}),
+            e.jsx("p",{className:"text-[11px] text-slate-400",children:"Record 2-split (Advance + POD) or 3-split (80% Loading / 10% Soft POD / 10% Hard POD) payments — each with its own unique UTR."})
+          ]}),
+          e.jsxs("div",{className:"text-xs font-mono text-slate-300 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 shrink-0",children:[
+            "Full Trip Value: ",e.jsxs("strong",{className:"text-white",children:["₹",fullTripGross.toLocaleString("en-IN")]}),
+            advAlready>0&&e.jsxs("span",{className:"text-emerald-400 ml-2",children:["(Paid Earlier: ₹",advAlready.toLocaleString("en-IN"),")"]})
           ]})
+        ]}),
+
+        /* Quick Split Stage Presets */
+        e.jsxs("div",{className:"flex flex-wrap items-center gap-2",children:[
+          e.jsx("span",{className:"text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1",children:"Select Split Stage:"}),
+          [
+            {label:"Loading Advance (80%)",pct:0.80,cls:"bg-blue-500/15 border-blue-500/35 text-blue-300 hover:bg-blue-500/25"},
+            {label:"Soft POD Upload (10%)",pct:0.10,cls:"bg-cyan-500/15 border-cyan-500/35 text-cyan-300 hover:bg-cyan-500/25"},
+            {label:"Hard POD Receiving (10%)",pct:0.10,cls:"bg-purple-500/15 border-purple-500/35 text-purple-300 hover:bg-purple-500/25"},
+            {label:"Final Balance / POD",pct:null,cls:"bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25"}
+          ].map(opt=>e.jsx("button",{
+            key:opt.label,
+            type:"button",
+            onClick:()=>applySplitPreset(opt.label,opt.pct),
+            className:"px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer "+(splitStage===opt.label?"ring-2 ring-white/50 "+opt.cls:opt.cls+" opacity-85")
+          ,children:opt.label}))
+        ]}),
+
+        /* Recorded Tranches History */
+        splitHistory.length>0&&e.jsxs("div",{className:"rounded-xl border border-slate-800 bg-slate-950/80 overflow-hidden",children:[
+          e.jsx("div",{className:"px-3 py-2 bg-slate-900/90 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400",children:`Recorded Payments & UTR Ledger (${splitHistory.length})`}),
+          e.jsx("div",{className:"divide-y divide-slate-800/60",children:splitHistory.map((sp,idx)=>e.jsxs("div",{key:idx,className:"px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"},[
+            e.jsxs("div",{className:"flex items-center gap-2",children:[
+              e.jsx("span",{className:"px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]",children:sp.stage||"Payment"}),
+              e.jsx("span",{className:"text-slate-400 font-mono text-[11px]",children:sp.date||"—"}),
+              e.jsx("span",{className:"text-slate-400 text-[11px]",children:sp.method||""})
+            ]}),
+            e.jsxs("div",{className:"flex items-center gap-3",children:[
+              sp.utr?e.jsxs("span",{className:"px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-cyan-300",children:["UTR: ",sp.utr]}):e.jsx("span",{className:"text-[11px] text-slate-500",children:"No UTR"}),
+              e.jsxs("span",{className:"font-mono font-extrabold text-emerald-400",children:["₹",Number(sp.amount||0).toLocaleString("en-IN")]})
+            ]})
+          ]))})
         ]})
       ]}),
-      bsPayAccs.length>0&&e.jsxs("div",{className:"space-y-1",children:[e.jsx(z,{className:"text-xs font-semibold",children:"Credited To (Our Bank / UPI Account)"}),e.jsx("select",{value:bsBankLabel,onChange:_=>setBsBankLabel(_.target.value),className:"w-full h-9 px-2.5 rounded-md border border-input bg-background text-xs font-semibold text-foreground",children:bsPayAccs.map(a=>{const lbl=a.bank_name+" ("+(a.account_number||"").slice(-4)+")"+(a.upi_id?" · "+a.upi_id:"");return e.jsx("option",{value:lbl,children:lbl},a.id);})})]}),e.jsxs("div",{className:"space-y-1",children:[
-        e.jsx(z,{htmlFor:"ref",className:"text-xs font-semibold",children:"Reference / UTR / Cheque No. (Optional)"}),
-        e.jsx(ue,{id:"ref",placeholder:"e.g. UTR-9821873192",className:"h-9 text-xs font-mono bg-background",value:h.ref,onChange:_=>G({...h,ref:_.target.value})})
-      ]}),
-      e.jsxs("div",{className:"border border-cyan-500/30 rounded-xl p-3 bg-cyan-500/5 space-y-2",children:[
-        e.jsxs("div",{className:"flex items-center justify-between gap-2 flex-wrap",children:[
-          e.jsxs(z,{className:"text-xs font-bold text-cyan-300 flex items-center gap-1",children:[
-            e.jsx(_s,{className:"w-3.5 h-3.5 text-cyan-400"}),
-            "Added Expenses, Reimbursements & Detention (",additions.length,")"
+
+      /* Section 2: 2-Column Workspace */
+      e.jsxs("div",{className:"grid grid-cols-1 lg:grid-cols-2 gap-5 items-start",children:[
+        /* Left Card: Remittance & Unique UTR Details */
+        e.jsxs("div",{className:"rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5 space-y-4",children:[
+          e.jsxs("div",{className:"pb-2 border-b border-slate-800/80",children:[
+            e.jsx("h3",{className:"text-sm font-bold text-white",children:"💰 Current Remittance & Unique UTR"}),
+            e.jsx("p",{className:"text-[11px] text-slate-400",children:"Enter the bank/UPI details and unique UTR for this split payment."})
           ]}),
-          e.jsxs("div",{className:"flex items-center gap-1.5",children:[
-            e.jsx(u,{type:"button",variant:"outline",size:"sm",disabled:savingExp||p,onClick:handleSaveExpensesOnly,className:"h-7 text-[11px] font-bold text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 rounded-lg px-2",title:"Save edited/deleted expenses & detention back to pending bill without marking paid",children:savingExp?"Saving...":"Save Changes"}),
-            e.jsxs(u,{type:"button",variant:"outline",size:"sm",onClick:addAddition,className:"h-7 text-xs font-bold text-cyan-300 border-cyan-500/30 hover:bg-cyan-500/15 rounded-lg px-2",children:[
-              e.jsx(_s,{className:"w-3 h-3 mr-1"}),"Add Charge"
-            ]})
-          ]})
-        ]}),
-        additions.length===0?e.jsx("p",{className:"text-[11px] text-muted-foreground",children:"No added expenses or detention charges. Click '+ Add Charge' to add unloading, hamali, or detention."}):
-        e.jsxs("div",{className:"space-y-2",children:[
-          additions.map((item,idx)=>e.jsxs("div",{key:item.id,className:"p-2 bg-background border border-cyan-500/20 rounded-lg space-y-1.5",children:[
-            e.jsxs("div",{className:"flex items-center justify-between text-[11px] font-semibold text-muted-foreground",children:[
-              e.jsxs("div",{className:"flex items-center gap-1.5",children:[
-                e.jsxs("span",{children:["+",idx+1]}),
-                item.source==="detention"?
-                  e.jsx("span",{className:"px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[9px] font-bold",children:"⏱️ Trip Detention"}):
-                  e.jsx("span",{className:"px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[9px] font-bold",children:"Added Expense"})
-              ]}),
-              e.jsx(u,{type:"button",variant:"ghost",size:"sm",onClick:()=>removeAddition(item.id),className:"h-5 w-5 p-0 text-destructive hover:bg-destructive/10",title:"Delete this expense/charge",children:e.jsx(jt,{className:"w-3.5 h-3.5"})})
+
+          e.jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3",children:[
+            e.jsxs("div",{className:"space-y-1",children:[
+              e.jsx(z,{className:"text-xs font-semibold text-slate-300",children:"Payment Stage"}),
+              e.jsx(ue,{type:"text",className:"h-9 text-xs bg-slate-950 border-slate-700 text-white font-semibold",value:splitStage,onChange:_=>setSplitStage(_.target.value),placeholder:"e.g. Soft POD Upload (10%)"})
             ]}),
-            e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
-              e.jsxs(De,{value:item.type,onValueChange:val=>updateAddition(item.id,"type",val),children:[
-                e.jsx(Pe,{className:"h-8 text-xs",children:e.jsx(Ie,{})}),
-                e.jsx(Te,{children:ADD_TYPES.map(cat=>e.jsx(M,{value:cat.v,className:"text-xs",children:cat.l},cat.v))})
-              ]}),
-              e.jsxs("div",{className:"relative",children:[
-                e.jsx("span",{className:"absolute left-2 top-2 text-xs text-muted-foreground font-bold",children:"₹"}),
-                e.jsx(ue,{type:"number",step:"0.01",placeholder:"Amount",className:"h-8 pl-5 text-xs font-bold text-cyan-400",value:item.amount,onChange:_=>updateAddition(item.id,"amount",_.target.value)})
+            e.jsxs("div",{className:"space-y-1",children:[
+              e.jsx(z,{htmlFor:"date",className:"text-xs font-semibold text-slate-300",children:"Payment Date"}),
+              e.jsx(ue,{id:"date",type:"date",required:!0,className:"h-9 text-xs bg-slate-950 border-slate-700 text-white",value:h.date,onChange:_=>G({...h,date:_.target.value})})
+            ]})
+          ]}),
+
+          e.jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3",children:[
+            e.jsxs("div",{className:"space-y-1",children:[
+              e.jsx(z,{className:"text-xs font-semibold text-slate-300",children:"Payment Method"}),
+              e.jsxs(De,{required:!0,value:h.payment_method,onValueChange:_=>G({...h,payment_method:_}),children:[
+                e.jsx(Pe,{className:"h-9 text-xs bg-slate-950 border-slate-700 text-white",children:e.jsx(Ie,{placeholder:"Select method"})}),
+                e.jsxs(Te,{children:[
+                  e.jsx(M,{value:"Bank Transfer",children:"Bank Transfer (NEFT/RTGS)"}),
+                  e.jsx(M,{value:"UPI",children:"UPI / QR"}),
+                  e.jsx(M,{value:"Cash",children:"Cash"}),
+                  e.jsx(M,{value:"Check",children:"Cheque"}),
+                  e.jsx(M,{value:"Card",children:"Card"})
+                ]})
               ]})
             ]}),
-            e.jsx(ue,{placeholder:"Reason / notes (e.g. Unloading paid after POD)",className:"h-7 text-[11px]",value:item.reason,onChange:_=>updateAddition(item.id,"reason",_.target.value)})
-          ]})),
-          totalAdditions>0&&e.jsxs("div",{className:"flex justify-between text-xs font-bold pt-1 px-1",children:[
-            e.jsx("span",{className:"text-muted-foreground",children:"Total Added Expenses & Detention:"}),
-            e.jsxs("span",{className:"text-cyan-400",children:["+₹",totalAdditions.toLocaleString("en-IN")]})
-          ]})
-        ]})
-      ]}),
-      e.jsxs("div",{className:"border border-border/80 rounded-xl p-3 bg-muted/20 space-y-2",children:[
-        e.jsxs("div",{className:"flex items-center justify-between",children:[
-          e.jsxs(z,{className:"text-xs font-bold text-foreground flex items-center gap-1",children:[
-            e.jsx(dt,{className:"w-3.5 h-3.5 text-amber-500"}),
-            "Deductions & Penalties"
-          ]}),
-          e.jsxs("div",{className:"flex items-center gap-1.5",children:[
-            e.jsx(u,{type:"button",variant:"outline",size:"sm",disabled:savingDed||p,onClick:handleSaveDeductionsOnly,className:"h-7 text-[11px] font-bold text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 rounded-lg px-2",title:"Save edited/deleted deductions back to payment request without recording payment",children:savingDed?"Saving...":"Save Changes"}),
-            e.jsxs(u,{type:"button",variant:"outline",size:"sm",onClick:addDeduction,className:"h-7 text-xs font-bold text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10 rounded-lg px-2",children:[
-              e.jsx(_s,{className:"w-3 h-3 mr-1"}),"Add Deduction"
+            e.jsxs("div",{className:"space-y-1",children:[
+              e.jsx(z,{htmlFor:"ref",className:"text-xs font-semibold text-cyan-300",children:"Unique UTR / Reference #"}),
+              e.jsx(ue,{id:"ref",placeholder:"e.g. AXISCN1572518046",className:"h-9 text-xs font-mono bg-slate-950 border-cyan-500/40 text-white",value:h.ref,onChange:_=>G({...h,ref:_.target.value})})
             ]})
-          ]})
-        ]}),
-        deductions.length===0?e.jsx("p",{className:"text-[11px] text-muted-foreground",children:"No deductions applied. Click '+ Add Deduction' if client docked any penalties, TDS or damage."}):
-        e.jsxs("div",{className:"space-y-2",children:[
-          deductions.map((item,idx)=>e.jsxs("div",{key:item.id,className:"p-2 bg-background border border-border/60 rounded-lg space-y-1.5",children:[
-            e.jsxs("div",{className:"flex items-center justify-between text-[11px] font-semibold text-muted-foreground",children:[
-              e.jsxs("span",{children:["#",idx+1]}),
-              e.jsx(u,{type:"button",variant:"ghost",size:"sm",onClick:()=>removeDeduction(item.id),className:"h-5 w-5 p-0 text-destructive",children:e.jsx(jt,{className:"w-3.5 h-3.5"})})
-            ]}),
-            e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
-              e.jsxs(De,{value:item.type,onValueChange:val=>updateDeduction(item.id,"type",val),children:[
-                e.jsx(Pe,{className:"h-8 text-xs",children:e.jsx(Ie,{})}),
-                e.jsx(Te,{children:DED_TYPES.map(cat=>e.jsx(M,{value:cat.v,className:"text-xs",children:cat.l},cat.v))})
-              ]}),
-              e.jsxs("div",{className:"relative",children:[
-                e.jsx("span",{className:"absolute left-2 top-2 text-xs text-muted-foreground font-bold",children:"₹"}),
-                e.jsx(ue,{type:"number",step:"0.01",placeholder:"Amount",className:"h-8 pl-5 text-xs font-bold text-rose-500",value:item.amount,onChange:_=>updateDeduction(item.id,"amount",_.target.value)})
-              ]})
-            ]}),
-            e.jsx(ue,{placeholder:"Reason (e.g. 4hr late unloading penalty)",className:"h-7 text-[11px]",value:item.reason,onChange:_=>updateDeduction(item.id,"reason",_.target.value)})
-          ]})),
-          totalDeductions>0&&e.jsxs("div",{className:"flex justify-between text-xs font-bold pt-1 px-1",children:[
-            e.jsx("span",{className:"text-muted-foreground",children:"Total Deductions:"}),
-            e.jsxs("span",{className:"text-rose-500",children:["-₹",totalDeductions.toLocaleString("en-IN")]})
-          ]})
-        ]})
-      ]}),
-      e.jsxs("div",{className:"p-3 bg-slate-900 text-white dark:bg-slate-950 rounded-xl space-y-2 border border-slate-800 text-xs",children:[
-        e.jsxs("div",{className:"flex justify-between text-slate-400",children:[
-          e.jsx("span",{children:"Base Freight Due:"}),
-          e.jsxs("span",{className:"text-white font-bold",children:["₹",grossAmt.toLocaleString("en-IN")]})
-        ]}),
-        totalAdditions>0&&e.jsxs("div",{className:"flex justify-between text-cyan-400 font-semibold",children:[
-          e.jsx("span",{children:"Added Expenses / Detention:"}),
-          e.jsxs("span",{children:["+₹",totalAdditions.toLocaleString("en-IN")]})
-        ]}),
-        totalDeductions>0&&e.jsxs("div",{className:"flex justify-between text-rose-400 font-semibold",children:[
-          e.jsx("span",{children:"Deductions Applied:"}),
-          e.jsxs("span",{children:["-₹",totalDeductions.toLocaleString("en-IN")]})
-        ]}),
-        e.jsxs("div",{className:"flex justify-between pt-1 border-t border-slate-800 text-emerald-400 font-extrabold text-sm",children:[
-          e.jsx("span",{children:"Net Expected:"}),
-          e.jsxs("span",{children:["₹",netExpected.toLocaleString("en-IN")]})
-        ]}),
-        e.jsxs("div",{className:"pt-2 border-t border-slate-800 space-y-2",children:[
-          e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
+          ]}),
+
+          bsPayAccs.length>0&&e.jsxs("div",{className:"space-y-1",children:[
+            e.jsx(z,{className:"text-xs font-semibold text-slate-300",children:"Credited To (Our Bank / UPI Account)"}),
+            e.jsx("select",{value:bsBankLabel,onChange:_=>setBsBankLabel(_.target.value),className:"w-full h-9 px-2.5 rounded-md border border-slate-700 bg-slate-950 text-xs font-semibold text-white",children:bsPayAccs.map(a=>{const lbl=a.bank_name+" ("+(a.account_number||"").slice(-4)+")"+(a.upi_id?" · "+a.upi_id:"");return e.jsx("option",{value:lbl,children:lbl},a.id);})})
+          ]}),
+
+          e.jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/90 border border-slate-800",children:[
             e.jsxs("div",{className:"space-y-1",children:[
               e.jsx(z,{className:"text-[11px] font-bold text-amber-300",children:"TDS Deducted (194C) (₹)"}),
-              e.jsx(ue,{type:"number",step:"0.01",min:"0",placeholder:"0",className:"h-8 text-xs font-mono font-bold bg-slate-800 border-slate-700 text-amber-300",value:(()=>{const td=deductions.find(d0=>String(d0.type||"").toUpperCase().includes("TDS"));return td?td.amount:"";})(),onChange:ev=>{
+              e.jsx(ue,{type:"number",step:"0.01",min:"0",placeholder:"0",className:"h-9 text-xs font-mono font-bold bg-slate-900 border-slate-700 text-amber-300",value:(()=>{const td=deductions.find(d0=>String(d0.type||"").toUpperCase().includes("TDS"));return td?td.amount:"";})(),onChange:ev=>{
                 const val=ev.target.value;
                 setDeductions(prev=>{
                   const idx=prev.findIndex(d0=>String(d0.type||"").toUpperCase().includes("TDS"));
@@ -692,43 +723,134 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
             ]}),
             e.jsxs("div",{className:"space-y-1",children:[
               e.jsxs("div",{className:"flex justify-between items-center",children:[
-                e.jsx(z,{htmlFor:"amount",className:"text-[11px] font-bold text-white",children:"Amount Received (₹)"}),
-                isManualAmt&&e.jsx("button",{type:"button",onClick:()=>{setIsManualAmt(!1);G(prev=>({...prev,amount:String(netExpected)}));},className:"text-[10px] text-amber-400 hover:underline",children:"Reset"})
+                e.jsx(z,{htmlFor:"amount",className:"text-[11px] font-bold text-emerald-300",children:"Amount Received Now (₹)"}),
+                isManualAmt&&e.jsx("button",{type:"button",onClick:()=>{setIsManualAmt(!1);G(prev=>({...prev,amount:String(netExpected)}));},className:"text-[10px] text-amber-400 hover:underline cursor-pointer",children:"Reset"})
               ]}),
               e.jsxs("div",{className:"relative",children:[
-                e.jsx("span",{className:"absolute left-2.5 top-1.5 text-xs text-slate-400 font-bold",children:"₹"}),
-                e.jsx(ue,{id:"amount",type:"number",step:"0.01",required:!0,className:"h-8 pl-6 text-sm font-extrabold bg-slate-800 border-slate-700 text-white",value:h.amount,onChange:_=>{setIsManualAmt(!0);G({...h,amount:_.target.value});}})
+                e.jsx("span",{className:"absolute left-2.5 top-2 text-xs text-slate-400 font-bold",children:"₹"}),
+                e.jsx(ue,{id:"amount",type:"number",step:"0.01",required:!0,className:"h-9 pl-6 text-sm font-extrabold font-mono bg-slate-900 border-emerald-500/40 text-white",value:h.amount,onChange:_=>{setIsManualAmt(!0);G({...h,amount:_.target.value});}})
               ]})
             ]})
           ]}),
-          e.jsxs("div",{className:"pt-1 flex flex-wrap items-center justify-between gap-2",children:[
+
+          e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[
             isFull?
-              e.jsx(ne,{className:"bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px] font-bold",children:"✅ Full Settlement (0 balance)"}):
-              e.jsxs(ne,{variant:"outline",className:"bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px] font-bold",children:["⚠️ Partial Payment (₹",balanceRem.toLocaleString("en-IN")," pending)"]}),
+              e.jsx(ne,{className:"bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[11px] font-bold",children:"✅ Full Settlement (₹0 balance left)"}):
+              e.jsxs(ne,{variant:"outline",className:"bg-amber-500/20 text-amber-300 border-amber-500/30 text-[11px] font-bold",children:["⚠️ Partial Split (₹",balanceRem.toLocaleString("en-IN")," remaining)"]}),
             !isAmountFull&&e.jsxs("label",{className:"inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 cursor-pointer select-none",children:[
               e.jsx("input",{type:"checkbox",checked:forceSettle,onChange:ev=>setForceSettle(ev.target.checked),className:"rounded border-slate-600 accent-emerald-500"}),
-              "Mark as Paid (Close Balance)"
+              "Mark as Fully Paid (Close Balance)"
+            ]})
+          ]}),
+
+          e.jsxs("div",{className:"space-y-1",children:[
+            e.jsx(z,{htmlFor:"notes",className:"text-xs font-semibold text-slate-300",children:"Settlement Remarks (Optional)"}),
+            e.jsx(ct,{id:"notes",placeholder:"Transaction remarks or POD notes...",className:"text-xs min-h-[54px] bg-slate-950 border-slate-700 text-white",value:h.notes,onChange:_=>G({...h,notes:_.target.value})})
+          ]}),
+
+          isEditingPaid&&e.jsxs("div",{className:"p-3 rounded-xl border border-rose-500/30 bg-rose-500/5 space-y-2",children:[
+            e.jsx("div",{className:"text-xs font-bold text-rose-400",children:"↩️ Mistaken Entry? Revert Status to Unpaid / Pending"}),
+            e.jsxs("div",{className:"flex items-center gap-2",children:[
+              e.jsx(ue,{placeholder:"Reason for reverting (e.g. Wrong UTR / Amount)",value:revertReason,onChange:ev=>setRevertReason(ev.target.value),className:"h-8 text-xs bg-slate-950 border-slate-700 flex-1"}),
+              e.jsx(u,{type:"button",variant:"destructive",size:"sm",disabled:reverting||p,onClick:handleRevertToUnpaid,className:"h-8 text-xs font-bold shrink-0",children:reverting?"Reverting...":"Revert"})
+            ]})
+          ]})
+        ]}),
+
+        /* Right Card: Added Expenses, Detention & Deductions */
+        e.jsxs("div",{className:"space-y-4",children:[
+          e.jsxs("div",{className:"rounded-2xl border border-cyan-500/30 bg-cyan-950/15 p-4 space-y-3",children:[
+            e.jsxs("div",{className:"flex items-center justify-between gap-2 flex-wrap",children:[
+              e.jsxs(z,{className:"text-xs font-bold text-cyan-300 flex items-center gap-1.5",children:[
+                e.jsx(_s,{className:"w-3.5 h-3.5 text-cyan-400"}),
+                "Added Expenses & Detention (",additions.length,")"
+              ]}),
+              e.jsxs("div",{className:"flex items-center gap-1.5",children:[
+                e.jsx(u,{type:"button",variant:"outline",size:"sm",disabled:savingExp||p,onClick:handleSaveExpensesOnly,className:"h-7 text-[11px] font-bold text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 rounded-lg px-2.5",children:savingExp?"Saving...":"Save Changes"}),
+                e.jsxs(u,{type:"button",variant:"outline",size:"sm",onClick:addAddition,className:"h-7 text-[11px] font-bold text-cyan-300 border-cyan-500/30 hover:bg-cyan-500/15 rounded-lg px-2.5",children:[
+                  e.jsx(_s,{className:"w-3 h-3 mr-1"}),"Add Charge"
+                ]})
+              ]})
+            ]}),
+            additions.length===0?e.jsx("p",{className:"text-[11px] text-slate-400",children:"No added expenses or detention. Click '+ Add Charge' to add unloading, hamali, or detention."}):
+            e.jsxs("div",{className:"space-y-2 max-h-52 overflow-y-auto pr-1",children:[
+              additions.map((item,idx)=>e.jsxs("div",{key:item.id,className:"p-2.5 bg-slate-950/90 border border-cyan-500/20 rounded-xl space-y-1.5",children:[
+                e.jsxs("div",{className:"flex items-center justify-between text-[11px] font-semibold text-slate-400",children:[
+                  e.jsxs("div",{className:"flex items-center gap-1.5",children:[
+                    e.jsxs("span",{children:["+",idx+1]}),
+                    (item.source==="detention"||/detention|halting/i.test(item.type||""))?
+                      e.jsx("span",{className:"px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[9px] font-bold",children:"⏱️ Trip Detention"}):
+                      e.jsx("span",{className:"px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[9px] font-bold",children:"Added Expense"})
+                  ]}),
+                  e.jsx(u,{type:"button",variant:"ghost",size:"sm",onClick:()=>removeAddition(item.id),className:"h-5 w-5 p-0 text-destructive hover:bg-destructive/10",children:e.jsx(jt,{className:"w-3.5 h-3.5"})})
+                ]}),
+                e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
+                  e.jsxs(De,{value:item.type,onValueChange:val=>updateAddition(item.id,"type",val),children:[
+                    e.jsx(Pe,{className:"h-8 text-xs bg-slate-900 border-slate-700",children:e.jsx(Ie,{})}),
+                    e.jsx(Te,{children:ADD_TYPES.map(cat=>e.jsx(M,{value:cat.v,className:"text-xs",children:cat.l},cat.v))})
+                  ]}),
+                  e.jsxs("div",{className:"relative",children:[
+                    e.jsx("span",{className:"absolute left-2 top-2 text-xs text-slate-400 font-bold",children:"₹"}),
+                    e.jsx(ue,{type:"number",step:"0.01",placeholder:"Amount",className:"h-8 pl-5 text-xs font-bold text-cyan-300 bg-slate-900 border-slate-700",value:item.amount,onChange:_=>updateAddition(item.id,"amount",_.target.value)})
+                  ]})
+                ]}),
+                e.jsx(ue,{placeholder:"Reason / notes",className:"h-7 text-[11px] bg-slate-900 border-slate-800",value:item.reason,onChange:_=>updateAddition(item.id,"reason",_.target.value)})
+              ]}))
+            ]})
+          ]}),
+
+          e.jsxs("div",{className:"rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3",children:[
+            e.jsxs("div",{className:"flex items-center justify-between gap-2 flex-wrap",children:[
+              e.jsxs(z,{className:"text-xs font-bold text-white flex items-center gap-1.5",children:[
+                e.jsx(dt,{className:"w-3.5 h-3.5 text-amber-500"}),
+                "Deductions & Penalties (",deductions.length,")"
+              ]}),
+              e.jsxs("div",{className:"flex items-center gap-1.5",children:[
+                e.jsx(u,{type:"button",variant:"outline",size:"sm",disabled:savingDed||p,onClick:handleSaveDeductionsOnly,className:"h-7 text-[11px] font-bold text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 rounded-lg px-2.5",children:savingDed?"Saving...":"Save Changes"}),
+                e.jsxs(u,{type:"button",variant:"outline",size:"sm",onClick:addDeduction,className:"h-7 text-[11px] font-bold text-amber-400 border-amber-500/30 hover:bg-amber-500/10 rounded-lg px-2.5",children:[
+                  e.jsx(_s,{className:"w-3 h-3 mr-1"}),"Add Deduction"
+                ]})
+              ]})
+            ]}),
+            deductions.length===0?e.jsx("p",{className:"text-[11px] text-slate-400",children:"No deductions applied. Click '+ Add Deduction' for Munsiyana, TDS, or damage."}):
+            e.jsxs("div",{className:"space-y-2 max-h-52 overflow-y-auto pr-1",children:[
+              deductions.map((item,idx)=>e.jsxs("div",{key:item.id,className:"p-2.5 bg-slate-950/90 border border-slate-800 rounded-xl space-y-1.5",children:[
+                e.jsxs("div",{className:"flex items-center justify-between text-[11px] font-semibold text-slate-400",children:[
+                  e.jsxs("span",{children:["#",idx+1]}),
+                  e.jsx(u,{type:"button",variant:"ghost",size:"sm",onClick:()=>removeDeduction(item.id),className:"h-5 w-5 p-0 text-destructive",children:e.jsx(jt,{className:"w-3.5 h-3.5"})})
+                ]}),
+                e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
+                  e.jsxs(De,{value:item.type,onValueChange:val=>updateDeduction(item.id,"type",val),children:[
+                    e.jsx(Pe,{className:"h-8 text-xs bg-slate-900 border-slate-700",children:e.jsx(Ie,{})}),
+                    e.jsx(Te,{children:DED_TYPES.map(cat=>e.jsx(M,{value:cat.v,className:"text-xs",children:cat.l},cat.v))})
+                  ]}),
+                  e.jsxs("div",{className:"relative",children:[
+                    e.jsx("span",{className:"absolute left-2 top-2 text-xs text-slate-400 font-bold",children:"₹"}),
+                    e.jsx(ue,{type:"number",step:"0.01",placeholder:"Amount",className:"h-8 pl-5 text-xs font-bold text-rose-400 bg-slate-900 border-slate-700",value:item.amount,onChange:_=>updateDeduction(item.id,"amount",_.target.value)})
+                  ]})
+                ]}),
+                e.jsx(ue,{placeholder:"Reason (e.g. 4hr late unloading penalty)",className:"h-7 text-[11px] bg-slate-900 border-slate-800",value:item.reason,onChange:_=>updateDeduction(item.id,"reason",_.target.value)})
+              ]}))
             ]})
           ]})
         ]})
-      ]}),
-      e.jsxs("div",{className:"space-y-1",children:[
-        e.jsx(z,{htmlFor:"notes",className:"text-xs font-semibold",children:"Notes (Optional)"}),
-        e.jsx(ct,{id:"notes",placeholder:"Transaction remarks or settlement notes...",className:"text-xs min-h-[50px] bg-background",value:h.notes,onChange:_=>G({...h,notes:_.target.value})})
-      ]}),
-      isEditingPaid&&e.jsxs("div",{className:"p-3 rounded-xl border border-rose-500/30 bg-rose-500/5 space-y-2",children:[
-        e.jsx("div",{className:"text-xs font-bold text-rose-400",children:"↩️ Mistaken Entry? Revert Status to Unpaid / Pending"}),
-        e.jsxs("div",{className:"flex items-center gap-2",children:[
-          e.jsx(ue,{placeholder:"Reason for reverting (e.g. Wrong UTR / Amount)",value:revertReason,onChange:ev=>setRevertReason(ev.target.value),className:"h-8 text-xs bg-background flex-1"}),
-          e.jsx(u,{type:"button",variant:"destructive",size:"sm",disabled:reverting||p,onClick:handleRevertToUnpaid,className:"h-8 text-xs font-bold shrink-0",children:reverting?"Reverting...":"Revert to Unpaid"})
-        ]})
       ]})
     ]}),
-    e.jsxs(Fe,{className:"flex flex-col-reverse sm:flex-row gap-2 pt-2",children:[
-      e.jsx(u,{variant:"ghost",onClick:C,disabled:p||savingExp||reverting,className:"w-full sm:w-auto text-xs font-semibold rounded-xl",children:"Cancel"}),
-      e.jsxs(u,{type:"submit",form:"mark-paid-form",disabled:p||savingExp||reverting||!h.payment_method||!h.amount,className:"w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md",children:[
-        p&&e.jsx(ot,{className:"w-4 h-4 mr-1.5 animate-spin"}),
-        isEditingPaid?`Update Settlement (₹${parsedReceived.toLocaleString("en-IN")})`:`Confirm Payment (₹${parsedReceived.toLocaleString("en-IN")})`
+
+    /* Sticky Footer (Edit Trip Log Style) */
+    e.jsxs(Fe,{className:"px-6 py-3.5 border-t border-slate-800 bg-slate-950/95 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0",children:[
+      e.jsxs("div",{className:"flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono",children:[
+        e.jsxs("span",{className:"text-slate-400",children:["Net Bill: ",e.jsxs("strong",{className:"text-white",children:["₹",netExpected.toLocaleString("en-IN")]})]}),
+        totalAdditions>0&&e.jsxs("span",{className:"text-cyan-400",children:["+Extra/Det: ₹",totalAdditions.toLocaleString("en-IN")]}),
+        totalDeductions>0&&e.jsxs("span",{className:"text-rose-400",children:["-Ded: ₹",totalDeductions.toLocaleString("en-IN")]}),
+        e.jsxs("span",{className:isFull?"text-emerald-400 font-bold":"text-amber-300 font-bold",children:[isFull?"Balance After: ₹0 (Settled)":`Balance After: ₹${balanceRem.toLocaleString("en-IN")}`]})
+      ]}),
+      e.jsxs("div",{className:"flex items-center justify-end gap-2.5",children:[
+        e.jsx(u,{type:"button",variant:"ghost",onClick:C,disabled:p||savingExp||reverting,className:"text-xs font-semibold rounded-xl border border-slate-800 hover:bg-slate-900",children:"Cancel"}),
+        e.jsxs(u,{type:"submit",form:"mark-paid-form",disabled:p||savingExp||reverting||!h.payment_method||!h.amount,className:"bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl px-5 shadow-md",children:[
+          p&&e.jsx(ot,{className:"w-4 h-4 mr-1.5 animate-spin"}),
+          isEditingPaid?`Update Settlement (₹${parsedReceived.toLocaleString("en-IN")})`:`Confirm Payment (₹${parsedReceived.toLocaleString("en-IN")})`
+        ]})
       ]})
     ]})
   ]})});
