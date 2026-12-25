@@ -2445,6 +2445,24 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
         loading_gate_notes:v.loading_gate_notes||"",
         unloading_gate_notes:v.unloading_gate_notes||""
       });
+      fetch(`/api/locations/trip-pins/${s}`).then(r0=>r0.json()).then(pinRes=>{
+        const pd=pinRes?.data;
+        if(pd&&(pd.origin_location_id||pd.destination_location_id)){
+          const op=pd.originPin,dp=pd.destinationPin;
+          const oLat=op?.lat??op?.latitude??null,oLng=op?.lng??op?.longitude??null;
+          const dLat=dp?.lat??dp?.latitude??null,dLng=dp?.lng??dp?.longitude??null;
+          x(prev=>({...prev,
+            origin_location_id:pd.origin_location_id||prev.origin_location_id||"",
+            destination_location_id:pd.destination_location_id||prev.destination_location_id||"",
+            origin_location_name:op?(op.name+(op.city?`, ${op.city}`:"")):prev.origin_location_name,
+            destination_location_name:dp?(dp.name+(dp.city?`, ${dp.city}`:"")):prev.destination_location_name,
+            origin_lat:oLat??prev.origin_lat,origin_lng:oLng??prev.origin_lng,
+            destination_lat:dLat??prev.destination_lat,destination_lng:dLng??prev.destination_lng,
+            start_location_map_link:op?.google_maps_link||op?.map_link||(oLat&&oLng?`https://www.google.com/maps/search/?api=1&query=${oLat},${oLng}`:prev.start_location_map_link),
+            end_location_map_link:dp?.google_maps_link||dp?.map_link||(dLat&&dLng?`https://www.google.com/maps/search/?api=1&query=${dLat},${dLng}`:prev.end_location_map_link)
+          }));
+        }
+      }).catch(()=>{});
       Array.isArray(v.trip_stops)&&v.trip_stops.length>0?C(v.trip_stops):Array.isArray(v.milestones_schedule)&&v.milestones_schedule.length>0?C(v.milestones_schedule):C(os(v.total_docks_count||1,v.total_drops_count||1));
     }catch(v){
       console.error("[TripEditModal] Failed to fetch trip details:",v);
@@ -2532,6 +2550,11 @@ import{r as a,j as e,ak as Te,cg as rs,a1 as na,a9 as gs,az as Ht,a5 as nt,ar as
           unloading_gate_notes:r.unloading_gate_notes||""
         };
         if(r.seal_photo_file_raw){const _sfd=new FormData();_sfd.append("seal_photo_file",r.seal_photo_file_raw);await D.collection("trip_logs").update(s,_sfd,{$autoCancel:!1});}else if(r.seal_photo_removed){await D.collection("trip_logs").update(s,{seal_photo_file:""},{$autoCancel:!1}).catch(()=>{});}
+        try{
+          const op=dirLocs.find(l0=>l0.id===r.origin_location_id)||null;
+          const dp=dirLocs.find(l0=>l0.id===r.destination_location_id)||null;
+          await fetch(`/api/locations/trip-pins/${s}`,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({trip_id:v.trip_id||r.trip_id||"",lr_number:v.lr_number||r.lr_number||"",origin_location_id:r.origin_location_id||"",destination_location_id:r.destination_location_id||"",originPin:op,destinationPin:dp})});
+        }catch(_){}
         await D.collection("trip_logs").update(s,v,{$autoCancel:!1}).catch(async _err=>{
           if(_err?.data?.data?.pod_status||(_err?.message&&_err.message.includes("pod_status"))){
             return await D.collection("trip_logs").update(s,{...v,pod_status:"Uploaded"},{$autoCancel:!1});
