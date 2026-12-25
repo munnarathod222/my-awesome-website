@@ -578,7 +578,10 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
   const clientRefBadge=tripObjForModal?.client_trip_id||"";
   const routeBadge=tripObjForModal?.origin?`${tripObjForModal.origin} ➔ ${tripObjForModal.destination||""}`:(tripObjForModal?.route||"");
   const advAlready=Number(tripObjForModal?.advance_received_from_client||0);
-  const fullTripGross=Math.max(effectiveGross,grossAmt+advAlready);
+  const baseTripFreight=Number(tripObjForModal?.revenue||tripObjForModal?.freight_amount||0)||(grossAmt+advAlready);
+  const totalFreightValue=baseTripFreight+totalAdditions;
+  const priorPaidTotal=splitHistory.reduce((acc,sp)=>acc+(Number(sp.amount)||0),0)||advAlready;
+  const fullTripGross=totalFreightValue;
 
   const applySplitPreset=(stageLabel,pct)=>{
     setSplitStage(stageLabel);
@@ -618,22 +621,51 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
 
     /* Scrollable 2-Column Body */
     e.jsxs("form",{id:"mark-paid-form",onSubmit:te,className:"flex-1 overflow-y-auto p-5 sm:p-6 space-y-5",children:[
-      /* Section 1: Payment Split & Milestone Ledger */
-      e.jsxs("div",{className:"rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5 space-y-3.5",children:[
-        e.jsxs("div",{className:"flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80",children:[
-          e.jsxs("div",{children:[
-            e.jsx("h3",{className:"text-sm font-bold text-white flex items-center gap-2",children:"💳 Payment Splits & Milestone Tranches"}),
-            e.jsx("p",{className:"text-[11px] text-slate-400",children:"Record 2-split (Advance + POD) or 3-split (80% Loading / 10% Soft POD / 10% Hard POD) payments — each with its own unique UTR."})
+      /* Section 1: Simple Financial Breakdown & 1st Transaction History */
+      e.jsxs("div",{className:"rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5 space-y-4",children:[
+        e.jsxs("div",{className:"grid grid-cols-2 lg:grid-cols-4 gap-3",children:[
+          e.jsxs("div",{className:"rounded-xl bg-slate-950/90 border border-slate-800 p-3",children:[
+            e.jsx("p",{className:"text-[10px] font-bold uppercase tracking-wider text-slate-400",children:"Total Freight Value"}),
+            e.jsxs("p",{className:"text-lg sm:text-xl font-black font-mono text-white mt-0.5",children:["₹",totalFreightValue.toLocaleString("en-IN")]}),
+            totalAdditions>0&&e.jsxs("p",{className:"text-[10px] text-cyan-400 mt-0.5",children:["Base ₹",baseTripFreight.toLocaleString("en-IN")," + Charges ₹",totalAdditions.toLocaleString("en-IN")]})
           ]}),
-          e.jsxs("div",{className:"text-xs font-mono text-slate-300 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 shrink-0",children:[
-            "Full Trip Value: ",e.jsxs("strong",{className:"text-white",children:["₹",fullTripGross.toLocaleString("en-IN")]}),
-            advAlready>0&&e.jsxs("span",{className:"text-emerald-400 ml-2",children:["(Paid Earlier: ₹",advAlready.toLocaleString("en-IN"),")"]})
+          e.jsxs("div",{className:"rounded-xl bg-emerald-950/25 border border-emerald-500/25 p-3",children:[
+            e.jsx("p",{className:"text-[10px] font-bold uppercase tracking-wider text-emerald-400",children:splitHistory.length>1?"Paid Earlier (Splits)":"1st Transaction (Paid)"}),
+            e.jsxs("p",{className:"text-lg sm:text-xl font-black font-mono text-emerald-300 mt-0.5",children:["₹",priorPaidTotal.toLocaleString("en-IN")]}),
+            e.jsx("p",{className:"text-[10px] text-slate-400 mt-0.5",children:splitHistory.length>0?`${splitHistory.length} recorded payment(s)`:"No prior payment"})
+          ]}),
+          e.jsxs("div",{className:"rounded-xl bg-rose-950/20 border border-rose-500/25 p-3",children:[
+            e.jsx("p",{className:"text-[10px] font-bold uppercase tracking-wider text-rose-400",children:"Deductions"}),
+            e.jsxs("p",{className:"text-lg sm:text-xl font-black font-mono text-rose-300 mt-0.5",children:["-₹",totalDeductions.toLocaleString("en-IN")]}),
+            e.jsx("p",{className:"text-[10px] text-slate-400 mt-0.5",children:deductions.length>0?`${deductions.length} deduction(s)`:"None applied"})
+          ]}),
+          e.jsxs("div",{className:"rounded-xl bg-amber-950/25 border border-amber-500/30 p-3",children:[
+            e.jsx("p",{className:"text-[10px] font-bold uppercase tracking-wider text-amber-400",children:"Pending Balance"}),
+            e.jsxs("p",{className:"text-lg sm:text-xl font-black font-mono text-amber-300 mt-0.5",children:["₹",netExpected.toLocaleString("en-IN")]}),
+            e.jsx("p",{className:"text-[10px] text-slate-400 mt-0.5",children:"Freight - Paid - Deductions"})
           ]})
         ]}),
 
+        /* Recorded Transactions / 1st Transaction Details */
+        splitHistory.length>0&&e.jsxs("div",{className:"rounded-xl border border-slate-800 bg-slate-950/80 overflow-hidden",children:[
+          e.jsx("div",{className:"px-3.5 py-2 bg-slate-900/90 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400",children:`1st & Prior Transaction Details (${splitHistory.length})`}),
+          e.jsx("div",{className:"divide-y divide-slate-800/60",children:splitHistory.map((sp,idx)=>e.jsxs("div",{key:idx,className:"px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs",children:[
+            e.jsxs("div",{className:"flex flex-wrap items-center gap-2",children:[
+              e.jsxs("span",{className:"px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-mono font-bold text-[10px]",children:["#",idx+1]}),
+              e.jsx("span",{className:"px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]",children:sp.stage||"1st Payment"}),
+              e.jsx("span",{className:"text-slate-300 font-mono text-[11px]",children:sp.date||"—"}),
+              e.jsx("span",{className:"text-slate-400 text-[11px]",children:sp.method||""})
+            ]}),
+            e.jsxs("div",{className:"flex items-center gap-3",children:[
+              sp.utr?e.jsxs("span",{className:"px-2.5 py-0.5 rounded-md bg-slate-900 border border-cyan-500/30 font-mono text-[11px] text-cyan-300 font-semibold",children:["UTR: ",sp.utr]}):e.jsx("span",{className:"text-[11px] text-slate-500",children:"No UTR recorded"}),
+              e.jsxs("span",{className:"font-mono font-extrabold text-sm text-emerald-400",children:["₹",Number(sp.amount||0).toLocaleString("en-IN")]})
+            ]})
+          ]}))})
+        ]}),
+
         /* Quick Split Stage Presets */
-        e.jsxs("div",{className:"flex flex-wrap items-center gap-2",children:[
-          e.jsx("span",{className:"text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1",children:"Select Split Stage:"}),
+        e.jsxs("div",{className:"flex flex-wrap items-center gap-2 pt-1",children:[
+          e.jsx("span",{className:"text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1",children:"Quick Split:"}),
           [
             {label:"Loading Advance (80%)",pct:0.80,cls:"bg-blue-500/15 border-blue-500/35 text-blue-300 hover:bg-blue-500/25"},
             {label:"Soft POD Upload (10%)",pct:0.10,cls:"bg-cyan-500/15 border-cyan-500/35 text-cyan-300 hover:bg-cyan-500/25"},
@@ -645,22 +677,6 @@ import{r as m,R as Qt,j as e,ak as ot,al as dt,ao as gs,an as fs,ar as $e,bG as 
             onClick:()=>applySplitPreset(opt.label,opt.pct),
             className:"px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer "+(splitStage===opt.label?"ring-2 ring-white/50 "+opt.cls:opt.cls+" opacity-85")
           ,children:opt.label}))
-        ]}),
-
-        /* Recorded Tranches History */
-        splitHistory.length>0&&e.jsxs("div",{className:"rounded-xl border border-slate-800 bg-slate-950/80 overflow-hidden",children:[
-          e.jsx("div",{className:"px-3 py-2 bg-slate-900/90 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400",children:`Recorded Payments & UTR Ledger (${splitHistory.length})`}),
-          e.jsx("div",{className:"divide-y divide-slate-800/60",children:splitHistory.map((sp,idx)=>e.jsxs("div",{key:idx,className:"px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"},[
-            e.jsxs("div",{className:"flex items-center gap-2",children:[
-              e.jsx("span",{className:"px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]",children:sp.stage||"Payment"}),
-              e.jsx("span",{className:"text-slate-400 font-mono text-[11px]",children:sp.date||"—"}),
-              e.jsx("span",{className:"text-slate-400 text-[11px]",children:sp.method||""})
-            ]}),
-            e.jsxs("div",{className:"flex items-center gap-3",children:[
-              sp.utr?e.jsxs("span",{className:"px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-cyan-300",children:["UTR: ",sp.utr]}):e.jsx("span",{className:"text-[11px] text-slate-500",children:"No UTR"}),
-              e.jsxs("span",{className:"font-mono font-extrabold text-emerald-400",children:["₹",Number(sp.amount||0).toLocaleString("en-IN")]})
-            ]})
-          ]))})
         ]})
       ]}),
 
