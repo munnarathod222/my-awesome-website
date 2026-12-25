@@ -267,7 +267,10 @@ const Bs=({isOpen:k,onClose:C,request:l,onSuccess:ee})=>{
 
   const totalDeductions=deductions.reduce((sum,item)=>sum+(parseFloat(item.amount)||0),0);
   const totalAdditions=additions.reduce((sum,item)=>sum+(parseFloat(item.amount)||0),0);
-  const netExpected=Math.max(0,grossAmt+totalAdditions-totalDeductions);
+  const tripObjForModalSync=l?.linkedTrip||l?.expand?.trip_id;
+  const tripBaseFreightSync=Number(tripObjForModalSync?.revenue||tripObjForModalSync?.freight_amount||0);
+  const paidSplitsSync=localSplits.reduce((acc,sp)=>acc+(Number(sp.amount)||0),0);
+  const netExpected=tripBaseFreightSync>0?Math.max(0,tripBaseFreightSync+totalAdditions-paidSplitsSync-totalDeductions):Math.max(0,grossAmt+totalAdditions-totalDeductions);
 
   Qt.useEffect(()=>{
     if(!isManualAmt&&(grossAmt>0||totalAdditions>0)){
@@ -289,7 +292,7 @@ const Bs=({isOpen:k,onClose:C,request:l,onSuccess:ee})=>{
   const removeAddition=(id)=>{setAdditions(prev=>prev.filter(a=>a.id!==id));};
   const updateAddition=(id,field,val)=>{setAdditions(prev=>prev.map(a=>a.id===id?{...a,[field]:val}:a));};
   const parsedReceived=parseFloat(h.amount)||0;
-  const effectiveGross=Math.max(0,grossAmt+totalAdditions);
+  const effectiveGross=tripBaseFreightSync>0?Math.max(0,tripBaseFreightSync+totalAdditions-paidSplitsSync):Math.max(0,grossAmt+totalAdditions);
   const editingSplitPrevAmt=editingSplitIdx!==null&&localSplits[editingSplitIdx]?(Number(localSplits[editingSplitIdx].amount)||0):0;
   const effectiveAvailableDue=effectiveGross+editingSplitPrevAmt;
   const isAmountFull=(Math.round((parsedReceived+totalDeductions)*100)>=Math.round(effectiveAvailableDue*100)&&(effectiveAvailableDue>0||grossAmt===0))||netExpected===0;
