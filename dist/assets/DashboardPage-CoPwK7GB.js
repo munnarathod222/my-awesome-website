@@ -95,7 +95,7 @@ function _computeGrowthMetrics(allTrips = [], allExpenses = [], allTrucks = [], 
   const prevMonthData = sortedMonths[sortedMonths.length - 2] || { revenue: 0, profit: 0, tripCount: 0 };
 
   const defaultTarget = targetRevenue || (prevMonthData.revenue > 0 ? Math.round(prevMonthData.revenue * 1.15) : 2500000);
-  const target = Math.max(Number(targetRevenue) || defaultTarget, 100000);
+  const target = Number(targetRevenue) > 0 ? Number(targetRevenue) : Math.max(defaultTarget, 100000);
 
   const daysElapsed = Math.max(currentDay, 1);
   const dailyRunRate = currentMonthData.revenue / daysElapsed;
@@ -187,6 +187,52 @@ function _BusinessGrowthWidget({ trips = [], expenses = [], trucks = [], onOpenF
   });
   const [editingRevTarget, setEditingRevTarget] = ReactModule.useState(false);
   const [revTargetDraft, setRevTargetDraft] = ReactModule.useState('');
+  const _getAuthHdr = () => {
+    try {
+      const tok = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}')?.token;
+      return tok ? { Authorization: `Bearer ${tok}` } : {};
+    } catch { return {}; }
+  };
+  ReactModule.useEffect(() => {
+    fetch('/api/user/company-settings', { headers: _getAuthHdr(), credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const srv = d?.settings?.monthly_revenue_target;
+        if (typeof srv === 'number') {
+          if (srv > 0) {
+            localStorage.setItem('jbc_monthly_growth_target', String(srv));
+            setCustomRevTarget(srv);
+          } else {
+            localStorage.removeItem('jbc_monthly_growth_target');
+            setCustomRevTarget(null);
+          }
+        }
+      }).catch(() => {});
+  }, []);
+  const _saveRevTarget = (val) => {
+    const n = Number(val);
+    if (!(n > 0)) return;
+    localStorage.setItem('jbc_monthly_growth_target', String(n));
+    setCustomRevTarget(n);
+    setEditingRevTarget(false);
+    fetch('/api/user/company-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ..._getAuthHdr() },
+      credentials: 'include',
+      body: JSON.stringify({ monthly_revenue_target: n })
+    }).catch(() => {});
+  };
+  const _resetRevTarget = () => {
+    localStorage.removeItem('jbc_monthly_growth_target');
+    setCustomRevTarget(null);
+    setEditingRevTarget(false);
+    fetch('/api/user/company-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ..._getAuthHdr() },
+      credentials: 'include',
+      body: JSON.stringify({ monthly_revenue_target: 0 })
+    }).catch(() => {});
+  };
   const growth = _computeGrowthMetrics(trips, expenses, trucks, customRevTarget);
 
   const { currentMonth, target, daysElapsed, daysInCurrentMonth, daysRemaining, projectedMonthRevenue, targetPctAchieved, pacingStatus, yieldPerTruckPerDay, scalePotentialOneTruck } = growth;
@@ -271,33 +317,26 @@ function _BusinessGrowthWidget({ trips = [], expenses = [], trucks = [], onOpenF
                     children: [
                       jsx.jsx("input", {
                         type: "number",
-                        min: "10000",
+                        min: "1000",
                         step: "5000",
                         value: revTargetDraft,
                         onChange: ev => setRevTargetDraft(ev.target.value),
+                        onKeyDown: ev => {
+                          if (ev.key === 'Enter') { ev.preventDefault(); _saveRevTarget(revTargetDraft); }
+                          else if (ev.key === 'Escape') { setEditingRevTarget(false); }
+                        },
                         placeholder: String(target),
                         className: "w-28 px-2 py-0.5 rounded bg-slate-950 border border-indigo-500/50 text-xs text-white font-mono outline-none"
                       }),
                       jsx.jsx("button", {
                         type: "button",
-                        onClick: () => {
-                          const val = Number(revTargetDraft);
-                          if (val >= 10000) {
-                            localStorage.setItem('jbc_monthly_growth_target', String(val));
-                            setCustomRevTarget(val);
-                            setEditingRevTarget(false);
-                          }
-                        },
+                        onClick: () => _saveRevTarget(revTargetDraft),
                         className: "px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold cursor-pointer",
                         children: "Save"
                       }),
                       customRevTarget ? jsx.jsx("button", {
                         type: "button",
-                        onClick: () => {
-                          localStorage.removeItem('jbc_monthly_growth_target');
-                          setCustomRevTarget(null);
-                          setEditingRevTarget(false);
-                        },
+                        onClick: _resetRevTarget,
                         className: "px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] cursor-pointer",
                         children: "Auto"
                       }) : null,
