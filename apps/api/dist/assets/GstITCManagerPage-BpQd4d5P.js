@@ -4,27 +4,98 @@ try{
     Ae.collection("trip_logs").getFullList({expand:"client_id",sort:"-date",$autoCancel:!1}).catch(()=>[]),
     Ae.collection("payment_requests").getFullList({expand:"client_id,trip_id",sort:"-created",$autoCancel:!1}).catch(()=>[])
   ]);
-  const prByTrip={};
+  const prsByKey={};
+  const addPrKey=(k,pr)=>{if(!k)return;const ks=String(k).trim();if(!ks)return;if(!prsByKey[ks])prsByKey[ks]=[];if(!prsByKey[ks].some(x=>x.id===pr.id))prsByKey[ks].push(pr);};
   (allPrs||[]).forEach(pr=>{
-    const tid=pr.trip_id||pr.expand?.trip_id?.id;
-    if(tid&&!prByTrip[tid])prByTrip[tid]=pr;
+    addPrKey(pr.trip_id,pr);
+    addPrKey(pr.expand?.trip_id?.id,pr);
+    addPrKey(pr.expand?.trip_id?.trip_id,pr);
   });
-  const parseTdsNotes=(notes,dedJson)=>{
-    let sum=0;
-    if(typeof dedJson==="string"&&dedJson.trim()){
-      try{const arr=JSON.parse(dedJson);if(Array.isArray(arr))arr.forEach(it=>{if(/tds/i.test(String(it.type||"")))sum+=Number(it.amount)||0;});}catch(_){}
+  const parseDedInfo=(notes,dedJson)=>{
+    let tds=0,mun=0,dmg=0,oth=0;
+    const addTypeAmt=(tp,amt)=>{
+      if(!(amt>0))return;
+      const t=String(tp||"").toLowerCase();
+      if(t.includes("tds")||t.includes("194c"))tds+=amt;
+      else if(t.includes("mun"))mun+=amt;
+      else if(t.includes("damage")||t.includes("shortage"))dmg+=amt;
+      else oth+=amt;
+    };
+    const parseArr=(raw)=>{
+      if(typeof raw!=="string"||!raw.trim())return!1;
+      try{const arr=JSON.parse(raw);if(Array.isArray(arr)&&arr.length>0){arr.forEach(it=>addTypeAmt(it.type||it.label||it.name,Number(it.amount)||0));return!0;}}catch(_){}
+      return!1;
+    };
+    let gotJson=parseArr(dedJson);
+    const notesStr=String(notes||"");
+    if(!gotJson&&notesStr){
+      const jm=notesStr.match(/\[DEDUCTIONS_JSON:(\[[^\n\r]*?\])\]/);
+      if(jm)gotJson=parseArr(jm[1]);
     }
-    if(sum<=0&&typeof notes==="string"){
-      const re=/\[DEDUCTION:([^\]]+)\]\s*-?Rs\.?\s*([0-9,]+(?:\.[0-9]+)?)/gi;let m0;
-      while((m0=re.exec(notes))!==null){if(/tds/i.test(m0[1]))sum+=Number(String(m0[2]).replace(/,/g,""))||0;}
+    if(notesStr){
+      let itemTds=0,itemMun=0,itemDmg=0,itemOth=0;
+      notesStr.split(/\r?\n/).forEach(ln=>{
+        const m1=ln.trim().match(/^\[DEDUCTION_ITEM:([0-9.,]+)\]\s*\[([^\]]+)\]/i);
+        if(m1){
+          const amt=Number(String(m1[1]).replace(/,/g,""))||0;
+          const t=String(m1[2]||"").toLowerCase();
+          if(amt>0){
+            if(t.includes("tds")||t.includes("194c"))itemTds+=amt;
+            else if(t.includes("mun"))itemMun+=amt;
+            else if(t.includes("damage")||t.includes("shortage"))itemDmg+=amt;
+            else itemOth+=amt;
+          }
+        }
+      });
+      if(itemTds>0||itemMun>0||itemDmg>0||itemOth>0){
+        tds=Math.max(tds,itemTds);mun=Math.max(mun,itemMun);dmg=Math.max(dmg,itemDmg);oth=Math.max(oth,itemOth);
+      }
+      if(tds<=0){
+        const re=/\[DEDUCTION:([^\]]+)\]\s*-?Rs\.?\s*([0-9,]+(?:\.[0-9]+)?)/gi;let m0;
+        while((m0=re.exec(notesStr))!==null){addTypeAmt(m0[1],Number(String(m0[2]).replace(/,/g,""))||0);}
+      }
     }
-    return sum;
+    return {tds,mun,dmg,oth};
   };
+  const parseSplitInfo=(notesStr,tr)=>{
+    const list=[];const raw=String(notesStr||"");const re=/\[SPLIT_PAY:(\{[^\]]+\})\]/g;let m0;
+    while((m0=re.exec(raw))!==null){try{const obj=JSON.parse(m0[1]);if(obj&&Number(obj.amount)>0)list.push(obj);}catch(_){}}
+    const advAmt=Number(tr?.advance_received_from_client||0);
+    const advUtr=String(tr?.client_advance_utr||"").trim();
+    if(advAmt>0){
+      const hasAdv=list.some(x=>(advUtr&&x.utr===advUtr)||(/advance|loading/i.test(String(x.stage||""))&&Math.abs(Number(x.amount)-advAmt)<1));
+      if(!hasAdv)list.push({amount:advAmt,utr:advUtr});
+    }
+    const paidSum=list.reduce((s,x)=>s+(Number(x.amount)||0),0);
+    const utrs=Array.from(new Set(list.map(x=>String(x.utr||"").trim()).filter(Boolean)));
+    return {paidSum,utrs};
+  };
+  const usedPrIds=new Set();
   const tdsList=[];
   (allTrips||[]).forEach(tr=>{
-    const pr=prByTrip[tr.id]||null;
-    const tdsAmt=Math.max(Number(tr.tds_deducted_receivable||0)||0,Number(pr?.tds_deduction||0)||0,parseTdsNotes(pr?.notes,pr?.deductions_json));
+    const matchedPrs=[...(prsByKey[tr.id]||[]),...(tr.trip_id?(prsByKey[tr.trip_id]||[]):[])];
+    const prs=Array.from(new Map(matchedPrs.map(x=>[x.id,x])).values());
+    prs.forEach(p0=>usedPrIds.add(p0.id));
+    let prTds=0,prMun=0,prDmg=0,prOth=0,prTotalDed=0,prNetRec=0,splitPaid=0;
+    const utrSet=new Set();
+    if(tr.client_balance_utr)utrSet.add(String(tr.client_balance_utr).trim());
+    if(tr.client_advance_utr)utrSet.add(String(tr.client_advance_utr).trim());
+    prs.forEach(p0=>{
+      const d0=parseDedInfo(p0.notes,p0.deductions_json);
+      prTds+=Math.max(Number(p0.tds_deduction||0)||0,d0.tds);
+      prMun=Math.max(prMun,Number(p0.munsiyana_deduction||0)||0,d0.mun);
+      prDmg=Math.max(prDmg,Number(p0.damage_deduction||0)||0,d0.dmg);
+      prOth=Math.max(prOth,Number(p0.other_deductions||0)||0,d0.oth);
+      prTotalDed+=Number(p0.total_deductions||0)||0;
+      prNetRec+=Number(p0.net_received_amount||0)||0;
+      if(p0.utr_number)utrSet.add(String(p0.utr_number).trim());
+      const sp=parseSplitInfo(p0.notes,tr);
+      splitPaid=Math.max(splitPaid,sp.paidSum);
+      sp.utrs.forEach(u0=>utrSet.add(u0));
+    });
+    const tdsAmt=Math.max(Number(tr.tds_deducted_receivable||0)||0,prTds);
     if(tdsAmt<=0)return;
+    const pr=prs[0]||null;
     const cl=tr.expand?.client_id||pr?.expand?.client_id||{};
     const cName=cl.company_name||cl.client_name||tr.client_name||"Client";
     const gstin=cl.gst_number||cl.gstin||"";
@@ -32,12 +103,12 @@ try{
     const det=tr.detention_status==="manual_billable"?Math.max(Number(tr.detention_amount||0),Number(tr.detention_charges||0)):0;
     const ext=Number(tr.extra_charges||0)||0;
     const gross=rev+det+ext;
-    const mun=Math.max(Number(tr.munsiyana||tr.munsiyana_amount||0)||0,Number(pr?.munsiyana_deduction||0)||0);
-    const dmg=Math.max(Number(tr.damage_deduction||0)||0,Number(pr?.damage_deduction||0)||0);
-    const oth=Math.max(Number(tr.other_deductions||0)||0,Number(pr?.other_deductions||0)||0);
-    const totalDed=Math.max(mun+dmg+tdsAmt+oth,Number(pr?.total_deductions||0)||0);
-    const isPaid=tr.client_payment_status==="received"||pr?.status==="Paid";
-    const paidAmt=isPaid?(Number(pr?.net_received_amount||0)>0?Number(pr.net_received_amount):Math.max(0,gross-totalDed)):(Number(tr.advance_received_from_client||0)||0);
+    const mun=Math.max(Number(tr.munsiyana||tr.munsiyana_amount||0)||0,prMun);
+    const dmg=Math.max(Number(tr.damage_deduction||0)||0,prDmg);
+    const oth=Math.max(Number(tr.other_deductions||0)||0,prOth);
+    const totalDed=Math.max(mun+dmg+tdsAmt+oth,prTotalDed);
+    const isPaid=tr.client_payment_status==="received"||prs.some(p0=>p0.status==="Paid");
+    const paidAmt=isPaid?(prNetRec>0?prNetRec:(splitPaid>0?splitPaid:Math.max(0,gross-totalDed))):(splitPaid>0?splitPaid:(Number(tr.advance_received_from_client||0)||0));
     const dStr=String(tr.date||pr?.payment_date||tr.created||"").split("T")[0].split(" ")[0];
     tdsList.push({
       id:tr.id,
@@ -52,7 +123,37 @@ try{
       paid_amount:paidAmt,
       tds_amount:tdsAmt,
       status:isPaid?"Paid":(paidAmt>0?"Partially Paid":"Pending"),
-      utr:String(pr?.utr_number||tr.client_balance_utr||tr.client_advance_utr||"").trim()
+      utr:Array.from(utrSet).filter(Boolean).join(", ")
+    });
+  });
+  (allPrs||[]).forEach(pr=>{
+    if(usedPrIds.has(pr.id))return;
+    const d0=parseDedInfo(pr.notes,pr.deductions_json);
+    const tdsAmt=Math.max(Number(pr.tds_deduction||0)||0,d0.tds);
+    if(tdsAmt<=0)return;
+    const cl=pr.expand?.client_id||{};
+    const cName=cl.company_name||cl.client_name||pr.client_name||"Client";
+    const gstin=cl.gst_number||cl.gstin||"";
+    const gross=Number(pr.amount||0)||0;
+    const sp=parseSplitInfo(pr.notes,null);
+    const isPaid=pr.status==="Paid";
+    const paidAmt=isPaid?(Number(pr.net_received_amount||0)>0?Number(pr.net_received_amount):(sp.paidSum>0?sp.paidSum:Math.max(0,gross-tdsAmt-d0.mun-d0.dmg-d0.oth))):(sp.paidSum);
+    const dStr=String(pr.payment_date||pr.created||"").split("T")[0].split(" ")[0];
+    const utrList=Array.from(new Set([pr.utr_number,...sp.utrs].map(x=>String(x||"").trim()).filter(Boolean)));
+    tdsList.push({
+      id:pr.id,
+      trip_id:pr.trip_id||pr.id.slice(0,8),
+      date:dStr,
+      month:dStr?dStr.slice(0,7):"",
+      client_name:cName,
+      gstin,
+      route:pr.route||"—",
+      lr_number:pr.lr_number||"",
+      gross_freight:gross,
+      paid_amount:paidAmt,
+      tds_amount:tdsAmt,
+      status:isPaid?"Paid":(paidAmt>0?"Partially Paid":"Pending"),
+      utr:utrList.join(", ")
     });
   });
   setTdsRows(tdsList);
