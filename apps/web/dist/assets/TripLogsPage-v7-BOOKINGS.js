@@ -2485,19 +2485,19 @@ const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=
       });
       fetch(`/api/locations/trip-pins/${s}`).then(r0=>r0.json()).then(pinRes=>{
         const pd=pinRes?.data;
-        if(pd&&(pd.origin_location_id||pd.destination_location_id)){
+        if(pd&&(pd.origin_location_id||pd.destination_location_id||pd.originPin||pd.destinationPin)){
           const op=pd.originPin,dp=pd.destinationPin;
           const oLat=op?.lat??op?.latitude??null,oLng=op?.lng??op?.longitude??null;
           const dLat=dp?.lat??dp?.latitude??null,dLng=dp?.lng??dp?.longitude??null;
           x(prev=>({...prev,
-            origin_location_id:pd.origin_location_id||prev.origin_location_id||"",
-            destination_location_id:pd.destination_location_id||prev.destination_location_id||"",
+            origin_location_id:pd.origin_location_id||op?.id||prev.origin_location_id||"",
+            destination_location_id:pd.destination_location_id||dp?.id||prev.destination_location_id||"",
             origin_location_name:op?(op.name+(op.city?`, ${op.city}`:"")):prev.origin_location_name,
             destination_location_name:dp?(dp.name+(dp.city?`, ${dp.city}`:"")):prev.destination_location_name,
             origin_lat:oLat??prev.origin_lat,origin_lng:oLng??prev.origin_lng,
             destination_lat:dLat??prev.destination_lat,destination_lng:dLng??prev.destination_lng,
-            start_location_map_link:op?.google_maps_link||op?.map_link||(oLat&&oLng?`https://www.google.com/maps/search/?api=1&query=${oLat},${oLng}`:prev.start_location_map_link),
-            end_location_map_link:dp?.google_maps_link||dp?.map_link||(dLat&&dLng?`https://www.google.com/maps/search/?api=1&query=${dLat},${dLng}`:prev.end_location_map_link)
+            start_location_map_link:(oLat&&oLng?`https://maps.google.com/?q=${oLat},${oLng}`:"")||op?.google_maps_link||op?.map_link||prev.start_location_map_link,
+            end_location_map_link:(dLat&&dLng?`https://www.google.com/maps/dir/?api=1&destination=${dLat},${dLng}`:"")||dp?.google_maps_link||dp?.map_link||prev.end_location_map_link
           }));
         }
       }).catch(()=>{});

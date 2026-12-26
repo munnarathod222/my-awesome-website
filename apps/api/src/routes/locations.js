@@ -67,37 +67,98 @@ function writeTripPinsMap(map) {
   fs.writeFileSync(fp, JSON.stringify(map, null, 2), 'utf8');
 }
 
+function normLocLabel(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function matchLocationPin(locs, label) {
+  const q = normLocLabel(label);
+  if (!q || !Array.isArray(locs)) return null;
+  return locs.find(l => normLocLabel(l.name) === q)
+    || locs.find(l => normLocLabel(`${l.name} ${l.city || ''}`) === q)
+    || locs.find(l => q.length >= 4 && normLocLabel(l.name).includes(q))
+    || locs.find(l => normLocLabel(l.name).length >= 4 && q.includes(normLocLabel(l.name)))
+    || null;
+}
+
+async function findTripInPb(ref) {
+  const safe = String(ref || '').trim().replace(/"/g, '\\"');
+  if (!safe) return null;
+  const filter = `id="${safe}" || trip_id="${safe}" || lr_number="${safe}"`;
+  try {
+    return await pb.collection('trip_logs').getFirstListItem(filter, { $autoCancel: false });
+  } catch {
+    try {
+      const r = await fetch(`http://127.0.0.1:8090/api/collections/trip_logs/records?perPage=1&filter=${encodeURIComponent(filter)}`);
+      const j = await r.json();
+      return Array.isArray(j?.items) && j.items[0] ? j.items[0] : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 router.get('/trip-pins/:tripRef', async (req, res) => {
   try {
     const ref = String(req.params.tripRef || '').trim();
     if (!ref) return res.json({ success: true, data: null });
     const map = readTripPinsMap();
-    const row = map[ref] || Object.values(map).find(r => r && (r.trip_key === ref || r.trip_id === ref || r.lr_number === ref));
-    if (!row) return res.json({ success: true, data: null });
-    let originPin = row.originPin || null;
-    let destinationPin = row.destinationPin || null;
-    try {
-      const locs = await listLocations({});
-      if (row.origin_location_id) {
-        const foundO = locs.find(l => l.id === row.origin_location_id);
-        if (foundO) originPin = foundO;
+    const row = map[ref] || Object.values(map).find(r => r && (r.trip_key === ref || r.trip_id === ref || r.lr_number === ref)) || null;
+    const trip = await findTripInPb(ref);
+    if (!row && !trip) return res.json({ success: true, data: null });
+
+    const locs = await listLocations({});
+    let originId = row?.origin_location_id || trip?.origin_location_id || '';
+    let destId = row?.destination_location_id || trip?.destination_location_id || '';
+    let originPin = (originId ? locs.find(l => l.id === originId) : null) || row?.originPin || null;
+    let destinationPin = (destId ? locs.find(l => l.id === destId) : null) || row?.destinationPin || null;
+
+    if (trip) {
+      const parts = String(trip.route || '').split(/->|➔|→/).map(x => x.trim()).filter(Boolean);
+      if (!originPin) {
+        originPin = matchLocationPin(locs, trip.origin_location_name || trip.origin || trip.start_location || parts[0] || '');
+        if (originPin) originId = originPin.id;
       }
-      if (row.destination_location_id) {
-        const foundD = locs.find(l => l.id === row.destination_location_id);
-        if (foundD) destinationPin = foundD;
+      if (!destinationPin) {
+        destinationPin = matchLocationPin(locs, trip.destination_location_name || trip.destination || trip.end_location || parts[1] || '');
+        if (destinationPin) destId = destinationPin.id;
       }
-    } catch {}
+      if ((originPin && !trip.origin_location_id) || (destinationPin && !trip.destination_location_id)) {
+        const patch = {};
+        if (originPin && !trip.origin_location_id) {
+          patch.origin_location_id = originPin.id;
+          patch.origin_location_name = originPin.name;
+          if (originPin.lat != null) patch.origin_lat = Number(originPin.lat);
+          if (originPin.lng != null) patch.origin_lng = Number(originPin.lng);
+          if (originPin.lat != null && originPin.lng != null) patch.start_location_map_link = `https://maps.google.com/?q=${originPin.lat},${originPin.lng}`;
+        }
+        if (destinationPin && !trip.destination_location_id) {
+          patch.destination_location_id = destinationPin.id;
+          patch.destination_location_name = destinationPin.name;
+          if (destinationPin.lat != null) patch.destination_lat = Number(destinationPin.lat);
+          if (destinationPin.lng != null) patch.destination_lng = Number(destinationPin.lng);
+          if (destinationPin.lat != null && destinationPin.lng != null) patch.end_location_map_link = `https://www.google.com/maps/dir/?api=1&destination=${destinationPin.lat},${destinationPin.lng}`;
+        }
+        if (Object.keys(patch).length > 0) {
+          pb.collection('trip_logs').update(trip.id, patch, { $autoCancel: false }).catch(() => {});
+        }
+      }
+    }
+
+    if (!originId && !destId && !originPin && !destinationPin) {
+      return res.json({ success: true, data: null });
+    }
     return res.json({
       success: true,
       data: {
-        trip_key: row.trip_key,
-        trip_id: row.trip_id || '',
-        lr_number: row.lr_number || '',
-        origin_location_id: row.origin_location_id || '',
-        destination_location_id: row.destination_location_id || '',
+        trip_key: trip?.id || row?.trip_key || ref,
+        trip_id: trip?.trip_id || row?.trip_id || '',
+        lr_number: trip?.lr_number || row?.lr_number || '',
+        origin_location_id: originPin?.id || originId || '',
+        destination_location_id: destinationPin?.id || destId || '',
         originPin,
         destinationPin,
-        updated_at: row.updated_at,
+        updated_at: row?.updated_at || trip?.updated || new Date().toISOString(),
       }
     });
   } catch (err) {
@@ -112,17 +173,42 @@ router.post('/trip-pins/:tripRef', async (req, res) => {
     const body = req.body || {};
     const map = readTripPinsMap();
     const prev = map[ref] || {};
+    const originId = String(body.origin_location_id || '');
+    const destId = String(body.destination_location_id || '');
     map[ref] = {
       trip_key: ref,
       trip_id: String(body.trip_id || prev.trip_id || ''),
       lr_number: String(body.lr_number || prev.lr_number || ''),
-      origin_location_id: String(body.origin_location_id || ''),
-      destination_location_id: String(body.destination_location_id || ''),
+      origin_location_id: originId,
+      destination_location_id: destId,
       originPin: body.originPin || null,
       destinationPin: body.destinationPin || null,
       updated_at: new Date().toISOString(),
     };
     writeTripPinsMap(map);
+
+    const trip = await findTripInPb(ref);
+    if (trip) {
+      const oPin = body.originPin || null;
+      const dPin = body.destinationPin || null;
+      const oLat = oPin?.lat ?? oPin?.latitude ?? null;
+      const oLng = oPin?.lng ?? oPin?.longitude ?? null;
+      const dLat = dPin?.lat ?? dPin?.latitude ?? null;
+      const dLng = dPin?.lng ?? dPin?.longitude ?? null;
+      const patch = {
+        origin_location_id: originId,
+        destination_location_id: destId,
+        origin_location_name: oPin?.name || '',
+        destination_location_name: dPin?.name || '',
+        origin_lat: oLat != null ? Number(oLat) : null,
+        origin_lng: oLng != null ? Number(oLng) : null,
+        destination_lat: dLat != null ? Number(dLat) : null,
+        destination_lng: dLng != null ? Number(dLng) : null,
+        start_location_map_link: oLat != null && oLng != null ? `https://maps.google.com/?q=${oLat},${oLng}` : '',
+        end_location_map_link: dLat != null && dLng != null ? `https://www.google.com/maps/dir/?api=1&destination=${dLat},${dLng}` : '',
+      };
+      await pb.collection('trip_logs').update(trip.id, patch, { $autoCancel: false }).catch(() => {});
+    }
     return res.json({ success: true, trip_key: ref });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
