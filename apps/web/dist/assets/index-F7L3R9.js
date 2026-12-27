@@ -2927,13 +2927,21 @@ return e.jsxs(e.Fragment,{children:[
                                 className: "flex items-center gap-1",
                                 children: ["🛣️ Distance: ", e.jsxs("strong", { className: "text-emerald-400", children: [fe, " KM"] })]
                               }),
-                              Number(c.tonnage || c.weight_mt) > 0 && e.jsxs("span", {
+                              e.jsxs("span", {
                                 className: "flex items-center gap-1",
-                                children: ["📦 Load: ", e.jsxs("strong", { className: "text-cyan-400", children: [Number(c.tonnage || c.weight_mt), " MT"] })]
+                                children: ["📦 Load: ", e.jsx("strong", { className: "text-cyan-400", children: Number(c.tonnage || c.weight_mt || c.weight) > 0 ? `${Number(c.tonnage || c.weight_mt || c.weight)} MT` : (Number(x?.capacity_tons || x?.payload_tons) > 0 ? `${Number(x.capacity_tons || x.payload_tons)} MT Cap` : "Not specified") })]
                               }),
                               fmtTrackTs(c.pickup_time) && e.jsxs("span", {
                                 className: "flex items-center gap-1",
                                 children: ["⏰ Pickup: ", e.jsx("strong", { className: "text-slate-300", children: fmtTrackTs(c.pickup_time) })]
+                              }),
+                              fmtTrackTs(c.delivery_eta || c.delivery_deadline || c.expected_delivery_date) && e.jsxs("span", {
+                                className: "flex items-center gap-1",
+                                children: ["🎯 Delivery ETA: ", e.jsx("strong", { className: "text-cyan-300", children: fmtTrackTs(c.delivery_eta || c.delivery_deadline || c.expected_delivery_date) })]
+                              }),
+                              (c.eway_bill_number || c.eway_bill_no) && e.jsxs("span", {
+                                className: "flex items-center gap-1",
+                                children: ["📄 E-Way: ", e.jsx("strong", { className: "text-amber-300 font-mono", children: c.eway_bill_number || c.eway_bill_no })]
                               }),
                               fmtTrackTs(c.loading_dock_arrival_time) && e.jsxs("span", {
                                 className: "flex items-center gap-1",
@@ -2995,14 +3003,15 @@ return e.jsxs(e.Fragment,{children:[
                                   })
                                 ]
                               }) : e.jsx(jbcEtaBadge, {
-                                eta: c.delivery_eta,
+                                eta: c.delivery_eta || c.delivery_deadline || c.expected_delivery_date,
                                 status: c.trip_status,
                                 deliveredAt: c.delivered_time || c.delivery_actual_time || c.delivered_at,
                                 tripCode: c.trip_id,
                                 route: c.route,
                                 truckNumber: c.truck_number,
                                 onSetEta: isStaff ? () => {
-                                  const base = c.delivery_eta ? new Date(c.delivery_eta) : new Date(Date.now() + 6 * 3600000);
+                                  const rawE = c.delivery_eta || c.delivery_deadline || c.expected_delivery_date;
+                                  const base = rawE ? new Date(rawE) : new Date(Date.now() + 6 * 3600000);
                                   const pd = v => String(v).padStart(2, "0");
                                   setEtaDraft(isNaN(base.getTime()) ? "" : `${base.getFullYear()}-${pd(base.getMonth() + 1)}-${pd(base.getDate())}T${pd(base.getHours())}:${pd(base.getMinutes())}`);
                                   setEditingEta(!0);
@@ -3204,7 +3213,7 @@ return e.jsxs(e.Fragment,{children:[
                         ]
                       }),
                       e.jsx("div", {
-                        className: "flex overflow-x-auto snap-x scrollbar-none gap-2 pb-2 -mx-1 px-1 sm:grid sm:grid-cols-4 lg:grid-cols-7",
+                        className: "flex flex-col gap-2 sm:grid sm:grid-cols-4 lg:grid-cols-7",
                         children: gn.map((T, C) => {
                           const _ = C < E,
                             W = C === E;
@@ -3215,24 +3224,29 @@ return e.jsxs(e.Fragment,{children:[
                             : null;
                           const stepTsStr = fmtTrackTs(stepTsRaw);
                           return e.jsxs("div", {
-                            className: `p-3 rounded-2xl border text-center space-y-1 transition-all relative min-w-[130px] sm:min-w-0 flex-1 snap-start ${
-                              W ? "bg-emerald-500/20 border-emerald-500 text-emerald-300 shadow-lg ring-1 ring-emerald-500/50" : _ ? "bg-slate-800/80 border-slate-700 text-slate-200" : "bg-slate-900/40 border-slate-800/60 text-slate-600 opacity-60"
+                            className: `p-3 rounded-2xl border transition-all relative flex items-center justify-between gap-3 text-left sm:block sm:text-center sm:space-y-1 ${
+                              W ? "bg-emerald-500/20 border-emerald-500 text-emerald-300 shadow-lg ring-1 ring-emerald-500/50" : _ ? "bg-slate-800/80 border-slate-700 text-slate-200" : "bg-slate-900/40 border-slate-800/60 text-slate-500 opacity-70"
                             }`,
                             children: [
                               e.jsxs("div", {
-                                className: "flex items-center justify-between text-[10px] font-mono",
+                                className: "flex items-center gap-2 sm:justify-between text-[10px] font-mono shrink-0",
                                 children: [
                                   e.jsxs("span", {
-                                    className: "font-bold uppercase tracking-wider",
+                                    className: "font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-950/60 sm:bg-transparent sm:p-0",
                                     children: ["Step 0", C + 1]
                                   }),
                                   _ && e.jsx(Ds, { className: "w-3.5 h-3.5 text-emerald-400 shrink-0" }),
                                   W && e.jsx(ph, { className: "w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" })
                                 ]
                               }),
-                              e.jsx("div", { className: "text-xs font-black truncate", children: T.label }),
-                              e.jsx("div", { className: "text-[10px] text-slate-400 truncate", children: T.desc }),
-                              stepTsStr && e.jsx("div", { className: "text-[10px] font-mono font-bold text-cyan-300 pt-0.5 truncate", children: stepTsStr })
+                              e.jsxs("div", {
+                                className: "flex-1 min-w-0 sm:space-y-1",
+                                children: [
+                                  e.jsx("div", { className: "text-xs font-black sm:truncate", children: T.label }),
+                                  e.jsx("div", { className: "text-[10px] text-slate-400 sm:truncate", children: T.desc })
+                                ]
+                              }),
+                              stepTsStr && e.jsx("div", { className: "text-[10px] font-mono font-bold text-cyan-300 shrink-0 sm:pt-0.5 sm:truncate", children: stepTsStr })
                             ]
                           }, T.key);
                         })
@@ -3314,7 +3328,7 @@ return e.jsxs(e.Fragment,{children:[
                                 className: "flex justify-between items-center py-1 border-b border-slate-800/40",
                                 children: [
                                   e.jsx("span", { className: "text-slate-400", children: "Load Weight (Tonnage)" }),
-                                  e.jsx("strong", { className: "text-cyan-400 text-sm font-mono", children: Number(c.tonnage || c.weight_mt) > 0 ? `${Number(c.tonnage || c.weight_mt)} MT` : "—" })
+                                  e.jsx("strong", { className: "text-cyan-400 text-sm font-mono", children: Number(c.tonnage || c.weight_mt || c.weight) > 0 ? `${Number(c.tonnage || c.weight_mt || c.weight)} MT` : (Number(x?.capacity_tons || x?.payload_tons) > 0 ? `${Number(x.capacity_tons || x.payload_tons)} MT Cap` : "Not specified") })
                                 ]
                               }),
                               e.jsxs("div", {

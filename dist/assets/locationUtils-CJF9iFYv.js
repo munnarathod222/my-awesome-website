@@ -307,8 +307,9 @@ function EtaCountdownBadge({eta,status="",deliveredAt="",tripCode="",route="",tr
       const msg=`🚨 *JAI BHAVANI CARGO - REVISED ETA UPDATE*\n\n• Trip: *${tripCode||"Shipment"}*\n• Truck: *${truckNumber||"Assigned Vehicle"}*\n• Route: *${route||"Corridor"}*\n• Original ETA: ${etaStr}\n• Status: Delayed (+${formatEtaDuration(diffMs)})\n\nWe are monitoring closely and will update the revised arrival shortly.\n📞 Control Desk: +91 7794072244`;
       window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`,"_blank","noopener,noreferrer");
     };
-    return React.createElement("div",{className:"inline-flex flex-wrap items-center gap-1"},
-      React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-black font-mono animate-pulse",title:`Expected ETA: ${etaStr}`},`DELAYED (+${formatEtaDuration(diffMs)})`),
+    return React.createElement("div",{className:"inline-flex flex-wrap items-center gap-1.5"},
+      React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold font-mono"},`ETA: ${etaStr}`),
+      React.createElement("span",{className:"inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-black font-mono",title:`Expected ETA: ${etaStr}`},`DELAYED (+${formatEtaDuration(diffMs)})`),
       React.createElement("button",{type:"button",onClick:handleShare,className:"px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[9px] font-bold cursor-pointer",title:"Share Revised ETA via WhatsApp"},"Share Revised ETA")
     );
   }
