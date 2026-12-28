@@ -1345,6 +1345,34 @@ const initDatabaseIndexes = async (dbFilePath) => {
         logger.warn(`Notice updating trucks thumbs schema: ${truckColErr.message}`);
       }
 
+      // Ensure PocketBase document collections have lightweight viewing thumbs configured
+      const DOC_VIEW_THUMBS = ['800x0', '1000x0', '1200x0'];
+      for (const docColName of ['vehicle_documents', 'truck_documents', 'employee_documents']) {
+        try {
+          const docColRow = db.prepare("SELECT fields FROM _collections WHERE name=?").get(docColName);
+          if (docColRow && docColRow.fields) {
+            const fields = JSON.parse(docColRow.fields);
+            let updated = false;
+            for (const f of fields) {
+              if (f && f.type === 'file') {
+                const existing = Array.isArray(f.thumbs) ? f.thumbs : [];
+                const merged = Array.from(new Set([...existing, ...DOC_VIEW_THUMBS]));
+                if (merged.length !== existing.length) {
+                  f.thumbs = merged;
+                  updated = true;
+                }
+              }
+            }
+            if (updated) {
+              db.prepare("UPDATE _collections SET fields = ? WHERE name=?").run(JSON.stringify(fields), docColName);
+              logger.info(`✅ PocketBase _collections schema updated with lightweight viewing thumbs for ${docColName}!`);
+            }
+          }
+        } catch (docThumbErr) {
+          logger.warn(`Notice updating ${docColName} thumbs schema: ${docThumbErr.message}`);
+        }
+      }
+
       // Ensure PocketBase clients collection schema allows Broker in client_type
       try {
         const clientRow = db.prepare("SELECT fields FROM _collections WHERE name='clients'").get();

@@ -21,6 +21,9 @@ function Router() {
 
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const __driverRouteDir = path.dirname(fileURLToPath(import.meta.url));
 
 async function deleteEmployeeRecord(target) {
   const targetStr = String(target).trim();
@@ -5163,6 +5166,8 @@ router.get('/pdfjs/:file', (req, res) => {
     return res.status(404).send('Not found');
   }
   const candidates = [
+    path.resolve(__driverRouteDir, '../vendor/pdfjs', fname),
+    path.resolve(__driverRouteDir, '../../node_modules/pdfjs-dist/build', fname),
     path.resolve(process.cwd(), 'node_modules/pdfjs-dist/build', fname),
     path.resolve(process.cwd(), 'apps/api/node_modules/pdfjs-dist/build', fname),
   ];
@@ -5184,13 +5189,21 @@ router.get('/nav-doc-view', async (req, res) => {
     const col = String(req.query.col || '').trim();
     const id = String(req.query.id || '').trim();
     const file = String(req.query.file || '').trim();
+    const wantLite = String(req.query.lite || '') === '1';
     const isAllowed = NAV_DOC_ALLOWED_COLLECTIONS.has(col) || /^pbc_\d+$/.test(col);
     if (!isAllowed || !id || !file || file.includes('..') || file.includes('/')) {
       return res.status(400).json({ success: false, error: 'Invalid document parameters.' });
     }
+    const lower = file.toLowerCase();
+    const isImg = /\.(jpe?g|png|webp|gif)$/.test(lower);
     const localPort = process.env.PORT || 3001;
     const pbBase = String(pb.baseUrl || pb.baseURL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+    const thumbQs = wantLite && isImg ? '?thumb=1000x0' : '';
     const candidateUrls = [
+      ...(thumbQs ? [
+        `${pbBase}/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}${thumbQs}`,
+        `http://127.0.0.1:${localPort}/hcgi/platform/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}${thumbQs}`,
+      ] : []),
       `http://127.0.0.1:${localPort}/hcgi/platform/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`,
       `${pbBase}/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`,
     ];
@@ -5204,18 +5217,16 @@ router.get('/nav-doc-view', async (req, res) => {
     if (!upstream) {
       return res.status(404).json({ success: false, error: 'Document unavailable.' });
     }
-    const lower = file.toLowerCase();
     let contentType = upstream.headers.get('content-type') || 'application/octet-stream';
     if (lower.endsWith('.pdf')) contentType = 'application/pdf';
-    else if (lower.endsWith('.png')) contentType = 'image/png';
-    else if (lower.endsWith('.webp')) contentType = 'image/webp';
-    else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) contentType = 'image/jpeg';
+    else if (lower.endsWith('.png') && !contentType.startsWith('image/')) contentType = 'image/png';
+    else if (lower.endsWith('.webp') && !contentType.startsWith('image/')) contentType = 'image/webp';
+    else if ((lower.endsWith('.jpg') || lower.endsWith('.jpeg')) && !contentType.startsWith('image/')) contentType = 'image/jpeg';
 
     const buf = Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', 'inline; filename="view-only"');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Cache-Control', 'private, max-age=3600, stale-while-revalidate=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.send(buf);
   } catch (err) {
@@ -5257,7 +5268,7 @@ router.get('/nav-docs', async (req, res) => {
           out.push({ url: trimmed, is_pdf: isPdf });
         } else if (col && rec.id) {
           out.push({
-            url: `/api/driver/nav-doc-view?col=${encodeURIComponent(col)}&id=${encodeURIComponent(rec.id)}&file=${encodeURIComponent(trimmed)}`,
+            url: `/api/driver/nav-doc-view?col=${encodeURIComponent(col)}&id=${encodeURIComponent(rec.id)}&file=${encodeURIComponent(trimmed)}${isPdf ? '' : '&lite=1'}`,
             is_pdf: isPdf,
           });
         }
