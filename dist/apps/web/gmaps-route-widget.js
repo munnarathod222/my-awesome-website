@@ -34,8 +34,7 @@
   }
 
   function injectIntoCorridorDialog(dialog) {
-    // Replaced by native React <PlaceAutocompleteInput /> inside RoutesPage-v3-PROD.js
-    return;
+    if (!dialog || dialog.querySelector('#jbc-inline-gmaps')) return;
     var titleText = (dialog.textContent || '').toLowerCase();
     if (!titleText.includes('corridor') && !titleText.includes('route')) return;
 

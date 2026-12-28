@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext.jsx';
 import { Pencil, UploadCloud, AlertCircle, Truck, Loader2, CheckSquare, PlusCircle, Trash2, UserPlus, Search, Route as RouteIcon, Map, ExternalLink, MapPin, MessageSquare, Share2, Mail, ArrowRightLeft, FileCheck2, Users, Clock, MoreVertical, Radio } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import TripEditModal from '@/components/TripEditModal.jsx';
+import { TripPodQuickModal } from '@/components/TripProofUploadIcon.jsx';
 import QuickDetentionModal from '@/components/QuickDetentionModal.jsx';
 import BulkUploadTripsModal from '@/components/BulkUploadTripsModal.jsx';
 import LoadingSpinner from '@/components/LoadingSpinner.jsx';
@@ -137,6 +138,7 @@ const TripLogsPage = () => {
 
   // Emergency Reassignment, Completion Validation & Standby Pool Modals
   const [reassignTrip, setReassignTrip] = useState(null);
+  const [podModalTrip, setPodModalTrip] = useState(null);
   const [validationDialogTrip, setValidationDialogTrip] = useState(null);
   const [standbyRegistryOpen, setStandbyRegistryOpen] = useState(false);
   const [preselectedStandbyDriver, setPreselectedStandbyDriver] = useState(null);
@@ -1344,6 +1346,20 @@ const TripLogsPage = () => {
                                     {log.settlement_status === 'Settled' ? 'Settled' : 'Settlement'}
                                   </Button>
                                 )}
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  onClick={() => setPodModalTrip(log)}
+                                  className={cn(
+                                    "h-8 w-8 rounded-lg border bg-background transition-colors",
+                                    log.pod_file
+                                      ? "text-emerald-400 border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20"
+                                      : "text-amber-400 border-dashed border-amber-500/40 hover:bg-amber-500/10"
+                                  )}
+                                  title={log.pod_file ? "View POD (Proof of Delivery)" : "Upload POD (Proof of Delivery)"}
+                                >
+                                  {log.pod_file ? <FileCheck2 className="w-4 h-4" /> : <UploadCloud className="w-4 h-4" />}
+                                </Button>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button
@@ -1766,7 +1782,21 @@ const TripLogsPage = () => {
                       {/* Row 5: Action Buttons Footer (2 Clean Rows) */}
                       <div className="pt-1.5 border-t border-border/40 flex flex-col gap-2">
                         {/* Primary Operations Row */}
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-4 gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setPodModalTrip(log)}
+                            className={cn(
+                              "h-8 rounded-lg text-xs font-bold border bg-background flex items-center justify-center gap-1",
+                              log.pod_file
+                                ? "text-emerald-400 border-emerald-500/40 bg-emerald-500/10"
+                                : "text-amber-400 border-dashed border-amber-500/40"
+                            )}
+                          >
+                            {log.pod_file ? <FileCheck2 className="w-3.5 h-3.5" /> : <UploadCloud className="w-3.5 h-3.5" />}
+                            <span>POD</span>
+                          </Button>
                           {/* WhatsApp Share Desk */}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -2071,8 +2101,17 @@ const TripLogsPage = () => {
         onSuccess={fetchData}
       />
 
+      <TripPodQuickModal
+        trip={podModalTrip}
+        isOpen={Boolean(podModalTrip)}
+        onClose={() => setPodModalTrip(null)}
+        onUpdated={fetchData}
+      />
+
       {isEditModalOpen && (
-        <TripEditModal 
+
+
+      <TripEditModal 
           isOpen={isEditModalOpen}
           onClose={handleCloseEditModal}
           tripId={selectedTripId}

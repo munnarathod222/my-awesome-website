@@ -21,6 +21,7 @@ import pb from '@/lib/pocketbaseClient.js';
 import { useAuth } from '@/contexts/AuthContext.jsx';
 import AddReminderModal from '@/components/AddReminderModal.jsx';
 import ReminderDetailsModal from '@/components/ReminderDetailsModal.jsx';
+import DockClosuresManager from '@/components/DockClosuresManager.jsx';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function CalendarPage() {
@@ -723,6 +724,8 @@ export default function CalendarPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DockClosuresManager />
 
       {/* Create Reminder Modal */}
       <AddReminderModal 

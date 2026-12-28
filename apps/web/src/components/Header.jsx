@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Sparkles, BarChart3, Calculator, CalendarDays, Trophy, PieChart, TrendingUp,
   CheckSquare, ClipboardList, MapPin, FileText, Droplet, Wrench, Package, FileBox, ShieldAlert,
   ShieldCheck, CreditCard, MessageSquare as MessageSquareWarning, Mail, Contact2, Settings,
-  QrCode, Navigation, HardDrive, RefreshCw, Receipt, Wallet, Camera, Calendar, Inbox, Radio
+  QrCode, Navigation, HardDrive, RefreshCw, Receipt, Wallet, Camera, Calendar, Inbox, Radio, Landmark
 } from 'lucide-react';
 import SimpleLoadBroadcastModal from '@/components/SimpleLoadBroadcastModal.jsx';
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -31,6 +31,7 @@ import LogFuelModal from '@/components/LogFuelModal.jsx';
 const ROUTE_LABELS = {
   '/marketplace':            'AI Freight Marketplace',
   '/dashboard':              'Dashboard',
+  '/bank-reconciliation':    'Bank Reconciliation',
   '/analytics':              'Analytics',
   '/trip-logs':              'Trip Logs',
   '/truck-manager':          'Truck Manager',
@@ -470,6 +471,7 @@ export default function Header() {
       items: [
         { label: 'Company Vault', path: '/company-vault', icon: ShieldCheck, roles: ['super_admin','admin','manager'] },
         { label: 'Cashbook', path: '/cashbook', icon: FileText, roles: ['super_admin','admin','manager'] },
+        { label: 'Bank Reconciliation', path: '/bank-reconciliation', icon: Landmark, roles: ['super_admin','admin','manager'] },
         { label: 'Expenses', path: '/expenses', icon: FileText, roles: ['super_admin','admin','manager'] },
         { label: 'FASTag Management', path: '/fastag', icon: CreditCard, roles: ['super_admin','admin','manager'] },
         { label: 'Payment Requests', path: '/payment-requests', icon: MessageSquareWarning, roles: ['super_admin','admin','manager'] },

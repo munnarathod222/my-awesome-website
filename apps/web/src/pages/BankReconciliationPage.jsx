@@ -3,7 +3,7 @@ import { Helmet } from 'react-helmet';
 import {
   Landmark, UploadCloud, CheckCircle2, AlertTriangle, Search, RefreshCw,
   ArrowUpRight, ArrowDownLeft, FileSpreadsheet, RotateCcw, Plus, ShieldCheck,
-  GitMerge, Receipt,
+  GitMerge, Eye, EyeOff, Lock, CalendarCheck2, BellRing, Trash2,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -35,18 +35,32 @@ export default function BankReconciliationPage() {
   // Import Statement State
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [statementFile, setStatementFile] = useState(null);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [showPdfPassword, setShowPdfPassword] = useState(false);
+  const [pdfPasswordError, setPdfPasswordError] = useState('');
   const [autoConfirmExact, setAutoConfirmExact] = useState(true);
   const [importing, setImporting] = useState(false);
+
+  // Monthly Tally & Alert State
+  const [monthlyStatus, setMonthlyStatus] = useState(null);
+  const [selectedMonthKey, setSelectedMonthKey] = useState(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const prevY = m === 0 ? y - 1 : y;
+    const prevM = m === 0 ? 12 : m;
+    return `${prevY}-${String(prevM).padStart(2, '0')}`;
+  });
+  const [confirmingMonth, setConfirmingMonth] = useState(false);
+  const [monthNotes, setMonthNotes] = useState('');
 
   // Add Bank Account Modal
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [accountForm, setAccountForm] = useState({ account_name: '', bank_name: 'HDFC Bank', account_last4: '', ifsc_code: '', opening_balance: '0' });
 
-  // Manual Allocation Modal
+  // Manual Allocation Modal (supports single & multi-bill / balance payment splits)
   const [matchModalTxn, setMatchModalTxn] = useState(null);
-  const [selectedTargetKey, setSelectedTargetKey] = useState('');
-  const [matchAmount, setMatchAmount] = useState('');
-  const [tdsAmount, setTdsAmount] = useState('0');
+  const [allocRows, setAllocRows] = useState([{ targetKey: '', matched_amount: '', tds_amount: '0' }]);
   const [matchNotes, setMatchNotes] = useState('');
   const [submittingMatch, setSubmittingMatch] = useState(false);
 
@@ -62,12 +76,14 @@ export default function BankReconciliationPage() {
     setLoading(true);
     setSchemaNotice('');
     try {
-      const [dashRes, tgtRes] = await Promise.all([
+      const [dashRes, tgtRes, monthRes] = await Promise.all([
         fetch(`/api/bank-reconciliation/dashboard?direction=${directionFilter}&search=${encodeURIComponent(searchQuery)}`, { headers: authHeaders() }),
         fetch('/api/bank-reconciliation/targets', { headers: authHeaders() }),
+        fetch(`/api/bank-reconciliation/monthly-status?month_key=${encodeURIComponent(selectedMonthKey)}&bank_account_id=${encodeURIComponent(selectedAccountId || '')}`, { headers: authHeaders() }),
       ]);
       const dashJson = await dashRes.json();
       const tgtJson = await tgtRes.json();
+      const monthJson = await monthRes.json().catch(() => ({}));
 
       if (!dashRes.ok) {
         if (dashJson?.code === 'SCHEMA_NOT_MIGRATED') setSchemaNotice(dashJson.error);
@@ -84,6 +100,7 @@ export default function BankReconciliationPage() {
         }
       }
       if (tgtRes.ok) setTargets(tgtJson.targets || []);
+      if (monthRes.ok) setMonthlyStatus(monthJson);
     } catch (err) {
       toast.error('Network error loading bank reconciliation data');
     } finally {
@@ -93,7 +110,7 @@ export default function BankReconciliationPage() {
 
   useEffect(() => {
     loadData();
-  }, [directionFilter]);
+  }, [directionFilter, selectedMonthKey]);
 
   const stats = useMemo(() => {
     const txns = dashboard.transactions || [];
@@ -122,17 +139,21 @@ export default function BankReconciliationPage() {
     [dashboard.transactions]
   );
 
+  const isPdfSelected = Boolean(statementFile && /\.pdf$/i.test(statementFile.name));
+
   const handleImportStatement = async (e) => {
     e.preventDefault();
     if (!selectedAccountId) return toast.error('Select a target bank account first.');
-    if (!statementFile) return toast.error('Choose an HDFC CSV or Excel (.xls/.xlsx) statement file.');
+    if (!statementFile) return toast.error('Choose an HDFC PDF, CSV, or Excel (.xls/.xlsx) statement file.');
 
+    setPdfPasswordError('');
     setImporting(true);
     try {
       const fd = new FormData();
       fd.append('statement', statementFile);
       fd.append('bank_account_id', selectedAccountId);
       fd.append('auto_confirm_exact', autoConfirmExact ? 'true' : 'false');
+      if (pdfPassword) fd.append('pdf_password', pdfPassword);
 
       const res = await fetch('/api/bank-reconciliation/import', {
         method: 'POST',
@@ -140,7 +161,12 @@ export default function BankReconciliationPage() {
         body: fd,
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.error || 'Import failed');
+      if (!res.ok) {
+        if (json?.code === 'PDF_PASSWORD_REQUIRED' || json?.code === 'INVALID_PDF_PASSWORD') {
+          setPdfPasswordError(json.error);
+        }
+        throw new Error(json?.error || 'Import failed');
+      }
 
       const b = json.importBatch;
       toast.success(
@@ -150,11 +176,37 @@ export default function BankReconciliationPage() {
         toast.warning(`Balance continuity warning on ${json.continuityWarnings?.length || 1} row(s). Check Import Batches.`);
       }
       setStatementFile(null);
+      setPdfPassword('');
+      setPdfPasswordError('');
       await loadData();
     } catch (err) {
       toast.error(err.message);
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handleConfirmMonth = async () => {
+    setConfirmingMonth(true);
+    try {
+      const res = await fetch('/api/bank-reconciliation/monthly-confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          bank_account_id: selectedAccountId,
+          month_key: selectedMonthKey,
+          notes: monthNotes,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Failed to confirm monthly reconciliation');
+      toast.success(`Monthly reconciliation confirmed & locked for ${selectedMonthKey}`);
+      setMonthNotes('');
+      await loadData();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setConfirmingMonth(false);
     }
   };
 
@@ -180,37 +232,54 @@ export default function BankReconciliationPage() {
   const openMatchModal = (txn) => {
     setMatchModalTxn(txn);
     const firstCand = Array.isArray(txn.candidate_json) && txn.candidate_json[0];
-    setSelectedTargetKey(firstCand ? `${firstCand.target_type}::${firstCand.target_id}` : '');
-    setMatchAmount(String(txn.unmatched_amount || txn.amount || ''));
-    setTdsAmount('0');
+    setAllocRows([{
+      targetKey: firstCand ? `${firstCand.target_type}::${firstCand.target_id}` : '',
+      matched_amount: String(txn.unmatched_amount || txn.amount || ''),
+      tds_amount: '0',
+    }]);
     setMatchNotes('');
+  };
+
+  const addAllocRow = () => {
+    setAllocRows((prev) => [...prev, { targetKey: '', matched_amount: '', tds_amount: '0' }]);
+  };
+
+  const removeAllocRow = (idx) => {
+    setAllocRows((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const updateAllocRow = (idx, field, val) => {
+    setAllocRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
   };
 
   const handleConfirmMatch = async (e) => {
     e.preventDefault();
-    if (!matchModalTxn || !selectedTargetKey) return toast.error('Select a matching invoice/expense/entry.');
+    if (!matchModalTxn) return;
+    const validRows = allocRows.filter((r) => r.targetKey && Number(r.matched_amount) > 0);
+    if (validRows.length === 0) return toast.error('Select at least one matching invoice/expense/entry and amount.');
 
-    let alloc = null;
-    if (selectedTargetKey === 'internal_transfer::INTERNAL' || selectedTargetKey === 'bank_charge::CHARGE') {
-      const [tType, tId] = selectedTargetKey.split('::');
-      alloc = {
-        target_type: tType,
-        target_id: tId,
-        target_label: tType === 'internal_transfer' ? 'Internal Bank Transfer / Sweep' : 'Bank Service Charge',
-        matched_amount: Number(matchAmount),
-        tds_amount: 0,
-      };
-    } else {
-      const [tType, tId] = selectedTargetKey.split('::');
-      const found = targets.find((t) => t.target_type === tType && t.target_id === tId);
-      if (!found) return toast.error('Target record no longer available.');
-      alloc = {
-        target_type: found.target_type,
-        target_id: found.target_id,
-        target_label: found.target_label,
-        matched_amount: Number(matchAmount),
-        tds_amount: Number(tdsAmount || 0),
-      };
+    const allocations = [];
+    for (const row of validRows) {
+      const [tType, tId] = row.targetKey.split('::');
+      if (row.targetKey === 'internal_transfer::INTERNAL' || row.targetKey === 'bank_charge::CHARGE') {
+        allocations.push({
+          target_type: tType,
+          target_id: tId,
+          target_label: tType === 'internal_transfer' ? 'Internal Bank Transfer / Sweep' : 'Bank Service Charge',
+          matched_amount: Number(row.matched_amount),
+          tds_amount: 0,
+        });
+      } else {
+        const found = targets.find((t) => t.target_type === tType && t.target_id === tId);
+        if (!found) return toast.error('One of the selected target records is no longer available.');
+        allocations.push({
+          target_type: found.target_type,
+          target_id: found.target_id,
+          target_label: found.target_label,
+          matched_amount: Number(row.matched_amount),
+          tds_amount: Number(row.tds_amount || 0),
+        });
+      }
     }
 
     setSubmittingMatch(true);
@@ -219,8 +288,10 @@ export default function BankReconciliationPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
-          allocations: [alloc],
-          match_method: matchModalTxn.status === 'exact_candidate' ? 'exact_utr_amount' : 'manual_exact',
+          allocations,
+          match_method: allocations.length > 1
+            ? 'split_allocation'
+            : (matchModalTxn.status === 'exact_candidate' ? 'exact_utr_amount' : 'manual_exact'),
           notes: matchNotes,
         }),
       });
@@ -298,19 +369,36 @@ export default function BankReconciliationPage() {
         </Card>
       )}
 
+      {monthlyStatus?.alert_due && (
+        <Card className="border-amber-500/60 bg-amber-500/15">
+          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3 text-amber-200 text-sm">
+              <BellRing className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" />
+              <div>
+                <div className="font-bold text-amber-300">Monthly Reconciliation Due ({monthlyStatus.month_key})</div>
+                <div className="text-xs text-amber-200/90">
+                  Upload your password-protected HDFC Bank PDF statement for {monthlyStatus.month_key}, match any pending balance payments, and click Confirm Monthly Reconciliation below.
+                </div>
+              </div>
+            </div>
+            <Badge className="bg-amber-500/30 text-amber-200 border-amber-400/40 shrink-0">Action Required</Badge>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Statement Import Panel */}
       <Card className="rounded-2xl border-border/60 bg-card/80">
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
-            <FileSpreadsheet className="w-5 h-5 text-emerald-400" /> Import HDFC Bank Statement (CSV / XLS / XLSX)
+            <FileSpreadsheet className="w-5 h-5 text-emerald-400" /> Import HDFC Bank Statement (PDF / CSV / XLS / XLSX)
           </CardTitle>
           <CardDescription>
-            Duplicate rows across overlapping date ranges are automatically skipped via SHA-256 transaction fingerprinting. Only 100% Exact UTR + Exact Amount records auto-confirm; anything ambiguous lands in Exceptions.
+            Upload your password-protected HDFC PDF or Excel statement. Duplicate rows across overlapping date ranges are skipped via SHA-256 fingerprinting.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleImportStatement} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-            <div className="md:col-span-4 space-y-1.5">
+            <div className="md:col-span-3 space-y-1.5">
               <Label>Target Bank Account</Label>
               <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
                 <SelectTrigger className="rounded-xl">
@@ -325,16 +413,41 @@ export default function BankReconciliationPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="md:col-span-4 space-y-1.5">
-              <Label>HDFC Statement File (.csv, .xls, .xlsx)</Label>
+            <div className="md:col-span-3 space-y-1.5">
+              <Label>HDFC Statement (.pdf, .csv, .xls, .xlsx)</Label>
               <Input
                 type="file"
-                accept=".csv,.xls,.xlsx"
-                onChange={(e) => setStatementFile(e.target.files?.[0] || null)}
+                accept=".pdf,.csv,.xls,.xlsx"
+                onChange={(e) => {
+                  setStatementFile(e.target.files?.[0] || null);
+                  setPdfPasswordError('');
+                }}
                 className="rounded-xl cursor-pointer"
               />
             </div>
-            <div className="md:col-span-2 flex items-center gap-2 pb-2">
+            {isPdfSelected && (
+              <div className="md:col-span-2 space-y-1.5">
+                <Label className="flex items-center gap-1"><Lock className="w-3.5 h-3.5 text-amber-400" /> PDF Password</Label>
+                <div className="relative">
+                  <Input
+                    type={showPdfPassword ? 'text' : 'password'}
+                    value={pdfPassword}
+                    onChange={(e) => { setPdfPassword(e.target.value); setPdfPasswordError(''); }}
+                    placeholder="Enter PDF password"
+                    className={`rounded-xl pr-9 ${pdfPasswordError ? 'border-rose-500' : ''}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPdfPassword((v) => !v)}
+                    className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPdfPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {pdfPasswordError && <div className="text-[11px] text-rose-400">{pdfPasswordError}</div>}
+              </div>
+            )}
+            <div className={`${isPdfSelected ? 'md:col-span-2' : 'md:col-span-4'} flex items-center gap-2 pb-2`}>
               <input
                 id="autoConfirmExact"
                 type="checkbox"
@@ -348,12 +461,95 @@ export default function BankReconciliationPage() {
             </div>
             <div className="md:col-span-2">
               <Button type="submit" disabled={importing} className="w-full rounded-xl">
-                <UploadCloud className="w-4 h-4 mr-1.5" /> {importing ? 'Importing...' : 'Import & Match'}
+                <UploadCloud className="w-4 h-4 mr-1.5" /> {importing ? 'Importing...' : 'Import & Tally'}
               </Button>
             </div>
           </form>
         </CardContent>
       </Card>
+
+      {/* Monthly Statement Tally & Confirmation Panel */}
+      {monthlyStatus && (
+        <Card className="rounded-2xl border-emerald-500/30 bg-card/80">
+          <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <CalendarCheck2 className="w-5 h-5 text-emerald-400" /> Monthly Tally & Confirmation ({selectedMonthKey})
+              </CardTitle>
+              <CardDescription>
+                Verify Opening + Credits − Debits = Closing Balance, then confirm & lock the month.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                type="month"
+                value={selectedMonthKey}
+                onChange={(e) => setSelectedMonthKey(e.target.value)}
+                className="w-40 rounded-xl"
+              />
+              {monthlyStatus.confirmation?.status === 'confirmed' ? (
+                <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 px-3 py-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Confirmed by {monthlyStatus.confirmation.confirmed_by}
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="border-amber-500/40 text-amber-300 px-3 py-1.5">
+                  Pending Confirmation
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-muted/40">
+                <div className="text-muted-foreground">Opening Balance</div>
+                <div className="font-mono font-bold text-sm mt-0.5">{formatInr(monthlyStatus.summary?.opening_balance)}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-500/10">
+                <div className="text-emerald-400">Bank Credits</div>
+                <div className="font-mono font-bold text-sm text-emerald-300 mt-0.5">{formatInr(monthlyStatus.summary?.total_credits)}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-rose-500/10">
+                <div className="text-rose-400">Bank Debits</div>
+                <div className="font-mono font-bold text-sm text-rose-300 mt-0.5">{formatInr(monthlyStatus.summary?.total_debits)}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-500/10">
+                <div className="text-blue-400">Closing Balance</div>
+                <div className="font-mono font-bold text-sm text-blue-300 mt-0.5">{formatInr(monthlyStatus.summary?.closing_balance)}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-muted/40">
+                <div className="text-muted-foreground">Matched / Open</div>
+                <div className="font-bold text-sm mt-0.5">
+                  {monthlyStatus.summary?.matched_count || 0} / {monthlyStatus.summary?.exception_count || 0}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-muted/40">
+                <div className="text-muted-foreground">Math Check</div>
+                <div className={`font-bold text-sm mt-0.5 ${monthlyStatus.summary?.math_balanced ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {monthlyStatus.summary?.math_balanced ? 'Balanced ✓' : 'Check Rows'}
+                </div>
+              </div>
+            </div>
+            {monthlyStatus.confirmation?.status !== 'confirmed' && (
+              <div className="flex flex-col sm:flex-row gap-3 items-center justify-end">
+                <Input
+                  value={monthNotes}
+                  onChange={(e) => setMonthNotes(e.target.value)}
+                  placeholder="Optional monthly sign-off notes..."
+                  className="sm:max-w-xs rounded-xl"
+                />
+                <Button
+                  onClick={handleConfirmMonth}
+                  disabled={confirmingMonth || (monthlyStatus.summary?.total_rows || 0) === 0}
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-500"
+                >
+                  <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                  {confirmingMonth ? 'Confirming...' : `Confirm ${selectedMonthKey} Tally`}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -541,47 +737,71 @@ export default function BankReconciliationPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Manual Exact Match Dialog */}
+      {/* Manual / Multi-Bill Balance Match Dialog */}
       <Dialog open={Boolean(matchModalTxn)} onOpenChange={(o) => !o && setMatchModalTxn(null)}>
-        <DialogContent className="max-w-xl rounded-2xl">
+        <DialogContent className="max-w-2xl rounded-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Reconcile Bank Transaction</DialogTitle>
+            <DialogTitle>Reconcile Bank Transaction (Exact / Balance / Multi-Bill)</DialogTitle>
             <DialogDescription>
               {matchModalTxn?.direction?.toUpperCase()} {formatInr(matchModalTxn?.unmatched_amount || matchModalTxn?.amount)} • UTR: {matchModalTxn?.extracted_utr || 'None'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleConfirmMatch} className="space-y-4">
             <div className="p-3 rounded-xl bg-muted/50 text-xs">{matchModalTxn?.narration}</div>
-            <div className="space-y-1.5">
-              <Label>Match Against Ledger Entry</Label>
-              <Select value={selectedTargetKey} onValueChange={setSelectedTargetKey}>
-                <SelectTrigger className="rounded-xl">
-                  <SelectValue placeholder="Choose invoice, expense, advance, or internal transfer" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="internal_transfer::INTERNAL">Internal Bank Transfer / Own Account Sweep</SelectItem>
-                  <SelectItem value="bank_charge::CHARGE">Bank Charges / GST Fee</SelectItem>
-                  {filteredTargets.map((t) => (
-                    <SelectItem key={`${t.target_type}::${t.target_id}`} value={`${t.target_type}::${t.target_id}`}>
-                      [{t.target_type}] {t.target_label} — {formatInr(t.amount)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Allocate Amount (₹)</Label>
-                <Input type="number" step="0.01" required value={matchAmount} onChange={(e) => setMatchAmount(e.target.value)} className="rounded-xl" />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label>Allocate Against Ledger Entries</Label>
+                <Button type="button" size="sm" variant="outline" onClick={addAllocRow} className="rounded-xl h-7 text-xs">
+                  <Plus className="w-3.5 h-3.5 mr-1" /> Split / Add Bill
+                </Button>
               </div>
-              <div className="space-y-1.5">
-                <Label>TDS Deducted (₹, Sec 194C)</Label>
-                <Input type="number" step="0.01" value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value)} className="rounded-xl" />
+              {allocRows.map((row, idx) => (
+                <div key={idx} className="p-3 rounded-xl border border-border/60 space-y-2.5 bg-muted/20">
+                  <div className="flex items-center gap-2">
+                    <Select value={row.targetKey} onValueChange={(v) => updateAllocRow(idx, 'targetKey', v)}>
+                      <SelectTrigger className="rounded-xl flex-1">
+                        <SelectValue placeholder="Choose invoice, balance payment, expense, or internal transfer" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="internal_transfer::INTERNAL">Internal Bank Transfer / Own Account Sweep</SelectItem>
+                        <SelectItem value="bank_charge::CHARGE">Bank Charges / GST Fee</SelectItem>
+                        {filteredTargets.map((t) => (
+                          <SelectItem key={`${t.target_type}::${t.target_id}`} value={`${t.target_type}::${t.target_id}`}>
+                            [{t.target_type}] {t.target_label} — {formatInr(t.amount)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {allocRows.length > 1 && (
+                      <Button type="button" size="icon" variant="ghost" onClick={() => removeAllocRow(idx)} className="text-rose-400 h-9 w-9">
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Allocate Amount (₹)</Label>
+                      <Input type="number" step="0.01" required value={row.matched_amount} onChange={(e) => updateAllocRow(idx, 'matched_amount', e.target.value)} className="rounded-xl" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">TDS Deducted (₹, Sec 194C)</Label>
+                      <Input type="number" step="0.01" value={row.tds_amount} onChange={(e) => updateAllocRow(idx, 'tds_amount', e.target.value)} className="rounded-xl" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div className="text-xs text-right text-muted-foreground">
+                Total Allocated:{' '}
+                <span className="font-mono font-bold text-foreground">
+                  {formatInr(allocRows.reduce((s, r) => s + Number(r.matched_amount || 0), 0))}
+                </span>
+                {' / '}
+                {formatInr(matchModalTxn?.unmatched_amount || matchModalTxn?.amount)}
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Audit Notes</Label>
-              <Input value={matchNotes} onChange={(e) => setMatchNotes(e.target.value)} placeholder="Verified UTR / invoice ref..." className="rounded-xl" />
+              <Input value={matchNotes} onChange={(e) => setMatchNotes(e.target.value)} placeholder="Verified UTR / balance payment ref..." className="rounded-xl" />
             </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setMatchModalTxn(null)}>Cancel</Button>

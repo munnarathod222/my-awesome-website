@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save, MapPin } from 'lucide-react';
+import { ArrowLeft, Save, MapPin, Plus, Trash2, Users } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,9 @@ export default function ClientFormPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(isEdit);
+  const [savedLocations, setSavedLocations] = useState([]);
+  const [branchContacts, setBranchContacts] = useState([]);
+  const [removedContactIds, setRemovedContactIds] = useState([]);
 
   const [formData, setFormData] = useState({
     client_name: '',
@@ -52,10 +55,29 @@ export default function ClientFormPage() {
   });
 
   useEffect(() => {
+    fetch('/api/locations')
+      .then((r) => r.json())
+      .then((j) => setSavedLocations(Array.isArray(j?.data) ? j.data : []))
+      .catch(() => {});
     if (isEdit) {
       const fetchClient = async () => {
         try {
-          const client = await pb.collection('clients').getOne(id, { $autoCancel: false });
+          const [client, existingContacts] = await Promise.all([
+            pb.collection('clients').getOne(id, { $autoCancel: false }),
+            pb.collection('contacts').getFullList({ filter: `client_id = "${id}"`, $autoCancel: false }).catch(() => []),
+          ]);
+          setBranchContacts((existingContacts || []).map((c) => ({
+            id: c.id,
+            location_id: c.location_id || '',
+            warehouse_name: c.warehouse_name || '',
+            contact_person: c.contact_person || '',
+            designation: c.designation || '',
+            phone_number: c.phone_number || '',
+            email: c.email || '',
+            city: c.city || '',
+            physical_address: c.physical_address || '',
+            google_maps_url: c.google_maps_url || '',
+          })));
           setFormData({
             client_name: client.client_name || '',
             email: client.email || '',
@@ -130,11 +152,55 @@ export default function ClientFormPage() {
 
       if (isEdit) {
         await pb.collection('clients').update(id, dataToSave, { $autoCancel: false });
-        toast.success('Client updated successfully');
+        for (const delId of removedContactIds) {
+          await pb.collection('contacts').delete(delId, { $autoCancel: false }).catch(() => {});
+        }
+        for (const bc of branchContacts) {
+          if (!bc.phone_number?.trim() && !bc.contact_person?.trim()) continue;
+          const contactPayload = {
+            contact_type: bc.location_id || bc.warehouse_name ? 'Warehouse' : 'Client',
+            company_name: formData.company_name || formData.client_name,
+            client_id: id,
+            client_name: formData.client_name,
+            location_id: bc.location_id || '',
+            warehouse_name: bc.warehouse_name || '',
+            contact_person: bc.contact_person || '',
+            designation: bc.designation || '',
+            phone_number: bc.phone_number || '',
+            email: bc.email || '',
+            city: bc.city || '',
+            physical_address: bc.physical_address || formData.address || 'Not provided',
+            google_maps_url: bc.google_maps_url || '',
+          };
+          if (bc.id) {
+            await pb.collection('contacts').update(bc.id, contactPayload, { $autoCancel: false }).catch(() => {});
+          } else {
+            await pb.collection('contacts').create(contactPayload, { $autoCancel: false }).catch(() => {});
+          }
+        }
+        toast.success('Client & contacts updated successfully');
         navigate(`/client/${id}`);
       } else {
         const res = await pb.collection('clients').create(dataToSave, { $autoCancel: false });
-        toast.success('Client created successfully');
+        for (const bc of branchContacts) {
+          if (!bc.phone_number?.trim() && !bc.contact_person?.trim()) continue;
+          await pb.collection('contacts').create({
+            contact_type: bc.location_id || bc.warehouse_name ? 'Warehouse' : 'Client',
+            company_name: formData.company_name || formData.client_name,
+            client_id: res.id,
+            client_name: formData.client_name,
+            location_id: bc.location_id || '',
+            warehouse_name: bc.warehouse_name || '',
+            contact_person: bc.contact_person || '',
+            designation: bc.designation || '',
+            phone_number: bc.phone_number || '',
+            email: bc.email || '',
+            city: bc.city || '',
+            physical_address: bc.physical_address || formData.address || 'Not provided',
+            google_maps_url: bc.google_maps_url || '',
+          }, { $autoCancel: false }).catch(() => {});
+        }
+        toast.success('Client & contacts created successfully');
         navigate(`/client/${res.id}`);
       }
     } catch (err) {
@@ -498,6 +564,120 @@ export default function ClientFormPage() {
             </CardHeader>
             <CardContent className="pt-6">
               <Textarea id="notes" name="notes" rows={4} value={formData.notes} onChange={handleChange} placeholder="Internal notes, specific client requirements..." />
+            </CardContent>
+          </Card>
+
+          <Card className="border-border shadow-sm">
+            <CardHeader className="bg-muted/20 border-b border-border pb-4 flex flex-row items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Users className="w-5 h-5 text-primary" /> Saved Locations &amp; Branch Contacts
+              </CardTitle>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setBranchContacts((prev) => [...prev, {
+                  location_id: '', warehouse_name: '', contact_person: '', designation: '', phone_number: '', email: '', city: '', physical_address: '', google_maps_url: '',
+                }])}
+              >
+                <Plus className="w-4 h-4 mr-1" /> Add Location Contact
+              </Button>
+            </CardHeader>
+            <CardContent className="pt-6 space-y-4">
+              {branchContacts.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4 border border-dashed rounded-xl">
+                  No warehouse/branch contacts added yet. Click &ldquo;Add Location Contact&rdquo; to assign contacts to saved locations.
+                </p>
+              ) : (
+                branchContacts.map((bc, idx) => (
+                  <div key={bc.id || idx} className="p-4 rounded-xl border border-border/70 bg-muted/15 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-muted-foreground">Branch Contact #{idx + 1}</span>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-rose-400"
+                        onClick={() => {
+                          if (bc.id) setRemovedContactIds((prev) => [...prev, bc.id]);
+                          setBranchContacts((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Saved Location (Location Directory)</Label>
+                        <Select
+                          value={bc.location_id || '__none__'}
+                          onValueChange={(val) => {
+                            const loc = savedLocations.find((l) => l.id === val);
+                            setBranchContacts((prev) => prev.map((row, i) => i !== idx ? row : {
+                              ...row,
+                              location_id: val === '__none__' ? '' : val,
+                              warehouse_name: loc?.name || row.warehouse_name,
+                              city: loc?.city || row.city,
+                              physical_address: loc ? [loc.address, loc.city, loc.state, loc.pincode].filter(Boolean).join(', ') : row.physical_address,
+                              google_maps_url: loc?.lat && loc?.lng ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : row.google_maps_url,
+                            }));
+                          }}
+                        >
+                          <SelectTrigger className="bg-background"><SelectValue placeholder="Pick saved location" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">None / Custom</SelectItem>
+                            {savedLocations.map((loc) => (
+                              <SelectItem key={loc.id} value={loc.id}>
+                                {loc.name}{loc.city ? ` — ${loc.city}` : ''} [{loc.category}]
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Contact Person Name</Label>
+                        <Input
+                          value={bc.contact_person}
+                          onChange={(e) => setBranchContacts((prev) => prev.map((row, i) => i === idx ? { ...row, contact_person: e.target.value } : row))}
+                          placeholder="e.g. Ramesh Kumar"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Designation / Role</Label>
+                        <Input
+                          value={bc.designation}
+                          onChange={(e) => setBranchContacts((prev) => prev.map((row, i) => i === idx ? { ...row, designation: e.target.value } : row))}
+                          placeholder="e.g. Warehouse Manager"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Phone Number *</Label>
+                        <Input
+                          value={bc.phone_number}
+                          onChange={(e) => setBranchContacts((prev) => prev.map((row, i) => i === idx ? { ...row, phone_number: e.target.value } : row))}
+                          placeholder="e.g. 9876543210"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Email</Label>
+                        <Input
+                          value={bc.email}
+                          onChange={(e) => setBranchContacts((prev) => prev.map((row, i) => i === idx ? { ...row, email: e.target.value } : row))}
+                          placeholder="Optional"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Warehouse / Branch Label</Label>
+                        <Input
+                          value={bc.warehouse_name}
+                          onChange={(e) => setBranchContacts((prev) => prev.map((row, i) => i === idx ? { ...row, warehouse_name: e.target.value } : row))}
+                          placeholder="e.g. Hubli ITC Warehouse"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
 

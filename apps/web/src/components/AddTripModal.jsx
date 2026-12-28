@@ -17,6 +17,8 @@ import apiServerClient from '@/lib/apiServerClient.js';
 import { filterActiveDrivers } from '@/lib/driverUtils.js';
 import { calculateMunsiyana } from '@/lib/munsiyanaCalculator.js';
 import DispatchComplianceSection from '@/components/DispatchComplianceSection.jsx';
+import { TripProofUploadIcon, TripPodUploadCard } from '@/components/TripProofUploadIcon.jsx';
+import DockClosureAlertBanner from '@/components/DockClosureAlertBanner.jsx';
 import { cn } from '@/lib/utils.js';
 
 
@@ -26,6 +28,12 @@ const AddTripModal = ({ isOpen, onClose, onSuccess }) => {
   const [dataLoading, setDataLoading] = useState(true);
   
   const [clients, setClients] = useState([]);
+  const [proofFiles, setProofFiles] = useState({
+    loading_payment_proof: null,
+    unloading_payment_proof: null,
+    broker_payment_proof: null,
+    pod_file: null,
+  });
   const [employees, setEmployees] = useState([]);
   const [trucks, setTrucks] = useState([]);
   const [routes, setRoutes] = useState([]);
@@ -420,7 +428,21 @@ const AddTripModal = ({ isOpen, onClose, onSuccess }) => {
         tracking_token: Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('')
       };
 
-      await pb.collection('trip_logs').create(payload, { $autoCancel: false });
+      const createdTrip = await pb.collection('trip_logs').create(payload, { $autoCancel: false });
+      const fileKeys = ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'pod_file'];
+      if (createdTrip?.id && fileKeys.some((k) => proofFiles[k])) {
+        const fd = new FormData();
+        for (const k of fileKeys) {
+          if (proofFiles[k]) fd.append(k, proofFiles[k]);
+        }
+        await pb.collection('trip_logs').update(createdTrip.id, fd, { $autoCancel: false }).catch(() => {});
+      }
+      setProofFiles({
+        loading_payment_proof: null,
+        unloading_payment_proof: null,
+        broker_payment_proof: null,
+        pod_file: null,
+      });
       toast.success('Trip log successfully added');
       onSuccess?.();
       onClose();
@@ -941,15 +963,23 @@ const AddTripModal = ({ isOpen, onClose, onSuccess }) => {
                         </button>
                       </div>
                     </div>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={formData.loading_charges}
-                      onChange={e => setFormData({ ...formData, loading_charges: e.target.value })}
-                      className="bg-background h-8 text-xs font-medium"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                        value={formData.loading_charges}
+                        onChange={e => setFormData({ ...formData, loading_charges: e.target.value })}
+                        className="bg-background h-8 text-xs font-medium"
+                      />
+                      <TripProofUploadIcon
+                        label="Loading Payment Screenshot"
+                        pendingFile={proofFiles.loading_payment_proof}
+                        onSelectFile={(f) => setProofFiles((p) => ({ ...p, loading_payment_proof: f }))}
+                        onRemove={() => setProofFiles((p) => ({ ...p, loading_payment_proof: null }))}
+                      />
+                    </div>
                     <span className="text-[10px] text-muted-foreground block">
                       {formData.loading_paid_by === 'client' ? '+ Added to client invoice/receivable' : '- Deducted as company expense'}
                     </span>
@@ -986,15 +1016,23 @@ const AddTripModal = ({ isOpen, onClose, onSuccess }) => {
                         </button>
                       </div>
                     </div>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={formData.unloading_charges}
-                      onChange={e => setFormData({ ...formData, unloading_charges: e.target.value })}
-                      className="bg-background h-8 text-xs font-medium"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                        value={formData.unloading_charges}
+                        onChange={e => setFormData({ ...formData, unloading_charges: e.target.value })}
+                        className="bg-background h-8 text-xs font-medium"
+                      />
+                      <TripProofUploadIcon
+                        label="Unloading Payment Screenshot"
+                        pendingFile={proofFiles.unloading_payment_proof}
+                        onSelectFile={(f) => setProofFiles((p) => ({ ...p, unloading_payment_proof: f }))}
+                        onRemove={() => setProofFiles((p) => ({ ...p, unloading_payment_proof: null }))}
+                      />
+                    </div>
                     <span className="text-[10px] text-muted-foreground block">
                       {formData.unloading_paid_by === 'client' ? '+ Added to client invoice/receivable' : '- Deducted as company expense'}
                     </span>
@@ -1006,15 +1044,23 @@ const AddTripModal = ({ isOpen, onClose, onSuccess }) => {
                       <Label className="text-xs font-medium">Broker Commission (₹)</Label>
                       <span className="text-[10px] text-muted-foreground font-mono">Direct Brokerage</span>
                     </div>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={formData.broker_commission}
-                      onChange={e => setFormData({ ...formData, broker_commission: e.target.value })}
-                      className="bg-background h-8 text-xs font-medium"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                        value={formData.broker_commission}
+                        onChange={e => setFormData({ ...formData, broker_commission: e.target.value })}
+                        className="bg-background h-8 text-xs font-medium"
+                      />
+                      <TripProofUploadIcon
+                        label="Broker Commission Payment Screenshot"
+                        pendingFile={proofFiles.broker_payment_proof}
+                        onSelectFile={(f) => setProofFiles((p) => ({ ...p, broker_payment_proof: f }))}
+                        onRemove={() => setProofFiles((p) => ({ ...p, broker_payment_proof: null }))}
+                      />
+                    </div>
                     <span className="text-[10px] text-muted-foreground block">
                       Direct commission fee payable to broker
                     </span>
@@ -1106,6 +1152,20 @@ const AddTripModal = ({ isOpen, onClose, onSuccess }) => {
               </div>
             </div>
             
+            <DockClosureAlertBanner
+              clientId={formData.client_id || ''}
+              originLocationId={formData.loading_location_id || ''}
+              destinationLocationId={formData.unloading_location_id || ''}
+              pickupDateTime={formData.pickup_time || formData.date || ''}
+              deliveryEta={formData.delivery_deadline || formData.delivery_eta || ''}
+              truckNumber={formData.truck_number || ''}
+              onShiftEta={(slot) => setFormData((p) => ({ ...p, delivery_deadline: slot, delivery_eta: slot }))}
+            />
+            <TripPodUploadCard
+              pendingFile={proofFiles.pod_file}
+              onSelectFile={(f) => setProofFiles((p) => ({ ...p, pod_file: f }))}
+              onRemove={() => setProofFiles((p) => ({ ...p, pod_file: null }))}
+            />
           </form>
 
           {/* Client Summary Sidebar */}
