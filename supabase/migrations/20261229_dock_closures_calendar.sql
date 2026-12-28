@@ -42,3 +42,7 @@ CREATE TABLE IF NOT EXISTS public.dock_closure_overrides (
 );
 
 CREATE INDEX IF NOT EXISTS idx_dock_overrides_trip ON public.dock_closure_overrides(trip_id);
+
+-- Grant API roles access (fixes 'permission denied for table dock_closures')
+GRANT ALL ON TABLE public.dock_closures TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.dock_closure_overrides TO anon, authenticated, service_role;
