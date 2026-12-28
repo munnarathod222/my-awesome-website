@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS public.dock_closures (
   scope text NOT NULL CHECK (scope IN ('NATIONAL', 'STATE', 'CLIENT', 'LOCATION')),
   state_code text NULL CHECK (state_code IS NULL OR state_code IN ('KA', 'MH', 'TN', 'TS')),
   client_id text NULL,
-  location_id uuid NULL REFERENCES public.custom_locations(id) ON DELETE CASCADE,
+  location_id text NULL,
   start_date date NOT NULL,
   end_date date NOT NULL,
   closure_type text NOT NULL DEFAULT 'FULL_CLOSED' CHECK (
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.dock_closure_overrides (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   trip_id text NOT NULL,
   closure_id uuid NULL REFERENCES public.dock_closures(id) ON DELETE SET NULL,
-  location_id uuid NULL,
+  location_id text NULL,
   role text NOT NULL DEFAULT 'unloading' CHECK (role IN ('loading', 'unloading')),
   override_reason text NOT NULL DEFAULT '',
   confirmed_with_contact text NOT NULL DEFAULT '',

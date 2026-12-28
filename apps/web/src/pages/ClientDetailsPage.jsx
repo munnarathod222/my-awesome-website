@@ -12,8 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import LoadingSpinner from '@/components/LoadingSpinner.jsx';
-import ContactFormModal from '@/components/ContactFormModal.jsx';
-import { ArrowLeft, Mail, Phone, MapPin, Building2, Save, FileText, TrendingUp, AlertCircle, Truck, Plus, Users, Landmark, Edit2, Trash2, Star } from 'lucide-react';
+import { ArrowLeft, Mail, Phone, MapPin, Building2, Save, FileText, TrendingUp, AlertCircle, Truck } from 'lucide-react';
 import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 import { calculateClientMetrics } from '@/lib/clientPaymentUtils.js';
@@ -29,28 +28,8 @@ const ClientDetailsPage = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [client, setClient] = useState(null);
   const [trips, setTrips] = useState([]);
-  const [orgContacts, setOrgContacts] = useState([]);
-  const [orgLocations, setOrgLocations] = useState([]);
-  const [isContactModalOpen, setIsContactModalOpen] = useState(false);
-  const [editingContact, setEditingContact] = useState(null);
-  const [prefillLocationId, setPrefillLocationId] = useState('');
   
   const [billingType, setBillingType] = useState('');
-
-  const loadOrgContactsAndLocations = async (cId, cName) => {
-    try {
-      const safeName = String(cName || '').replace(/"/g, '\\"');
-      const filterStr = safeName
-        ? `client_id = "${cId}" || client_name = "${safeName}"`
-        : `client_id = "${cId}"`;
-      const [contactsRes, locRes] = await Promise.all([
-        pb.collection('contacts').getFullList({ filter: filterStr, sort: '-is_primary_for_location,warehouse_name,company_name', $autoCancel: false }).catch(() => []),
-        fetch(`/api/locations?client_id=${encodeURIComponent(cId)}`).then(r => r.json()).catch(() => ({ data: [] })),
-      ]);
-      setOrgContacts(contactsRes || []);
-      setOrgLocations(Array.isArray(locRes?.data) ? locRes.data : []);
-    } catch (_) {}
-  };
 
   useEffect(() => {
     const fetchClientData = async () => {
@@ -64,7 +43,6 @@ const ClientDetailsPage = () => {
         setClient(clientRes);
         setBillingType(clientRes.billing_type || 'Spot');
         setTrips(tripsRes);
-        await loadOrgContactsAndLocations(clientId, clientRes.client_name);
       } catch (err) {
         console.error('Failed to load client details:', err);
         toast.error('Could not load client profile');
@@ -78,49 +56,6 @@ const ClientDetailsPage = () => {
       fetchClientData();
     }
   }, [clientId, navigate]);
-
-  const groupedLocationContacts = useMemo(() => {
-    const groups = new Map();
-    for (const loc of orgLocations) {
-      groups.set(`loc:${loc.id}`, {
-        key: `loc:${loc.id}`,
-        locationId: loc.id,
-        title: loc.name,
-        subtitle: [loc.city, loc.state].filter(Boolean).join(', '),
-        category: loc.category,
-        mapUrl: loc.lat && loc.lng ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : '',
-        contacts: [],
-      });
-    }
-    for (const c of orgContacts) {
-      const k = c.location_id
-        ? `loc:${c.location_id}`
-        : (c.warehouse_name ? `wh:${c.warehouse_name.trim().toLowerCase()}` : 'unassigned');
-      if (!groups.has(k)) {
-        groups.set(k, {
-          key: k,
-          locationId: c.location_id || '',
-          title: c.warehouse_name || 'Head Office / General Contacts',
-          subtitle: c.city || '',
-          category: c.warehouse_name ? 'WAREHOUSE' : 'CORPORATE',
-          mapUrl: c.google_maps_url || '',
-          contacts: [],
-        });
-      }
-      groups.get(k).contacts.push(c);
-    }
-    return Array.from(groups.values());
-  }, [orgLocations, orgContacts]);
-
-  const handleDeleteContact = async (c) => {
-    try {
-      await pb.collection('contacts').delete(c.id, { $autoCancel: false });
-      toast.success('Contact removed');
-      await loadOrgContactsAndLocations(clientId, client?.client_name);
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete contact');
-    }
-  };
 
   const handleUpdateBillingType = async () => {
     if (!billingType) return;
@@ -523,116 +458,7 @@ const ClientDetailsPage = () => {
           </CardContent>
         </Card>
 
-        {/* Saved Locations & Assigned Contacts */}
-        <Card className="shadow-sm border-border bg-card">
-          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Users className="w-5 h-5 text-primary" /> Saved Locations &amp; Organization Contacts ({orgContacts.length})
-              </CardTitle>
-              <CardDescription>
-                Contacts assigned to specific saved warehouses and branches for {client.client_name}.
-              </CardDescription>
-            </div>
-            <Button
-              size="sm"
-              onClick={() => { setEditingContact(null); setPrefillLocationId(''); setIsContactModalOpen(true); }}
-              className="rounded-xl"
-            >
-              <Plus className="w-4 h-4 mr-1.5" /> Add Warehouse / Branch Contact
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {groupedLocationContacts.length === 0 ? (
-              <div className="text-center py-8 text-sm text-muted-foreground border border-dashed rounded-xl">
-                No branch or warehouse contacts added yet. Click &ldquo;Add Warehouse / Branch Contact&rdquo; to assign contacts to a saved location.
-              </div>
-            ) : (
-              groupedLocationContacts.map((grp) => (
-                <div key={grp.key} className="rounded-xl border border-border/70 p-4 space-y-3 bg-muted/15">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <Landmark className="w-4 h-4 text-amber-400 shrink-0" />
-                      <div>
-                        <div className="font-semibold text-sm flex items-center gap-2">
-                          {grp.title}
-                          {grp.category && <Badge variant="outline" className="text-[10px]">{grp.category}</Badge>}
-                        </div>
-                        {grp.subtitle && <div className="text-xs text-muted-foreground">{grp.subtitle}</div>}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {grp.mapUrl && (
-                        <Button size="sm" variant="ghost" className="h-7 text-xs text-rose-400" onClick={() => window.open(formatMapUrl(grp.mapUrl), '_blank')}>
-                          <MapPin className="w-3.5 h-3.5 mr-1" /> Map
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs rounded-lg"
-                        onClick={() => { setEditingContact(null); setPrefillLocationId(grp.locationId || ''); setIsContactModalOpen(true); }}
-                      >
-                        <Plus className="w-3 h-3 mr-1" /> Add Here
-                      </Button>
-                    </div>
-                  </div>
-                  {grp.contacts.length === 0 ? (
-                    <div className="text-xs text-muted-foreground italic pl-6">No contacts assigned to this saved location yet.</div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {grp.contacts.map((c) => (
-                        <div key={c.id} className="p-3 rounded-xl bg-background border border-border/60 flex flex-col justify-between gap-2">
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-sm truncate">{c.contact_person || c.company_name}</span>
-                              {c.is_primary_for_location && (
-                                <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/30 text-[10px] shrink-0">
-                                  <Star className="w-2.5 h-2.5 mr-0.5" /> Primary
-                                </Badge>
-                              )}
-                            </div>
-                            {c.designation && <div className="text-xs text-muted-foreground">{c.designation}</div>}
-                            <div className="text-xs font-mono mt-1.5 text-primary flex items-center gap-1.5">
-                              <Phone className="w-3 h-3" />
-                              <a href={`tel:${c.phone_number}`} className="hover:underline">{c.phone_number}</a>
-                            </div>
-                            {c.email && (
-                              <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5 truncate">
-                                <Mail className="w-3 h-3 shrink-0" /> {c.email}
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-end gap-1 pt-1 border-t border-border/40">
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditingContact(c); setPrefillLocationId(c.location_id || ''); setIsContactModalOpen(true); }}>
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 text-rose-400" onClick={() => handleDeleteContact(c)}>
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
       </div>
-
-      <ContactFormModal
-        isOpen={isContactModalOpen}
-        onClose={() => setIsContactModalOpen(false)}
-        contact={editingContact}
-        defaultClientId={clientId}
-        defaultClientName={client?.client_name || ''}
-        defaultLocationId={prefillLocationId}
-        defaultCategory="Warehouse"
-        onSuccess={() => loadOrgContactsAndLocations(clientId, client?.client_name)}
-      />
     </>
   );
 };

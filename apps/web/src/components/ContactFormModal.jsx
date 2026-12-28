@@ -10,16 +10,7 @@ import { Loader2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient.js';
 import { useAuth } from '@/contexts/AuthContext.jsx';
 
-export default function ContactFormModal({
-  isOpen,
-  onClose,
-  contact,
-  onSuccess,
-  defaultClientId = '',
-  defaultClientName = '',
-  defaultLocationId = '',
-  defaultCategory = '',
-}) {
+export default function ContactFormModal({ isOpen, onClose, contact, onSuccess }) {
   const { currentUser } = useAuth();
   const [loading, setLoading] = useState(false);
   const [mainCategory, setMainCategory] = useState('Client');
@@ -27,43 +18,36 @@ export default function ContactFormModal({
   const [formData, setFormData] = useState({
     contact_type: 'Client',
     company_name: '',
-    contact_person: '',
     phone_number: '',
     physical_address: '',
-    city: '',
     gstin: '',
     email: '',
     notes: '',
     google_maps_url: '',
-    truck_brand: '',
-    client_id: '',
-    client_name: '',
-    location_id: '',
-    warehouse_name: '',
-    designation: '',
-    is_primary_for_location: false,
+    truck_brand: ''
   });
 
-  const [savedLocations, setSavedLocations] = useState([]);
+  const [warehouseList, setWarehouseList] = useState([]);
   const [clientList, setClientList] = useState([]);
 
   useEffect(() => {
     if (isOpen) {
       const loadOptions = async () => {
         try {
-          const [cRes, locRes] = await Promise.all([
+          const [cRes, contactsRes] = await Promise.all([
             pb.collection('clients').getFullList({ sort: 'client_name', $autoCancel: false }).catch(() => []),
-            fetch('/api/locations').then((r) => r.json()).catch(() => ({ data: [] })),
+            pb.collection('contacts').getFullList({ filter: 'warehouse_name != ""', $autoCancel: false }).catch(() => [])
           ]);
           setClientList(cRes || []);
-          setSavedLocations(Array.isArray(locRes?.data) ? locRes.data : []);
+          const whNames = Array.from(new Set((contactsRes || []).map(c => c.warehouse_name).filter(Boolean)));
+          setWarehouseList(whNames);
         } catch (e) {
           console.error("Error loading dropdown options:", e);
         }
       };
       loadOptions();
 
-      const type = contact?.contact_type || (defaultCategory === 'Warehouse' ? 'Warehouse' : 'Client');
+      const type = contact?.contact_type || 'Client';
       let mainCat = 'Client';
       let subCat = '';
 
@@ -132,10 +116,8 @@ export default function ContactFormModal({
         setFormData({
           contact_type: type,
           company_name: contact.company_name || '',
-          contact_person: contact.contact_person || '',
           phone_number: contact.phone_number || '',
           physical_address: contact.physical_address || '',
-          city: contact.city || '',
           gstin: contact.gstin || '',
           email: contact.email || '',
           notes: displayNotes,
@@ -143,10 +125,7 @@ export default function ContactFormModal({
           truck_brand: contact.truck_brand || '',
           warehouse_name: contact.warehouse_name || '',
           designation: contact.designation || '',
-          client_id: contact.client_id || '',
           client_name: contact.client_name || '',
-          location_id: contact.location_id || '',
-          is_primary_for_location: Boolean(contact.is_primary_for_location),
           bank_name: bankName,
           branch_name: branchName,
           ifsc_code: ifscCode,
@@ -156,12 +135,10 @@ export default function ContactFormModal({
         });
       } else {
         setFormData({
-          contact_type: type,
-          company_name: defaultClientName || '',
-          contact_person: '',
+          contact_type: 'Client',
+          company_name: '',
           phone_number: '',
           physical_address: '',
-          city: '',
           gstin: '',
           email: '',
           notes: '',
@@ -169,10 +146,7 @@ export default function ContactFormModal({
           truck_brand: '',
           warehouse_name: '',
           designation: '',
-          client_id: defaultClientId || '',
-          client_name: defaultClientName || '',
-          location_id: defaultLocationId || '',
-          is_primary_for_location: false,
+          client_name: '',
           bank_name: '',
           branch_name: '',
           ifsc_code: '',
@@ -182,7 +156,7 @@ export default function ContactFormModal({
         });
       }
     }
-  }, [isOpen, contact, defaultClientId, defaultClientName, defaultLocationId, defaultCategory]);
+  }, [isOpen, contact]);
 
   const handleMainCategoryChange = (val) => {
     setMainCategory(val);
@@ -323,10 +297,8 @@ export default function ContactFormModal({
       const payload = {
         contact_type: formData.contact_type || 'Banking',
         company_name: formData.company_name ? formData.company_name.trim() : '',
-        contact_person: formData.contact_person ? formData.contact_person.trim() : '',
         phone_number: formData.phone_number ? formData.phone_number.trim() : '',
         physical_address: formData.physical_address ? formData.physical_address.trim() : '',
-        city: formData.city ? formData.city.trim() : '',
         gstin: formData.gstin ? formData.gstin.trim().toUpperCase() : '',
         email: formData.email ? formData.email.trim() : '',
         notes: cleanNotes,
@@ -336,10 +308,7 @@ export default function ContactFormModal({
         truck_brand: formData.truck_brand || '',
         warehouse_name: formData.warehouse_name || '',
         designation: finalDesignation,
-        client_id: formData.client_id || '',
         client_name: formData.client_name || '',
-        location_id: formData.location_id || '',
-        is_primary_for_location: Boolean(formData.is_primary_for_location),
         created_by: currentUser?.id || ''
       };
 
@@ -389,137 +358,41 @@ export default function ContactFormModal({
               </Select>
             </div>
 
-            {/* Organization & Saved Location assignment for Client / Warehouse */}
-            {(mainCategory === 'Warehouse' || mainCategory === 'Client') && (
+            {/* If Category == Warehouse */}
+            {mainCategory === 'Warehouse' && (
               <>
                 <div className="space-y-2 col-span-2 sm:col-span-1 animate-in fade-in duration-200">
-                  <Label>Organization (Client)</Label>
-                  <Select
-                    value={formData.client_id || '__none__'}
-                    onValueChange={(val) => {
-                      if (val === '__none__') {
-                        setFormData(prev => ({ ...prev, client_id: '', client_name: '' }));
-                        return;
-                      }
-                      const found = clientList.find(c => c.id === val);
-                      setFormData(prev => ({
-                        ...prev,
-                        client_id: val,
-                        client_name: found?.client_name || '',
-                        company_name: prev.company_name || found?.company_name || found?.client_name || '',
-                      }));
-                    }}
-                  >
-                    <SelectTrigger className="bg-background">
-                      <SelectValue placeholder="Link to organization" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">None / Standalone</SelectItem>
-                      {clientList.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.client_name} {c.company_name && c.company_name !== c.client_name ? `(${c.company_name})` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2 col-span-2 sm:col-span-1 animate-in fade-in duration-200">
-                  <Label>Saved Location (Location Directory)</Label>
-                  <Select
-                    value={formData.location_id || '__none__'}
-                    onValueChange={(val) => {
-                      if (val === '__none__') {
-                        setFormData(prev => ({ ...prev, location_id: '' }));
-                        return;
-                      }
-                      const loc = savedLocations.find(l => l.id === val);
-                      if (!loc) return;
-                      const mapLink = loc.lat && loc.lng
-                        ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}`
-                        : '';
-                      const linkedClient = !formData.client_id && loc.linked_client_id
-                        ? clientList.find(c => c.id === loc.linked_client_id)
-                        : null;
-                      setFormData(prev => ({
-                        ...prev,
-                        location_id: loc.id,
-                        warehouse_name: loc.name || prev.warehouse_name,
-                        city: loc.city || prev.city,
-                        physical_address: prev.physical_address || [loc.address, loc.city, loc.state, loc.pincode].filter(Boolean).join(', '),
-                        google_maps_url: prev.google_maps_url || mapLink,
-                        ...(linkedClient ? {
-                          client_id: linkedClient.id,
-                          client_name: linkedClient.client_name || '',
-                          company_name: prev.company_name || linkedClient.company_name || linkedClient.client_name || '',
-                        } : {}),
-                      }));
-                    }}
-                  >
-                    <SelectTrigger className="bg-background">
-                      <SelectValue placeholder="Assign to saved location" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">No saved location linked</SelectItem>
-                      {savedLocations
-                        .slice()
-                        .sort((a, b) => {
-                          const aMatch = formData.client_id && a.linked_client_id === formData.client_id ? 0 : 1;
-                          const bMatch = formData.client_id && b.linked_client_id === formData.client_id ? 0 : 1;
-                          return aMatch - bMatch || String(a.name).localeCompare(String(b.name));
-                        })
-                        .map((loc) => (
-                          <SelectItem key={loc.id} value={loc.id}>
-                            {loc.name}{loc.city ? ` — ${loc.city}` : ''} [{loc.category}]
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2 col-span-2 sm:col-span-1 animate-in fade-in duration-200">
-                  <Label>Contact Person Name</Label>
-                  <Input
-                    value={formData.contact_person}
-                    onChange={(e) => setFormData(prev => ({ ...prev, contact_person: e.target.value }))}
-                    placeholder="e.g. Ramesh Kumar"
+                  <Label>Warehouse Name *</Label>
+                  <Input 
+                    value={formData.warehouse_name} 
+                    onChange={(e) => setFormData(prev => ({ ...prev, warehouse_name: e.target.value }))} 
+                    placeholder="e.g. Bhiwandi Hub - WH1"
                     className="bg-background"
                   />
                 </div>
-
-                <div className="space-y-2 col-span-2 sm:col-span-1 animate-in fade-in duration-200">
-                  <Label>{mainCategory === 'Warehouse' ? 'Warehouse / Branch Name' : 'Branch / Office Name'}</Label>
-                  <Input
-                    value={formData.warehouse_name}
-                    onChange={(e) => setFormData(prev => ({ ...prev, warehouse_name: e.target.value }))}
-                    placeholder="e.g. Hubli ITC Warehouse"
-                    className="bg-background"
-                  />
-                </div>
-
                 <div className="space-y-2 col-span-2 sm:col-span-1 animate-in fade-in duration-200">
                   <Label>Designation / Role</Label>
-                  <Input
-                    value={formData.designation}
-                    onChange={(e) => setFormData(prev => ({ ...prev, designation: e.target.value }))}
-                    placeholder="e.g. Warehouse Manager / Dispatch"
+                  <Input 
+                    value={formData.designation} 
+                    onChange={(e) => setFormData(prev => ({ ...prev, designation: e.target.value }))} 
+                    placeholder="e.g. Warehouse Manager / Dispatch Supervisor"
                     className="bg-background"
                   />
                 </div>
-
-                <div className="flex items-center gap-2 col-span-2 sm:col-span-1 pt-6">
-                  <input
-                    id="isPrimaryForLoc"
-                    type="checkbox"
-                    checked={Boolean(formData.is_primary_for_location)}
-                    onChange={(e) => setFormData(prev => ({ ...prev, is_primary_for_location: e.target.checked }))}
-                    className="h-4 w-4 rounded accent-primary"
-                  />
-                  <Label htmlFor="isPrimaryForLoc" className="text-xs cursor-pointer">
-                    Primary contact for this location
-                  </Label>
-                </div>
               </>
+            )}
+
+            {/* If Category == Client */}
+            {mainCategory === 'Client' && (
+              <div className="space-y-2 col-span-2 sm:col-span-1 animate-in fade-in duration-200">
+                <Label>Corporate Designation</Label>
+                <Input 
+                  value={formData.designation} 
+                  onChange={(e) => setFormData(prev => ({ ...prev, designation: e.target.value }))} 
+                  placeholder="e.g. Logistics Director / Key Account Manager"
+                  className="bg-background"
+                />
+              </div>
             )}
 
             {/* Conditionally show Sub-category */}

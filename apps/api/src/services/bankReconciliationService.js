@@ -12,7 +12,7 @@ import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
 import getWorkforceDb from './supabaseWorkforceClient.js';
 import * as auditService from './auditService.js';
-import { parseStatementAnyFormat } from './bankParserService.js';
+import { parseBankStatementBuffer } from './bankParserService.js';
 
 function makeErr(message, status = 400, code = 'BANK_RECON_ERROR') {
   const err = new Error(message);
@@ -54,20 +54,17 @@ async function loadMatchableTargets() {
     if (status === 'cancelled' || status === 'void') continue;
     const total = Number(pr.amount || pr.total_amount || pr.invoice_amount || 0);
     const paid = Number(pr.paid_amount || 0);
-    const remaining = (status === 'paid' || status === 'settled') && paid >= total ? 0 : Math.max(0, total - paid);
+    const remaining = status === 'paid' || status === 'settled' ? total : Math.max(0, total - paid || total);
     if (remaining <= 0) continue;
     const refs = [pr.utr_number, pr.payment_reference, pr.transaction_id, pr.invoice_number, pr.lr_number]
       .map(normRef).filter((x) => x.length >= 6);
     targets.push({
       target_type: 'payment_request',
       target_id: pr.id,
-      target_label: `${pr.invoice_number || pr.request_number || pr.id} — ${pr.client_name || 'Client Invoice'}${paid > 0 ? ` (Bal: ₹${remaining.toFixed(2)} of ₹${total.toFixed(2)})` : ''}`,
-      party_name: pr.client_name || '',
+      target_label: `${pr.invoice_number || pr.request_number || pr.id} — ${pr.client_name || 'Client Invoice'}`,
       direction: 'credit',
       amount_paise: toPaise(remaining),
       amount: remaining,
-      total_amount: total,
-      paid_amount: paid,
       refs,
       status: pr.status || 'Pending',
       raw: pr,
@@ -75,23 +72,17 @@ async function loadMatchableTargets() {
   }
 
   for (const exp of expenses || []) {
-    const status = String(exp.status || '').toLowerCase();
     const amt = Number(exp.amount || exp.total_amount || 0);
-    const paid = Number(exp.paid_amount || 0);
-    const remaining = status === 'paid' && paid >= amt ? 0 : Math.max(0, amt - paid || amt);
-    if (remaining <= 0) continue;
+    if (amt <= 0) continue;
     const refs = [exp.utr_number, exp.reference_no, exp.transaction_id, exp.bill_number]
       .map(normRef).filter((x) => x.length >= 6);
     targets.push({
       target_type: 'expense',
       target_id: exp.id,
-      target_label: `${exp.category || 'Expense'} — ${exp.description || exp.vendor_name || exp.id}${paid > 0 ? ` (Bal: ₹${remaining.toFixed(2)})` : ''}`,
-      party_name: exp.vendor_name || exp.description || '',
+      target_label: `${exp.category || 'Expense'} — ${exp.description || exp.vendor_name || exp.id}`,
       direction: 'debit',
-      amount_paise: toPaise(remaining),
-      amount: remaining,
-      total_amount: amt,
-      paid_amount: paid,
+      amount_paise: toPaise(amt),
+      amount: amt,
       refs,
       status: exp.status || 'Recorded',
       raw: exp,
@@ -228,13 +219,13 @@ export async function createBankAccount(payload, actor = {}) {
   return inserted?.[0];
 }
 
-export async function importHdfcStatement({ bankAccountId, fileBuffer, fileName, password = '', autoConfirmExact = true }, actor = {}) {
+export async function importHdfcStatement({ bankAccountId, fileBuffer, fileName, autoConfirmExact = true }, actor = {}) {
   const db = requireDb();
   const accounts = await db.select('bank_accounts', { select: '*', id: `eq.${bankAccountId}`, limit: '1' });
   const account = accounts?.[0];
   if (!account) throw makeErr('Selected bank account not found.', 404);
 
-  const parsed = await parseStatementAnyFormat(fileBuffer, fileName, account.account_last4, password);
+  const parsed = parseBankStatementBuffer(fileBuffer, fileName, account.account_last4);
   const targets = await loadMatchableTargets();
 
   const importRecRows = await db.insert('bank_statement_imports', {
@@ -247,7 +238,6 @@ export async function importHdfcStatement({ bankAccountId, fileBuffer, fileName,
     total_rows: parsed.rows.length,
     continuity_verified: parsed.continuityVerified,
     continuity_warnings: parsed.continuityWarnings,
-    statement_summary: parsed.statementSummary || {},
     uploaded_by_id: actor.id || '',
     uploaded_by_name: actor.name || 'Finance',
   });
@@ -364,7 +354,6 @@ export async function importHdfcStatement({ bankAccountId, fileBuffer, fileName,
       duplicate_rows_skipped: duplicateSkipped,
       exact_matched_rows: exactMatchedCount,
       exception_rows: exceptionCount,
-      statement_summary: parsed.statementSummary || {},
     },
     continuityVerified: parsed.continuityVerified,
     continuityWarnings: parsed.continuityWarnings,
@@ -381,37 +370,19 @@ export async function confirmBankMatch(txnId, allocations = [], matchMethod = 'm
   const enrichedAllocs = [];
   for (const alloc of allocations) {
     let cashbookPbId = '';
-    const settledIncrement = Number(alloc.matched_amount || 0) + Number(alloc.tds_amount || 0);
     if (alloc.target_type === 'payment_request') {
-      try {
-        const pr = await pb.collection('payment_requests').getOne(alloc.target_id, { $autoCancel: false });
-        const total = Number(pr.amount || pr.total_amount || pr.invoice_amount || 0);
-        const prevPaid = Number(pr.paid_amount || 0);
-        const newPaid = Number((prevPaid + settledIncrement).toFixed(2));
-        const isFullySettled = total <= 0 || newPaid >= total - 1;
-        await pb.collection('payment_requests').update(alloc.target_id, {
-          status: isFullySettled ? 'Paid' : 'Partially Paid',
-          paid_amount: newPaid,
-          balance_amount: Math.max(0, Number((total - newPaid).toFixed(2))),
-          utr_number: txn.extracted_utr || txn.chq_ref_no || pr.utr_number || '',
-          paid_date: txn.txn_date,
-          reconciled: isFullySettled,
-        }, { $autoCancel: false });
-      } catch (_) {}
+      await pb.collection('payment_requests').update(alloc.target_id, {
+        status: 'Paid',
+        utr_number: txn.extracted_utr || txn.chq_ref_no || '',
+        paid_date: txn.txn_date,
+        reconciled: true,
+      }, { $autoCancel: false }).catch(() => {});
     } else if (alloc.target_type === 'expense') {
-      try {
-        const exp = await pb.collection('expenses').getOne(alloc.target_id, { $autoCancel: false });
-        const total = Number(exp.amount || exp.total_amount || 0);
-        const prevPaid = Number(exp.paid_amount || 0);
-        const newPaid = Number((prevPaid + settledIncrement).toFixed(2));
-        const isFullySettled = total <= 0 || newPaid >= total - 1;
-        await pb.collection('expenses').update(alloc.target_id, {
-          status: isFullySettled ? 'Paid' : 'Partially Paid',
-          paid_amount: newPaid,
-          utr_number: txn.extracted_utr || txn.chq_ref_no || exp.utr_number || '',
-          reconciled: isFullySettled,
-        }, { $autoCancel: false });
-      } catch (_) {}
+      await pb.collection('expenses').update(alloc.target_id, {
+        status: 'Paid',
+        utr_number: txn.extracted_utr || txn.chq_ref_no || '',
+        reconciled: true,
+      }, { $autoCancel: false }).catch(() => {});
     } else if (alloc.target_type === 'driver_advance') {
       await pb.collection('advances').update(alloc.target_id, {
         utr_number: txn.extracted_utr || txn.chq_ref_no || '',
@@ -540,195 +511,9 @@ export async function getOpenLedgerTargets() {
     target_type: t.target_type,
     target_id: t.target_id,
     target_label: t.target_label,
-    party_name: t.party_name || '',
     direction: t.direction,
     amount: t.amount,
-    total_amount: t.total_amount ?? t.amount,
-    paid_amount: t.paid_amount ?? 0,
     refs: t.refs,
     status: t.status,
   }));
-}
-
-function getPreviousIstMonthKey() {
-  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-  const y = istNow.getUTCFullYear();
-  const m = istNow.getUTCMonth(); // 0-indexed: 0 = Jan -> prev is Dec of y-1
-  const prevY = m === 0 ? y - 1 : y;
-  const prevM = m === 0 ? 12 : m;
-  return `${prevY}-${String(prevM).padStart(2, '0')}`;
-}
-
-function getMonthDateRange(monthKey) {
-  const [yStr, mStr] = String(monthKey).split('-');
-  const y = Number(yStr);
-  const m = Number(mStr);
-  const lastDay = new Date(y, m, 0).getDate();
-  return {
-    start: `${yStr}-${mStr.padStart(2, '0')}-01`,
-    end: `${yStr}-${mStr.padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
-  };
-}
-
-export async function getMonthlyReconciliationStatus({ monthKey, bankAccountId } = {}) {
-  const db = requireDb();
-  const targetMonth = monthKey || getPreviousIstMonthKey();
-  const { start, end } = getMonthDateRange(targetMonth);
-
-  const accounts = await db.select('bank_accounts', { select: '*', is_active: 'eq.true', order: 'is_primary.desc,created_at.asc' }).catch(() => []);
-  const account = bankAccountId
-    ? accounts.find((a) => a.id === bankAccountId) || accounts[0]
-    : accounts[0];
-
-  if (!account) {
-    return {
-      month_key: targetMonth,
-      account: null,
-      alert_due: false,
-      summary: {
-        total_rows: 0,
-        opening_balance: 0,
-        closing_balance: 0,
-        total_credits: 0,
-        total_debits: 0,
-        math_balanced: true,
-        matched_count: 0,
-        exception_count: 0,
-        matched_credits: 0,
-        matched_debits: 0,
-        unmatched_amount: 0,
-      },
-      confirmation: null,
-    };
-  }
-
-  const [txns, confirmations] = await Promise.all([
-    db.select('bank_transactions', {
-      select: '*',
-      bank_account_id: `eq.${account.id}`,
-      and: `(txn_date.gte.${start},txn_date.lte.${end})`,
-      order: 'txn_date.asc,created_at.asc',
-      limit: '1000',
-    }).catch(() => []),
-    db.select('bank_reconciliation_months', {
-      select: '*',
-      bank_account_id: `eq.${account.id}`,
-      month_key: `eq.${targetMonth}`,
-      limit: '1',
-    }).catch(() => []),
-  ]);
-
-  let totalCredits = 0;
-  let totalDebits = 0;
-  let matchedCount = 0;
-  let exceptionCount = 0;
-  let matchedCredits = 0;
-  let matchedDebits = 0;
-  let unmatchedAmount = 0;
-
-  for (const t of txns || []) {
-    const amt = Number(t.amount || 0);
-    if (t.direction === 'credit') totalCredits += amt;
-    else totalDebits += amt;
-
-    if (t.status === 'matched' || t.status === 'ignored_internal') {
-      matchedCount++;
-      if (t.direction === 'credit') matchedCredits += Number(t.matched_amount || amt);
-      else matchedDebits += Number(t.matched_amount || amt);
-    } else {
-      exceptionCount++;
-      unmatchedAmount += Number(t.unmatched_amount || amt);
-    }
-  }
-
-  const first = txns?.[0];
-  const last = txns?.[txns.length - 1];
-  const openingBalance = first && first.closing_balance !== null
-    ? Number((Number(first.closing_balance) - (first.direction === 'credit' ? Number(first.amount) : -Number(first.amount))).toFixed(2))
-    : Number(account.opening_balance || 0);
-  const closingBalance = last && last.closing_balance !== null
-    ? Number(last.closing_balance)
-    : Number((openingBalance + totalCredits - totalDebits).toFixed(2));
-  const mathBalanced = Math.abs(openingBalance + totalCredits - totalDebits - closingBalance) <= 1.0;
-
-  const confirmation = confirmations?.[0] || null;
-  const prevMonth = getPreviousIstMonthKey();
-  const alertDue = targetMonth === prevMonth && (!confirmation || confirmation.status !== 'confirmed');
-
-  return {
-    month_key: targetMonth,
-    account,
-    alert_due: alertDue,
-    summary: {
-      total_rows: (txns || []).length,
-      opening_balance: Number(openingBalance.toFixed(2)),
-      closing_balance: Number(closingBalance.toFixed(2)),
-      total_credits: Number(totalCredits.toFixed(2)),
-      total_debits: Number(totalDebits.toFixed(2)),
-      math_balanced: mathBalanced,
-      matched_count: matchedCount,
-      exception_count: exceptionCount,
-      matched_credits: Number(matchedCredits.toFixed(2)),
-      matched_debits: Number(matchedDebits.toFixed(2)),
-      unmatched_amount: Number(unmatchedAmount.toFixed(2)),
-    },
-    confirmation,
-  };
-}
-
-export async function confirmMonthlyReconciliation({ bankAccountId, monthKey, notes = '' }, actor = {}) {
-  const db = requireDb();
-  const targetMonth = monthKey || getPreviousIstMonthKey();
-  const statusData = await getMonthlyReconciliationStatus({ monthKey: targetMonth, bankAccountId });
-  if (!statusData.account) throw makeErr('Bank account not found.', 404);
-  if (statusData.summary.total_rows === 0) {
-    throw makeErr(`No bank transactions found for ${targetMonth}. Upload the monthly PDF statement first.`, 400);
-  }
-
-  const s = statusData.summary;
-  const payload = {
-    bank_account_id: statusData.account.id,
-    month_key: targetMonth,
-    opening_balance: s.opening_balance,
-    closing_balance: s.closing_balance,
-    total_credits: s.total_credits,
-    total_debits: s.total_debits,
-    ledger_credits: s.matched_credits,
-    ledger_debits: s.matched_debits,
-    matched_count: s.matched_count,
-    exception_count: s.exception_count,
-    status: 'confirmed',
-    notes: String(notes || '').trim(),
-    confirmed_by: actor.name || actor.email || 'Finance',
-    confirmed_at: new Date().toISOString(),
-  };
-
-  let saved;
-  if (statusData.confirmation?.id) {
-    saved = await db.update('bank_reconciliation_months', { id: `eq.${statusData.confirmation.id}` }, payload);
-  } else {
-    saved = await db.insert('bank_reconciliation_months', payload);
-  }
-
-  // Mark any open 1st-of-month reconciliation reminder tasks for this month as Completed
-  try {
-    const openTasks = await pb.collection('operations_tasks').getFullList({
-      filter: `related_entity_type = "bank_reconciliation_months" && related_entity_id = "${targetMonth}" && status != "Completed"`,
-      $autoCancel: false,
-    }).catch(() => []);
-    for (const t of openTasks) {
-      await pb.collection('operations_tasks').update(t.id, { status: 'Completed' }, { $autoCancel: false }).catch(() => {});
-    }
-  } catch (_) {}
-
-  auditService.ingestEvent({
-    module: 'BANK_RECONCILIATION',
-    entity_type: 'bank_reconciliation_months',
-    entity_id: targetMonth,
-    action: 'MONTH_RECONCILIATION_CONFIRMED',
-    outcome: 'SUCCESS',
-    details: { ...payload },
-  });
-
-  return { confirmation: saved?.[0] || payload, summary: s };
 }

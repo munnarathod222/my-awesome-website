@@ -201,8 +201,6 @@ export default function ContactsPage() {
         const q = searchTerm.toLowerCase();
         return (
           c.company_name?.toLowerCase().includes(q) ||
-          c.contact_person?.toLowerCase().includes(q) ||
-          c.client_name?.toLowerCase().includes(q) ||
           c.phone_number?.toLowerCase().includes(q) ||
           c.gstin?.toLowerCase().includes(q) ||
           c.physical_address?.toLowerCase().includes(q) ||
@@ -464,25 +462,9 @@ export default function ContactsPage() {
                         </TableCell>
 
                         <TableCell className="py-4">
-                          <p className="font-bold text-sm text-foreground">
-                            {contact.contact_person ? `${contact.contact_person} (${contact.company_name})` : contact.company_name}
-                          </p>
-                          {(contact.warehouse_name || contact.client_name) && (
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                              {contact.client_name && (
-                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-primary/30 text-primary">
-                                  <Building2 className="w-2.5 h-2.5 mr-1" />{contact.client_name}
-                                </Badge>
-                              )}
-                              {contact.warehouse_name && (
-                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-500/30 text-amber-400">
-                                  <MapPin className="w-2.5 h-2.5 mr-1" />{contact.warehouse_name}
-                                </Badge>
-                              )}
-                            </div>
-                          )}
+                          <p className="font-bold text-sm text-foreground">{contact.company_name}</p>
                           {contact.physical_address && (
-                            <p className="text-xs text-muted-foreground truncate max-w-[220px] mt-0.5">
+                            <p className="text-xs text-muted-foreground truncate max-w-[220px]">
                               {contact.physical_address}
                             </p>
                           )}
