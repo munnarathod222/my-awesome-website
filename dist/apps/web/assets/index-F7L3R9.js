@@ -1,160 +1,53 @@
 
-/* __JBC_DRIVER_NAV_EXTRAS_V1__ */
+/* __JBC_DRIVER_NAV_EXTRAS_V2__ */
 function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const I18N={
-    en:{title:"Driver Gate & Holiday Assist",closed:"DOCK CLOSED",warn:"SUNDAY / HOURS WARNING",next:"Next Open",loading:"Loading Gate",unloading:"Unloading Dock",call:"Call Gate",wa:"WhatsApp",gateNotes:"Gate Entry Notes",check:"Quick Driver Checklist",c1:"Gate Pass / ID Ready",c2:"LR / Invoice / E-Way Bill",c3:"Safety Shoes / Seal Intact",noClosed:"No holiday or Sunday closure on ETA",contacts:"Dock Contacts"},
-    hi:{title:"गेट और छुट्टी सहायक",closed:"गेट बंद है",warn:"रविवार / समय चेतावनी",next:"अगला खुला समय",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हाट्सऐप",gateNotes:"गेट प्रवेश निर्देश",check:"ड्राइवर चेकलिस्ट",c1:"गेट पास / आईडी तैयार",c2:"एलआर / बिल / ई-वे बिल",c3:"सेफ्टी शूज़ / सील सही",noClosed:"कोई छुट्टी या रविवार बंद नहीं",contacts:"डॉक संपर्क"},
-    te:{title:"గేట్ & సెలవు సహాయకుడు",closed:"గేట్ మూసి ఉంది",warn:"ఆదివారం / సమయ హెచ్చరిక",next:"తదుపరి ఓపెన్",loading:"లోడింగ్ గేట్",unloading:"అన్‌లోడింగ్ డాక్",call:"కాల్ గేట్",wa:"వాట్సాప్",gateNotes:"గేట్ సూచనలు",check:"డ్రైవర్ చెక్‌లిస్ట్",c1:"గేట్ పాస్ / ఐడి సిద్ధం",c2:"LR / బిల్ / E-Way బిల్",c3:"సేఫ్టీ షూస్ / సీల్ ఓకే",noClosed:"సెలవు లేదా ఆదివారం మూసివేత లేదు",contacts:"డాక్ కాంటాక్ట్స్"},
-    kn:{title:"ಗೇಟ್ ಮತ್ತು ರಜೆ ಸಹಾಯಕ",closed:"ಗೇಟ್ ಮುಚ್ಚಿದೆ",warn:"ಭಾನುವಾರ / ಸಮಯ ಎಚ್ಚರಿಕೆ",next:"ಮುಂದಿನ ತೆರೆದ ಸಮಯ",loading:"ಲೋಡಿಂಗ್ ಗೇಟ್",unloading:"ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",call:"ಕಾಲ್ ಗೇಟ್",wa:"ವಾಟ್ಸಾಪ್",gateNotes:"ಗೇಟ್ ಸೂಚನೆಗಳು",check:"ಡ್ರೈವರ್ ಚೆಕ್‌ಲಿಸ್ಟ್",c1:"ಗೇಟ್ ಪಾಸ್ / ಐಡಿ ಸಿದ್ಧ",c2:"LR / ಬಿಲ್ / E-Way ಬಿಲ್",c3:"ಸೇಫ್ಟಿ ಶೂ / ಸೀಲ್ ಸರಿ",noClosed:"ರಜೆ ಅಥವಾ ಭಾನುವಾರ ಬಂದ್ ಇಲ್ಲ",contacts:"ಡಾಕ್ ಸಂಪರ್ಕ"},
-    mr:{title:"गेट आणि सुट्टी सहाय्यक",closed:"गेट बंद आहे",warn:"रविवार / वेळ चेतावणी",next:"पुढील उघडण्याची वेळ",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हॉट्सअॅप",gateNotes:"गेट प्रवेश सूचना",check:"ड्रायव्हर चेकलिस्ट",c1:"गेट पास / आयडी तयार",c2:"LR / बिल / ई-वे बिल",c3:"सेफ्टी शूज / सील ठीक",noClosed:"सुट्टी किंवा रविवार बंद नाही",contacts:"डॉक संपर्क"}
+    en:{title:"Driver Gate & Docs Assist",closed:"DOCK CLOSED",warn:"SUNDAY / HOURS WARNING",next:"Next Open",loading:"Loading Gate",unloading:"Unloading Dock",call:"Call Gate",wa:"WhatsApp",gateNotes:"Gate Entry Notes",check:"Pre-Trip Driver Checklist",c1:"LR / Invoice / E-Way Bill",c2:"Seal",c3:"Check Tyres",c4:"Check Lights",c5:"Check Engine Oil",contacts:"Dock Contacts",truckDocs:"Truck Docs",dlBtn:"Driving License",ready:"Ready",allClear:"All Clear ✓",viewDoc:"View",front:"Front",back:"Back",noDocs:"No truck documents uploaded yet.",noDl:"No Driving License uploaded yet.",close:"Close"},
+    hi:{title:"गेट और कागज़ात सहायक",closed:"गेट बंद है",warn:"रविवार / समय चेतावनी",next:"अगला खुला समय",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हाट्सऐप",gateNotes:"गेट प्रवेश निर्देश",check:"ड्राइवर चेकलिस्ट",c1:"एलआर / बिल / ई-वे बिल",c2:"सील चेक करें",c3:"टायर चेक करें",c4:"लाइट्स चेक करें",c5:"इंजन ऑयल चेक करें",contacts:"डॉक संपर्क",truckDocs:"ट्रक डॉक्यूमेंट्स",dlBtn:"ड्राइविंग लाइसेंस",ready:"तैयार",allClear:"सब ठीक ✓",viewDoc:"देखें",front:"आगे",back:"पीछे",noDocs:"अभी कोई ट्रक डॉक्यूमेंट अपलोड नहीं है।",noDl:"अभी ड्राइविंग लाइसेंस अपलोड नहीं है।",close:"बंद करें"},
+    te:{title:"గేట్ & డాక్యుమెంట్స్",closed:"గేట్ మూసి ఉంది",warn:"ఆదివారం / సమయ హెచ్చరిక",next:"తదుపరి ఓపెన్",loading:"లోడింగ్ గేట్",unloading:"అన్‌లోడింగ్ డాక్",call:"కాల్ గేట్",wa:"వాట్సాప్",gateNotes:"గేట్ సూచనలు",check:"డ్రైవర్ చెక్‌లిస్ట్",c1:"LR / బిల్ / E-Way బిల్",c2:"సీల్ చెక్ చేయండి",c3:"టైర్లు చెక్ చేయండి",c4:"లైట్లు చెక్ చేయండి",c5:"ఇంజిన్ ఆయిల్ చెక్ చేయండి",contacts:"డాక్ కాంటాక్ట్స్",truckDocs:"ట్రక్ డాక్యుమెంట్స్",dlBtn:"డ్రైవింగ్ లైసెన్స్",ready:"సిద్ధం",allClear:"అన్నీ ఓకే ✓",viewDoc:"చూడండి",front:"ముందు",back:"వెనుక",noDocs:"ట్రక్ డాక్యుమెంట్లు అప్‌లోడ్ కాలేదు.",noDl:"డ్రైవింగ్ లైసెన్స్ అప్‌లోడ్ కాలేదు.",close:"మూసివేయి"},
+    kn:{title:"ಗೇಟ್ ಮತ್ತು ದಾಖಲೆ ಸಹಾಯಕ",closed:"ಗೇಟ್ ಮುಚ್ಚಿದೆ",warn:"ಭಾನುವಾರ / ಸಮಯ ಎಚ್ಚರಿಕೆ",next:"ಮುಂದಿನ ತೆರೆದ ಸಮಯ",loading:"ಲೋಡಿಂಗ್ ಗೇಟ್",unloading:"ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",call:"ಕಾಲ್ ಗೇಟ್",wa:"ವಾಟ್ಸಾಪ್",gateNotes:"ಗೇಟ್ ಸೂಚನೆಗಳು",check:"ಡ್ರೈವರ್ ಚೆಕ್‌ಲಿಸ್ಟ್",c1:"LR / ಬಿಲ್ / E-Way ಬಿಲ್",c2:"ಸೀಲ್ ಪರಿಶೀಲಿಸಿ",c3:"ಟೈರ್ ಪರಿಶೀಲಿಸಿ",c4:"ಲೈಟ್ ಪರಿಶೀಲಿಸಿ",c5:"ಎಂಜಿನ್ ಆಯಿಲ್ ಪರಿಶೀಲಿಸಿ",contacts:"ಡಾಕ್ ಸಂಪರ್ಕ",truckDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು",dlBtn:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್",ready:"ಸಿದ್ಧ",allClear:"ಎಲ್ಲಾ ಸರಿ ✓",viewDoc:"ನೋಡಿ",front:"ಮುಂದೆ",back:"ಹಿಂದೆ",noDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",noDl:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",close:"ಮುಚ್ಚಿ"},
+    mr:{title:"गेट आणि कागदपत्रे सहाय्यक",closed:"गेट बंद आहे",warn:"रविवार / वेळ चेतावणी",next:"पुढील उघडण्याची वेळ",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हॉट्सअॅप",gateNotes:"गेट प्रवेश सूचना",check:"ड्रायव्हर चेकलिस्ट",c1:"LR / बिल / ई-वे बिल",c2:"सील तपासा",c3:"टायर्स तपासा",c4:"लाइट्स तपासा",c5:"इंजिन ऑईल तपासा",contacts:"डॉक संपर्क",truckDocs:"ट्रक कागदपत्रे",dlBtn:"ड्रायव्हिंग लायसन्स",ready:"तयार",allClear:"सर्व ठीक ✓",viewDoc:"पहा",front:"समोर",back:"मागे",noDocs:"ट्रक कागदपत्रे अपलोड केलेली नाहीत.",noDl:"ड्रायव्हिंग लायसन्स अपलोड केलेले नाही.",close:"बंद करा"}
   };
   const LANGS=[["en","EN"],["hi","हिन्दी"],["te","తెలుగు"],["kn","ಕನ್ನಡ"],["mr","मराठी"]];
   const [lang,setLang]=de.useState(()=>{try{return localStorage.getItem("jbc_driver_lang")||"en";}catch{return"en";}});
   const [closure,setClosure]=de.useState(null);
   const [oContacts,setOContacts]=de.useState([]);
   const [dContacts,setDContacts]=de.useState([]);
+  const [navDocs,setNavDocs]=de.useState({truck_docs:[],license:null});
+  const [docModal,setDocModal]=de.useState("");
   const tKey=(trip&&trip.id)||"default";
-  const [checks,setChecks]=de.useState(()=>{try{return JSON.parse(localStorage.getItem("jbc_drv_chk_"+tKey)||"{}")||{};}catch{return{};}});
+  const [checks,setChecks]=de.useState(()=>{try{return JSON.parse(localStorage.getItem("jbc_drv_chk5_"+tKey)||"{}")||{};}catch{return{};}});
   const T=I18N[lang]||I18N.en;
   const pickLang=code=>{setLang(code);try{localStorage.setItem("jbc_driver_lang",code);}catch{}};
-  const __jbcFullPageTranslate = {
-    hi: {
-      "TRIP / LR ID": "ट्रिप / एलआर आईडी",
-      "ASSIGNED DRIVER": "नियुक्त ड्राइवर",
-      "TARGET ETA": "पहुंचने का समय (ETA)",
-      "PICKUP TIME": "पिकअप समय",
-      "CONTAINER SEAL #": "कंटेनर सील #",
-      "LOADING HUB HOURS": "लोडिंग हब समय",
-      "DELIVERY HUB HOURS": "डिलीवरी हब समय",
-      "Loading Hub Hours": "लोडिंग हब समय",
-      "Delivery Hub Hours": "डिलीवरी हब समय",
-      "DISPATCHER / CONTROL ROOM SUPPORT": "डिस्पैचर / कंट्रोल रूम सहायता",
-      "WhatsApp": "व्हाट्सऐप",
-      "Call": "कॉल",
-      "GPS Turn-by-Turn Directions": "जीपीएस टर्न-बाय-टर्न दिशा",
-      "START FULL ROUTE NAVIGATION": "पूरा रूट नेविगेशन शुरू करें",
-      "Opens Google Maps app with live voice-guided GPS directions": "लाइव वॉयस जीपीएस के साथ Google Maps खुलेगा",
-      "Route Docks & Drop Points": "रूट डॉक और ड्रॉप पॉइंट",
-      "STOP 1: LOADING DOCK GATE": "स्टॉप 1: लोडिंग डॉक गेट",
-      "STOP 2: FINAL UNLOADING DOCK": "स्टॉप 2: अंतिम अनलोडिंग डॉक",
-      "Navigate to Loading Gate": "लोडिंग गेट नेविगेट करें",
-      "Navigate to Delivery Dock": "डिलीवरी डॉक नेविगेट करें",
-      "Navigate Gate": "गेट नेविगेट करें",
-      "Call Supervisor": "सुपरवाइजर कॉल",
-      "Copy GPS": "जीपीएस कॉपी"
-    },
-    te: {
-      "TRIP / LR ID": "ట్రిప్ / LR ఐడి",
-      "ASSIGNED DRIVER": "డ్రైవర్",
-      "TARGET ETA": "చేరుకునే సమయం (ETA)",
-      "PICKUP TIME": "పికప్ సమయం",
-      "CONTAINER SEAL #": "కంటైనర్ సీల్ #",
-      "LOADING HUB HOURS": "లోడింగ్ హబ్ వేళలు",
-      "DELIVERY HUB HOURS": "డెలివరీ హబ్ వేళలు",
-      "Loading Hub Hours": "లోడింగ్ హబ్ వేళలు",
-      "Delivery Hub Hours": "డెలివరీ హబ్ వేళలు",
-      "DISPATCHER / CONTROL ROOM SUPPORT": "కంట్రోల్ రూమ్ సపోర్ట్",
-      "WhatsApp": "వాట్సాప్",
-      "Call": "కాల్",
-      "GPS Turn-by-Turn Directions": "GPS మార్గదర్శకత్వం",
-      "START FULL ROUTE NAVIGATION": "పూర్తి రూట్ నావిగేషన్ ప్రారంభించండి",
-      "Opens Google Maps app with live voice-guided GPS directions": "వాయిస్ GPS తో Google Maps ఓపెన్ అవుతుంది",
-      "Route Docks & Drop Points": "రూట్ డాక్స్ & డ్రాప్ పాయింట్స్",
-      "STOP 1: LOADING DOCK GATE": "స్టాప్ 1: లోడింగ్ డాక్ గేట్",
-      "STOP 2: FINAL UNLOADING DOCK": "స్టాప్ 2: చివరి అన్‌లోడింగ్ డాక్",
-      "Navigate to Loading Gate": "లోడింగ్ గేట్ నావిగేట్",
-      "Navigate to Delivery Dock": "డెలివరీ డాక్ నావిగేట్",
-      "Navigate Gate": "గేట్ నావిగేట్",
-      "Call Supervisor": "సూపర్‌వైజర్ కాల్",
-      "Copy GPS": "GPS కాపీ"
-    },
-    kn: {
-      "TRIP / LR ID": "ಟ್ರಿಪ್ / LR ಐಡಿ",
-      "ASSIGNED DRIVER": "ನಿಯೋಜಿತ ಡ್ರೈವರ್",
-      "TARGET ETA": "ತಲುಪುವ ಸಮಯ (ETA)",
-      "PICKUP TIME": "ಪಿಕಪ್ ಸಮಯ",
-      "CONTAINER SEAL #": "ಕಂಟೇನರ್ ಸೀಲ್ #",
-      "LOADING HUB HOURS": "ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ",
-      "DELIVERY HUB HOURS": "ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ",
-      "Loading Hub Hours": "ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ",
-      "Delivery Hub Hours": "ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ",
-      "DISPATCHER / CONTROL ROOM SUPPORT": "ಕಂಟ್ರೋಲ್ ರೂಮ್ ಸಹಾಯ",
-      "WhatsApp": "ವಾಟ್ಸಾಪ್",
-      "Call": "ಕಾಲ್",
-      "GPS Turn-by-Turn Directions": "GPS ಮಾರ್ಗದರ್ಶನ",
-      "START FULL ROUTE NAVIGATION": "ಪೂರ್ಣ ರೂಟ್ ನ್ಯಾವಿಗೇಷನ್ ಪ್ರಾರಂಭಿಸಿ",
-      "Opens Google Maps app with live voice-guided GPS directions": "ವಾಯ್ಸ್ GPS ಜೊತೆ Google Maps ತೆರೆಯುತ್ತದೆ",
-      "Route Docks & Drop Points": "ರೂಟ್ ಡಾಕ್ಸ್ ಮತ್ತು ಡ್ರಾಪ್ ಪಾಯಿಂಟ್ಸ್",
-      "STOP 1: LOADING DOCK GATE": "ಸ್ಟಾಪ್ 1: ಲೋಡಿಂಗ್ ಡಾಕ್ ಗೇಟ್",
-      "STOP 2: FINAL UNLOADING DOCK": "ಸ್ಟಾಪ್ 2: ಅಂತಿಮ ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",
-      "Navigate to Loading Gate": "ಲೋಡಿಂಗ್ ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್",
-      "Navigate to Delivery Dock": "ಡೆಲಿವರಿ ಡಾಕ್ ನ್ಯಾವಿಗೇಟ್",
-      "Navigate Gate": "ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್",
-      "Call Supervisor": "ಸೂಪರ್‌ವೈಸರ್ ಕಾಲ್",
-      "Copy GPS": "GPS ಕಾಪಿ"
-    },
-    mr: {
-      "TRIP / LR ID": "ट्रिप / LR आयडी",
-      "ASSIGNED DRIVER": "नियुक्त ड्रायव्हर",
-      "TARGET ETA": "पोहोचण्याची वेळ (ETA)",
-      "PICKUP TIME": "पिकअप वेळ",
-      "CONTAINER SEAL #": "कंटेनर सील #",
-      "LOADING HUB HOURS": "लोडिंग हब वेळ",
-      "DELIVERY HUB HOURS": "डिलिव्हरी हब वेळ",
-      "Loading Hub Hours": "लोडिंग हब वेळ",
-      "Delivery Hub Hours": "डिलिव्हरी हब वेळ",
-      "DISPATCHER / CONTROL ROOM SUPPORT": "कंट्रोल रूम मदत",
-      "WhatsApp": "व्हॉट्सअॅप",
-      "Call": "कॉल",
-      "GPS Turn-by-Turn Directions": "GPS मार्गदर्शन",
-      "START FULL ROUTE NAVIGATION": "पूर्ण रूट नेव्हिगेशन सुरू करा",
-      "Opens Google Maps app with live voice-guided GPS directions": "व्हॉईस GPS सह Google Maps उघडेल",
-      "Route Docks & Drop Points": "रूट डॉक आणि ड्रॉप पॉइंट्स",
-      "STOP 1: LOADING DOCK GATE": "स्टॉप 1: लोडिंग डॉक गेट",
-      "STOP 2: FINAL UNLOADING DOCK": "स्टॉप 2: अंतिम अनलोडिंग डॉक",
-      "Navigate to Loading Gate": "लोडिंग गेट नेव्हिगेट करा",
-      "Navigate to Delivery Dock": "डिलिव्हरी डॉक नेव्हिगेट करा",
-      "Navigate Gate": "गेट नेव्हिगेट करा",
-      "Call Supervisor": "सुपरवायझर कॉल",
-      "Copy GPS": "GPS कॉपी"
-    }
+  const toggleChk=k=>{setChecks(prev=>{const nxt={...prev,[k]:!prev[k]};try{localStorage.setItem("jbc_drv_chk5_"+tKey,JSON.stringify(nxt));}catch{}return nxt;});};
+  const __jbcFullPageTranslate={
+    hi:{"TRIP / LR ID":"ट्रिप / एलआर आईडी","ASSIGNED DRIVER":"नियुक्त ड्राइवर","TARGET ETA":"पहुंचने का समय (ETA)","PICKUP TIME":"पिकअप समय","CONTAINER SEAL #":"कंटेनर सील #","LOADING HUB HOURS":"लोडिंग हब समय","DELIVERY HUB HOURS":"डिलीवरी हब समय","Loading Hub Hours":"लोडिंग हब समय","Delivery Hub Hours":"डिलीवरी हब समय","DISPATCHER / CONTROL ROOM SUPPORT":"डिस्पैचर / कंट्रोल रूम सहायता","WhatsApp":"व्हाट्सऐप","Call":"कॉल","GPS Turn-by-Turn Directions":"जीपीएस टर्न-बाय-टर्न दिशा","START FULL ROUTE NAVIGATION":"पूरा रूट नेविगेशन शुरू करें","Opens Google Maps app with live voice-guided GPS directions":"लाइव वॉयस जीपीएस के साथ Google Maps खुलेगा","Route Docks & Drop Points":"रूट डॉक और ड्रॉप पॉइंट","STOP 1: LOADING DOCK GATE":"स्टॉप 1: लोडिंग डॉक गेट","STOP 2: FINAL UNLOADING DOCK":"स्टॉप 2: अंतिम अनलोडिंग डॉक","Navigate to Loading Gate":"लोडिंग गेट नेविगेट करें","Navigate to Delivery Dock":"डिलीवरी डॉक नेविगेट करें","Navigate Gate":"गेट नेविगेट करें","Call Supervisor":"सुपरवाइजर कॉल","Copy GPS":"जीपीएस कॉपी"},
+    te:{"TRIP / LR ID":"ట్రిప్ / LR ఐడి","ASSIGNED DRIVER":"డ్రైవర్","TARGET ETA":"చేరుకునే సమయం (ETA)","PICKUP TIME":"పికప్ సమయం","CONTAINER SEAL #":"కంటైనర్ సీల్ #","LOADING HUB HOURS":"లోడింగ్ హబ్ వేళలు","DELIVERY HUB HOURS":"డెలివరీ హబ్ వేళలు","Loading Hub Hours":"లోడింగ్ హబ్ వేళలు","Delivery Hub Hours":"డెలివరీ హబ్ వేళలు","DISPATCHER / CONTROL ROOM SUPPORT":"కంట్రోల్ రూమ్ సపోర్ట్","WhatsApp":"వాట్సాప్","Call":"కాల్","GPS Turn-by-Turn Directions":"GPS మార్గదర్శకత్వం","START FULL ROUTE NAVIGATION":"పూర్తి రూట్ నావిగేషన్ ప్రారంభించండి","Opens Google Maps app with live voice-guided GPS directions":"వాయిస్ GPS తో Google Maps ఓపెన్ అవుతుంది","Route Docks & Drop Points":"రూట్ డాక్స్ & డ్రాప్ పాయిಂట్స్","STOP 1: LOADING DOCK GATE":"స్టాప్ 1: లోడింగ్ డాక్ గేట్","STOP 2: FINAL UNLOADING DOCK":"స్టాప్ 2: చివరి అన్‌లోడింగ్ డాక్","Navigate to Loading Gate":"లోడింగ్ గేట్ నావిగేట్","Navigate to Delivery Dock":"డెలివరీ డాక్ నావిగేట్","Navigate Gate":"గేట్ నావిగేట్","Call Supervisor":"సూపర్‌వైజర్ కాల్","Copy GPS":"GPS కాపీ"},
+    kn:{"TRIP / LR ID":"ಟ್ರಿಪ್ / LR ಐಡಿ","ASSIGNED DRIVER":"ನಿಯೋಜಿತ ಡ್ರೈವರ್","TARGET ETA":"ತಲುಪುವ ಸಮಯ (ETA)","PICKUP TIME":"ಪಿಕಪ್ ಸಮಯ","CONTAINER SEAL #":"ಕಂಟೇನರ್ ಸೀಲ್ #","LOADING HUB HOURS":"ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ","DELIVERY HUB HOURS":"ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ","Loading Hub Hours":"ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ","Delivery Hub Hours":"ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ","DISPATCHER / CONTROL ROOM SUPPORT":"ಕಂಟ್ರೋಲ್ ರೂಮ್ ಸಹಾಯ","WhatsApp":"ವಾಟ್ಸಾಪ್","Call":"ಕಾಲ್","GPS Turn-by-Turn Directions":"GPS ಮಾರ್ಗದರ್ಶನ","START FULL ROUTE NAVIGATION":"ಪೂರ್ಣ ರೂಟ್ ನ್ಯಾವಿಗೇಷನ್ ಪ್ರಾರಂಭಿಸಿ","Opens Google Maps app with live voice-guided GPS directions":"ವಾಯ್ಸ್ GPS ಜೊತೆ Google Maps ತೆರೆಯುತ್ತದೆ","Route Docks & Drop Points":"ರೂಟ್ ಡಾಕ್ಸ್ ಮತ್ತು ಡ್ರಾಪ್ ಪಾಯಿಂಟ್ಸ್","STOP 1: LOADING DOCK GATE":"ಸ್ಟಾಪ್ 1: ಲೋಡಿಂಗ್ ಡಾಕ್ ಗೇಟ್","STOP 2: FINAL UNLOADING DOCK":"ಸ್ಟಾಪ್ 2: ಅಂತಿಮ ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್","Navigate to Loading Gate":"ಲೋಡಿಂಗ್ ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್","Navigate to Delivery Dock":"ಡೆಲಿವರಿ ಡಾಕ್ ನ್ಯಾವಿಗೇಟ್","Navigate Gate":"ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್","Call Supervisor":"ಸೂಪರ್‌ವೈಸರ್ ಕಾಲ್","Copy GPS":"GPS ಕಾಪಿ"},
+    mr:{"TRIP / LR ID":"ट्रिप / LR आयडी","ASSIGNED DRIVER":"नियुक्त ड्रायव्हर","TARGET ETA":"पोहोचण्याची वेळ (ETA)","PICKUP TIME":"पिकअप वेळ","CONTAINER SEAL #":"कंटेनर सील #","LOADING HUB HOURS":"लोडिंग हब वेळ","DELIVERY HUB HOURS":"डिलिव्हरी हब वेळ","Loading Hub Hours":"लोडिंग हब वेळ","Delivery Hub Hours":"डिलिव्हरी हब वेळ","DISPATCHER / CONTROL ROOM SUPPORT":"कंट्रोल रूम मदत","WhatsApp":"व्हॉट्सअॅप","Call":"कॉल","GPS Turn-by-Turn Directions":"GPS मार्गदर्शन","START FULL ROUTE NAVIGATION":"पूर्ण रूट नेव्हिगेशन सुरू करा","Opens Google Maps app with live voice-guided GPS directions":"व्हॉईस GPS सह Google Maps उघडेल","Route Docks & Drop Points":"रूट डॉक आणि ड्रॉप पॉइंट्स","STOP 1: LOADING DOCK GATE":"स्टॉप 1: लोडिंग डॉक गेट","STOP 2: FINAL UNLOADING DOCK":"स्टॉप 2: अंतिम अनलोडिंग डॉक","Navigate to Loading Gate":"लोडिंग गेट नेव्हिगेट करा","Navigate to Delivery Dock":"डिलिव्हरी डॉक नेव्हिगेट करा","Navigate Gate":"गेट नेव्हिगेट करा","Call Supervisor":"सुपरवायझर कॉल","Copy GPS":"GPS कॉपी"}
   };
-  de.useEffect(() => {
-    const dict = __jbcFullPageTranslate[lang] || null;
-    if (!window.__jbcOrigTextNodes) window.__jbcOrigTextNodes = new Map();
-    const map = window.__jbcOrigTextNodes;
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+  de.useEffect(()=>{
+    const dict=__jbcFullPageTranslate[lang]||null;
+    if(!window.__jbcOrigTextNodes)window.__jbcOrigTextNodes=new Map();
+    const map=window.__jbcOrigTextNodes;
+    const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);
     let node;
-    while ((node = walk.nextNode())) {
-      const raw = node.nodeValue || "";
-      const trimmed = raw.trim();
-      if (!trimmed) continue;
-      if (!map.has(node)) {
-        // Store original English if it matches any key
-        const foundKey = Object.keys(__jbcFullPageTranslate.hi).find(k => trimmed.toLowerCase() === k.toLowerCase() || (k.length > 8 && trimmed.includes(k)));
-        if (foundKey) map.set(node, raw);
-      }
-      if (map.has(node)) {
-        const orig = map.get(node);
-        if (!dict) {
-          node.nodeValue = orig;
-        } else {
-          let next = orig;
-          for (const [en, tr] of Object.entries(dict)) {
-            if (next.trim().toLowerCase() === en.toLowerCase()) {
-              next = next.replace(next.trim(), tr);
-              break;
-            } else if (en.length > 8 && next.includes(en)) {
-              next = next.replace(en, tr);
-            }
+    while((node=walk.nextNode())){
+      const raw=node.nodeValue||"";const trimmed=raw.trim();if(!trimmed)continue;
+      if(!map.has(node)){const foundKey=Object.keys(__jbcFullPageTranslate.hi).find(k=>trimmed.toLowerCase()===k.toLowerCase()||(k.length>8&&trimmed.includes(k)));if(foundKey)map.set(node,raw);}
+      if(map.has(node)){
+        const orig=map.get(node);
+        if(!dict){node.nodeValue=orig;}else{
+          let next=orig;
+          for(const [en,tr] of Object.entries(dict)){
+            if(next.trim().toLowerCase()===en.toLowerCase()){next=next.replace(next.trim(),tr);break;}
+            else if(en.length>8&&next.includes(en)){next=next.replace(en,tr);}
           }
-          node.nodeValue = next;
+          node.nodeValue=next;
         }
       }
     }
-  }, [lang, closure, oContacts, dContacts]);
-
-  const toggleChk=k=>{setChecks(prev=>{const nxt={...prev,[k]:!prev[k]};try{localStorage.setItem("jbc_drv_chk_"+tKey,JSON.stringify(nxt));}catch{}return nxt;});};
+  },[lang,closure,oContacts,dContacts,navDocs]);
   de.useEffect(()=>{
     let dead=false;
     const oId=(oPin&&oPin.id)||(trip&&trip.origin_location_id)||"";
@@ -168,6 +61,11 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
     }
     if(oId){fetch("/api/locations/"+encodeURIComponent(oId)+"/contacts").then(r=>r.ok?r.json():null).then(j=>{if(!dead&&j&&Array.isArray(j.data))setOContacts(j.data);}).catch(()=>{});}
     if(dId){fetch("/api/locations/"+encodeURIComponent(dId)+"/contacts").then(r=>r.ok?r.json():null).then(j=>{if(!dead&&j&&Array.isArray(j.data))setDContacts(j.data);}).catch(()=>{});}
+    const tId=(trip&&trip.truck_id)||"",tNo=(trip&&trip.truck_number)||"",drId=(trip&&trip.driver_employee_id)||"",drNm=(trip&&trip.driver_name)||"";
+    if(tId||tNo||drId||drNm){
+      const qs=new URLSearchParams({truck_id:tId,truck_number:tNo,driver_id:drId,driver_name:drNm});
+      fetch("/api/driver/nav-docs?"+qs.toString()).then(r=>r.ok?r.json():null).then(j=>{if(!dead&&j&&j.success)setNavDocs({truck_docs:j.truck_docs||[],license:j.license||null});}).catch(()=>{});
+    }
     return()=>{dead=true;};
   },[trip&&trip.id,oPin&&oPin.id,dPin&&dPin.id]);
   const alerts=[];
@@ -192,11 +90,25 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const gNoteItems=[];
   if(oNotes)gNoteItems.push([T.loading,oNotes]);
   if(dNotes)gNoteItems.push([T.unloading,dNotes]);
-  const chkItems=[["c1",T.c1],["c2",T.c2],["c3",T.c3]];
+  const chkItems=[["c1",T.c1],["c2",T.c2],["c3",T.c3],["c4",T.c4],["c5",T.c5]];
+  const doneCount=chkItems.filter(([k])=>Boolean(checks[k])).length;
+  const statusClr=st=>st==="EXPIRED"?"bg-rose-500/20 text-rose-300 border-rose-500/40":st==="EXPIRING_SOON"?"bg-amber-500/20 text-amber-300 border-amber-500/40":"bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+  const lic=navDocs.license;
+  const tDocs=navDocs.truck_docs||[];
   return e.jsxs("div",{className:"p-3.5 bg-slate-950/90 border-b border-slate-800 space-y-2.5",children:[
     e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[
       e.jsx("span",{className:"text-[10px] font-extrabold uppercase tracking-wider text-sky-400",children:"🧭 "+T.title}),
       e.jsx("div",{className:"flex flex-wrap gap-1",children:LANGS.map(([code,name])=>e.jsx("button",{type:"button",onClick:()=>pickLang(code),className:"px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors "+(lang===code?"bg-sky-500 text-slate-950 border-sky-400":"bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500"),children:name},code))})
+    ]}),
+    e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
+      e.jsxs("button",{type:"button",onClick:()=>setDocModal("truck"),className:"py-2.5 px-3 rounded-xl bg-slate-900 border border-sky-500/40 hover:bg-sky-500/10 text-sky-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors",children:[
+        e.jsx("span",{children:"📄 "+T.truckDocs}),
+        e.jsx("span",{className:"px-1.5 py-0.5 rounded-full text-[10px] bg-sky-500/20 text-sky-200 font-mono",children:tDocs.length})
+      ]}),
+      e.jsxs("button",{type:"button",onClick:()=>setDocModal("dl"),className:"py-2.5 px-3 rounded-xl bg-slate-900 border border-emerald-500/40 hover:bg-emerald-500/10 text-emerald-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors",children:[
+        e.jsx("span",{children:"🪪 "+T.dlBtn}),
+        lic&&lic.status&&e.jsx("span",{className:"px-1.5 py-0.5 rounded-full text-[9px] border "+statusClr(lic.status),children:lic.status==="VALID"?"OK":lic.status})
+      ]})
     ]}),
     alerts.length>0&&alerts.map((al,idx)=>e.jsxs("div",{className:"p-2.5 rounded-xl border text-[11px] "+(al.status==="CLOSED"?"bg-rose-500/15 border-rose-500/50 text-rose-200":"bg-amber-500/15 border-amber-500/50 text-amber-200"),children:[
       e.jsxs("div",{className:"font-extrabold flex items-center gap-1.5",children:[al.status==="CLOSED"?"🚫 "+T.closed:"⚠️ "+T.warn," — "+al.lbl,al.state_code?" ("+al.state_code+")":""]}),
@@ -212,12 +124,39 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
       gNoteItems.map(([lbl,txt],idx)=>e.jsxs("div",{children:[e.jsx("strong",{children:lbl+": "}),txt]},idx))
     ]}),
     e.jsxs("div",{className:"pt-1",children:[
-      e.jsx("div",{className:"text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5",children:"✓ "+T.check}),
-      e.jsx("div",{className:"flex flex-wrap gap-1.5",children:chkItems.map(([k,lbl])=>e.jsxs("button",{type:"button",onClick:()=>toggleChk(k),className:"px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors "+(checks[k]?"bg-emerald-500/20 border-emerald-500/50 text-emerald-300":"bg-slate-900 border-slate-700 text-slate-300"),children:[checks[k]?"☑ ":"☐ ",lbl]},k))})
-    ]})
+      e.jsxs("div",{className:"flex items-center justify-between mb-1.5",children:[
+        e.jsx("div",{className:"text-[9px] font-extrabold uppercase tracking-wider text-slate-400",children:"✓ "+T.check}),
+        e.jsx("span",{className:"px-2 py-0.5 rounded-full text-[9px] font-extrabold "+(doneCount===5?"bg-emerald-500/20 text-emerald-300 border border-emerald-500/40":"bg-slate-800 text-slate-300"),children:doneCount===5?T.allClear:(doneCount+" / 5 "+T.ready)})
+      ]}),
+      e.jsx("div",{className:"flex flex-wrap gap-1.5",children:chkItems.map(([k,lbl])=>e.jsxs("button",{type:"button",onClick:()=>toggleChk(k),className:"px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors "+(checks[k]?"bg-emerald-500/20 border-emerald-500/50 text-emerald-300":"bg-slate-900 border-slate-700 text-slate-300"),children:[checks[k]?"☑ ":"☐ ",lbl]},k))})
+    ]}),
+    docModal&&e.jsx("div",{className:"fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4",onClick:()=>setDocModal(""),children:
+      e.jsxs("div",{className:"w-full max-w-md bg-slate-950 border border-slate-700 rounded-2xl p-4 space-y-3 max-h-[85vh] overflow-y-auto shadow-2xl",onClick:ev=>ev.stopPropagation(),children:[
+        e.jsxs("div",{className:"flex items-center justify-between border-b border-slate-800 pb-2.5",children:[
+          e.jsx("h3",{className:"text-sm font-extrabold text-white",children:docModal==="truck"?"📄 "+T.truckDocs+" — "+((trip&&trip.truck_number)||""):"🪪 "+T.dlBtn+" — "+((lic&&lic.name)||(trip&&trip.driver_name)||"")}),
+          e.jsx("button",{type:"button",onClick:()=>setDocModal(""),className:"px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold",children:T.close})
+        ]}),
+        docModal==="truck"?(tDocs.length===0?e.jsx("div",{className:"text-xs text-slate-400 text-center py-8",children:T.noDocs}):e.jsx("div",{className:"space-y-2",children:tDocs.map((d,idx)=>e.jsxs("div",{className:"p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2",children:[
+          e.jsxs("div",{className:"min-w-0",children:[
+            e.jsx("div",{className:"text-xs font-bold text-white truncate",children:d.title}),
+            e.jsxs("div",{className:"flex items-center gap-1.5 mt-1",children:[
+              e.jsx("span",{className:"px-1.5 py-0.5 rounded text-[9px] font-bold border "+statusClr(d.status),children:d.status}),
+              d.expiry_date&&e.jsx("span",{className:"text-[10px] font-mono text-slate-400",children:"Exp: "+d.expiry_date})
+            ]})
+          ]}),
+          e.jsx("a",{href:d.url,target:"_blank",rel:"noopener noreferrer",className:"px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0",children:T.viewDoc})
+        ]},d.id||idx))})):(lic&&(lic.front_url||lic.back_url||lic.number)?e.jsxs("div",{className:"space-y-3",children:[
+          e.jsxs("div",{className:"p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs",children:[
+            e.jsxs("div",{children:[e.jsx("div",{className:"text-[10px] text-slate-400 uppercase font-bold",children:"DL Number"}),e.jsx("div",{className:"font-mono font-bold text-white",children:lic.number||"—"})]}),
+            lic.expiry_date&&e.jsxs("div",{className:"text-right",children:[e.jsx("div",{className:"text-[10px] text-slate-400 uppercase font-bold",children:"Expiry"}),e.jsx("div",{className:"font-mono font-bold text-emerald-300",children:lic.expiry_date})]})
+          ]}),
+          lic.front_url&&e.jsxs("div",{className:"space-y-1",children:[e.jsx("div",{className:"text-[10px] font-bold text-slate-400 uppercase",children:T.front}),e.jsx("a",{href:lic.front_url,target:"_blank",rel:"noopener noreferrer",children:e.jsx("img",{src:lic.front_url,alt:"DL Front",className:"w-full rounded-xl border border-slate-700 object-contain max-h-56 bg-black"})})]}),
+          lic.back_url&&e.jsxs("div",{className:"space-y-1",children:[e.jsx("div",{className:"text-[10px] font-bold text-slate-400 uppercase",children:T.back}),e.jsx("a",{href:lic.back_url,target:"_blank",rel:"noopener noreferrer",children:e.jsx("img",{src:lic.back_url,alt:"DL Back",className:"w-full rounded-xl border border-slate-700 object-contain max-h-56 bg-black"})})]})
+        ]}):e.jsx("div",{className:"text-xs text-slate-400 text-center py-8",children:T.noDl}))
+      ]})
+    })
   ]});
 }
-
 window.Helmet=window.Helmet||function(){return null;};import{matchCorridor as jbcMatchCorridor,getCorridorVehicleRates as jbcGetCorridorRates,mapVehicleNameToTierId as jbcMapVehicleTier}from"./RoutePricingBrain.js?v=20261216_brain1";
 function jbcCheckRole(pth,title,usrRole,email){
 const isOwner=email?.toLowerCase()==="munnarathod222@gmail.com"||email?.toLowerCase()==="operations@jaibhavanicargo.com"||usrRole==="super_admin"||usrRole==="superuser"||usrRole==="owner";

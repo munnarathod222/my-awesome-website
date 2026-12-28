@@ -5147,6 +5147,125 @@ router.patch('/corridor-profile/:id', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/driver/nav-docs
+ * Safe read-only endpoint for Driver Nav Portal: returns ONLY the assigned
+ * truck's compliance documents and the assigned driver's Driving License (DL).
+ * Never exposes salary, Aadhaar, PAN, or bank details.
+ */
+router.get('/nav-docs', async (req, res) => {
+  try {
+    const truckId = String(req.query.truck_id || '').trim();
+    const truckNumber = String(req.query.truck_number || '').trim();
+    const driverId = String(req.query.driver_id || '').trim();
+    const driverName = String(req.query.driver_name || '').trim();
+
+    const pbFileUrl = (rec, fname) => {
+      if (!rec || !fname) return '';
+      if (typeof fname === 'string' && /^https?:\/\//i.test(fname)) return fname;
+      if (typeof fname === 'string' && fname.startsWith('data:')) return fname;
+      const f = Array.isArray(fname) ? fname[0] : fname;
+      if (!f) return '';
+      if (/^https?:\/\//i.test(f) || f.startsWith('data:')) return f;
+      const col = rec.collectionId || rec.collectionName;
+      return col && rec.id ? `/hcgi/platform/api/files/${encodeURIComponent(col)}/${encodeURIComponent(rec.id)}/${encodeURIComponent(f)}` : '';
+    };
+
+    const getExpiryStatus = (expStr) => {
+      if (!expStr) return 'VALID';
+      const ms = new Date(expStr).getTime();
+      if (Number.isNaN(ms)) return 'VALID';
+      const daysLeft = (ms - Date.now()) / 86400000;
+      if (daysLeft < 0) return 'EXPIRED';
+      if (daysLeft <= 30) return 'EXPIRING_SOON';
+      return 'VALID';
+    };
+
+    // 1. Resolve Truck & Truck Documents
+    let truck = null;
+    if (truckId) {
+      truck = await pb.collection('trucks').getOne(truckId, { $autoCancel: false }).catch(() => null);
+    }
+    if (!truck && truckNumber) {
+      const norm = truckNumber.replace(/\s+/g, '').toUpperCase();
+      const allTrucks = await pb.collection('trucks').getFullList({ $autoCancel: false }).catch(() => []);
+      truck = (allTrucks || []).find((t) => String(t.truck_number || '').replace(/\s+/g, '').toUpperCase() === norm) || null;
+    }
+
+    const truckDocs = [];
+    if (truck?.id) {
+      for (const colName of ['vehicle_documents', 'truck_documents']) {
+        const docs = await pb.collection(colName).getFullList({
+          filter: `truck_id = "${truck.id}"`,
+          $autoCancel: false,
+        }).catch(() => []);
+        for (const d of docs || []) {
+          const url = pbFileUrl(d, d.file || d.document_file || d.document_url || d.file_url || d.attachment || d.image);
+          if (!url) continue;
+          const exp = d.expiry_date || d.valid_until || '';
+          truckDocs.push({
+            id: d.id,
+            title: d.document_type || d.doc_type || d.title || d.name || 'Vehicle Document',
+            expiry_date: exp ? String(exp).slice(0, 10) : '',
+            status: getExpiryStatus(exp),
+            url,
+          });
+        }
+      }
+      const directFields = [
+        ['rc_file', 'RC (Registration Certificate)', truck.rc_expiry],
+        ['insurance_file', 'Insurance Policy', truck.insurance_expiry],
+        ['permit_file', 'National / State Permit', truck.permit_expiry],
+        ['fitness_file', 'Fitness Certificate (FC)', truck.fitness_expiry],
+        ['puc_file', 'Pollution / PUC Certificate', truck.puc_expiry],
+        ['tax_file', 'Road Tax Receipt', truck.tax_expiry],
+      ];
+      for (const [field, title, exp] of directFields) {
+        if (!truck[field]) continue;
+        const url = pbFileUrl(truck, truck[field]);
+        if (!url) continue;
+        truckDocs.push({
+          id: `${truck.id}_${field}`,
+          title,
+          expiry_date: exp ? String(exp).slice(0, 10) : '',
+          status: getExpiryStatus(exp),
+          url,
+        });
+      }
+    }
+
+    // 2. Resolve Driver & Driving License ONLY (no PII)
+    let driver = null;
+    if (driverId) {
+      driver = await pb.collection('employees').getOne(driverId, { $autoCancel: false }).catch(() => null);
+    }
+    if (!driver && driverName) {
+      const target = driverName.toLowerCase();
+      const allEmps = await pb.collection('employees').getFullList({ $autoCancel: false }).catch(() => []);
+      driver = (allEmps || []).find((emp) => String(emp.name || emp.full_name || '').trim().toLowerCase() === target) || null;
+    }
+
+    const license = driver ? {
+      name: driver.name || driver.full_name || '',
+      number: driver.license_number || '',
+      expiry_date: driver.license_expiry ? String(driver.license_expiry).slice(0, 10) : '',
+      status: getExpiryStatus(driver.license_expiry),
+      front_url: pbFileUrl(driver, driver.license_front || driver.license_file || driver.license_photo || ''),
+      back_url: pbFileUrl(driver, driver.license_back || ''),
+    } : null;
+
+    return res.json({
+      success: true,
+      truck_number: truck?.truck_number || truckNumber || '',
+      truck_docs: truckDocs,
+      license,
+    });
+  } catch (err) {
+    logger.warn(`[DriverNavDocs] Notice: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 export default router;
 
 
