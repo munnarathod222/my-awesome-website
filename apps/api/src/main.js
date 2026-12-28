@@ -7358,17 +7358,23 @@ if (staticPath) {
     etag: true,
     lastModified: true,
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
-        // PWA service worker & manifest -> Never cache so browser detects updates immediately
+      if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('.html') || filePath.endsWith('index.html')) {
+        // PWA service worker, manifest & HTML entrypoint -> NEVER cache at browser or Cloudflare Edge
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      } else if (filePath.endsWith('.html') || filePath.endsWith('index.html')) {
-        // HTML entrypoint -> Revalidate with ETag to ensure latest version is detected immediately with 304 if unchanged
-        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        res.setHeader('CDN-Cache-Control', 'no-store');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
       } else if (filePath.includes('/assets/docs/') || filePath.includes('\\assets\\docs\\')) {
         // Company Vault documents & verified certificates -> 30-day cache
         res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
-      } else if (/\.(js|css|woff2?|ttf|eot)$/i.test(filePath)) {
-        // Vite bundle chunks (content-hashed) -> 1 Year Immutable Cache (Cached by Cloudflare Edge & Browser)
+      } else if (/\.(js|css)$/i.test(filePath)) {
+        // JS & CSS bundles -> always revalidate so updated bundles never serve stale 1-year copies
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        res.setHeader('CDN-Cache-Control', 'no-store');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+      } else if (/\.(woff2?|ttf|eot)$/i.test(filePath)) {
+        // Fonts -> 1 Year Immutable Cache
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         res.setHeader('CDN-Cache-Control', 'public, max-age=31536000, immutable');
         res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=31536000, immutable');
@@ -7388,7 +7394,11 @@ if (staticPath) {
     if (req.path.startsWith('/hcgi/') || req.path.startsWith('/api/')) {
       return next();
     }
-    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.sendFile(path.join(staticPath, 'index.html'));
   });
 }
