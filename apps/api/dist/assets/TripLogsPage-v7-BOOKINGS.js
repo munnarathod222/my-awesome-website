@@ -1,3 +1,4 @@
+function __jbcProofBtn(lbl,fld,pbCli,tid,form,setForm){const fname=form&&form[fld]||"";const has=Boolean(fname);const onPick=async ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value="";if(!f||!tid)return;try{const fd=new FormData();fd.append(fld,f);const rec=await pbCli.collection("trip_logs").update(tid,fd,{$autoCancel:!1});setForm(p=>({...p,[fld]:rec[fld]||f.name,_rawRec:rec}));}catch(err){alert("Upload failed: "+(err&&err.message||err));}};const onView=()=>{if(!fname||!tid)return;const rec=form._rawRec||{id:tid,collectionId:"trip_logs",collectionName:"trip_logs"};let url="";try{url=pbCli.files.getURL(rec,fname);}catch{try{url=pbCli.files.getUrl(rec,fname);}catch{}}if(url)window.open(url,"_blank");else document.getElementById("jbc-pf-"+fld+"-"+tid)?.click();};return e.jsxs("div",{className:"flex items-center gap-1 shrink-0",children:[e.jsx("input",{id:"jbc-pf-"+fld+"-"+tid,type:"file",accept:"image/*,.pdf",className:"hidden",onChange:onPick}),e.jsx("button",{type:"button",title:has?"View "+lbl:"Upload "+lbl,onClick:()=>has?onView():document.getElementById("jbc-pf-"+fld+"-"+tid)?.click(),className:"h-9 w-9 rounded-md border flex items-center justify-center text-sm transition-colors "+(has?"bg-emerald-500/15 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/25":"bg-background border-border text-muted-foreground hover:text-foreground"),children:has?"✓":"📎"})]});}
 function jbcFilterActiveDrivers(list=[],curDriver=""){const cur=(curDriver||"").trim().toLowerCase();const bad=new Set(["terminated","abscond","left","archived","inactive"]);return(Array.isArray(list)?list:[]).filter(emp=>{if(!emp||emp.deleted_at)return!1;const st=String(emp.active_status||emp.status||"active").trim().toLowerCase();const name=String(emp.name||emp.full_name||"").trim().toLowerCase();if(cur&&name&&name===cur)return!0;if(bad.has(st)||emp.is_active===!1||emp.active===!1||emp.is_active===0||emp.active===0)return!1;const et=String(emp.employee_type||"").trim().toLowerCase();return!et||et==="driver"||et==="drivers";}).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));}
 
 import{matchDriverCorridorBadge as jbcMatchDriverCorridor,sortDriversByCorridor as jbcSortDriversByCorridor}from"./locationUtils-CJF9iFYv.js";
@@ -2822,7 +2823,7 @@ const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=
                   e.jsx("button",{type:"button",onClick:()=>x({...r,loading_paid_by:"company"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.loading_paid_by==="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Company"})
                 ]})
               ]}),
-              e.jsx(se,{id:"edit-loading_charges",type:"number",step:"0.01",value:r.loading_charges,onChange:m=>x({...r,loading_charges:m.target.value}),placeholder:"0",className:"bg-background h-9 text-xs font-mono"})
+              e.jsxs("div",{className:"flex items-center gap-1.5",children:[e.jsx(se,{id:"edit-loading_charges",type:"number",step:"0.01",value:r.loading_charges,onChange:m=>x({...r,loading_charges:m.target.value}),placeholder:"0",className:"bg-background h-9 text-xs font-mono"}),__jbcProofBtn("Loading Payment Screenshot","loading_payment_proof",D,s,r,x)]})
             ]}),
 
             // 8. Unloading Charges
@@ -2834,13 +2835,13 @@ const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=
                   e.jsx("button",{type:"button",onClick:()=>x({...r,unloading_paid_by:"company"}),className:`px-1.5 py-0.5 rounded transition-colors ${r.unloading_paid_by==="company"?"bg-primary text-primary-foreground font-bold":"text-muted-foreground hover:text-foreground"}`,children:"Company"})
                 ]})
               ]}),
-              e.jsx(se,{id:"edit-unloading_charges",type:"number",step:"0.01",value:r.unloading_charges,onChange:m=>x({...r,unloading_charges:m.target.value}),placeholder:"0",className:"bg-background h-9 text-xs font-mono"})
+              e.jsxs("div",{className:"flex items-center gap-1.5",children:[e.jsx(se,{id:"edit-unloading_charges",type:"number",step:"0.01",value:r.unloading_charges,onChange:m=>x({...r,unloading_charges:m.target.value}),placeholder:"0",className:"bg-background h-9 text-xs font-mono"}),__jbcProofBtn("Unloading Payment Screenshot","unloading_payment_proof",D,s,r,x)]})
             ]}),
 
             // 9. Broker Commission
             e.jsxs("div",{className:"space-y-1.5",children:[
               e.jsx(z,{htmlFor:"edit-broker_commission",className:"text-xs font-semibold",children:"Broker Commission (₹)"}),
-              e.jsx(se,{id:"edit-broker_commission",type:"number",step:"0.01",value:r.broker_commission,onChange:m=>x({...r,broker_commission:m.target.value}),placeholder:"0",className:"bg-background h-9 text-xs font-mono"})
+              e.jsxs("div",{className:"flex items-center gap-1.5",children:[e.jsx(se,{id:"edit-broker_commission",type:"number",step:"0.01",value:r.broker_commission,onChange:m=>x({...r,broker_commission:m.target.value}),placeholder:"0",className:"bg-background h-9 text-xs font-mono"}),__jbcProofBtn("Broker Commission Screenshot","broker_payment_proof",D,s,r,x)]})
             ]}),
 
             // 10. Munsiyana
