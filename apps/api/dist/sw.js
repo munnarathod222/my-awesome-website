@@ -1,5 +1,5 @@
 /* Jai Bhavani Cargo PWA Service Worker (Network-first pass-through) */
-const SW_VERSION = 'jbc-pwa-v1';
+const SW_VERSION = 'jbc-pwa-v2-20261228';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
