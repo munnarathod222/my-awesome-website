@@ -5147,6 +5147,51 @@ router.patch('/corridor-profile/:id', async (req, res) => {
   }
 });
 
+const NAV_DOC_ALLOWED_COLLECTIONS = new Set([
+  'vehicle_documents', 'truck_documents', 'trucks',
+  'employees', 'employee_documents', 'driver_documents',
+]);
+
+/**
+ * GET /api/driver/nav-doc-view?col=&id=&file=
+ * Streams an authorized truck/DL document inline (never forces download).
+ */
+router.get('/nav-doc-view', async (req, res) => {
+  try {
+    const col = String(req.query.col || '').trim();
+    const id = String(req.query.id || '').trim();
+    const file = String(req.query.file || '').trim();
+    if (!NAV_DOC_ALLOWED_COLLECTIONS.has(col) || !id || !file || file.includes('..') || file.includes('/')) {
+      return res.status(400).json({ success: false, error: 'Invalid document parameters.' });
+    }
+    const baseUrl = String(pb.baseUrl || pb.baseURL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+    const targetUrl = `${baseUrl}/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`;
+    const upstream = await fetch(targetUrl, {
+      headers: pb.authStore?.token ? { Authorization: pb.authStore.token } : {},
+    });
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ success: false, error: 'Document unavailable.' });
+    }
+    const lower = file.toLowerCase();
+    let contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+    if (lower.endsWith('.pdf')) contentType = 'application/pdf';
+    else if (lower.endsWith('.png')) contentType = 'image/png';
+    else if (lower.endsWith('.webp')) contentType = 'image/webp';
+    else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) contentType = 'image/jpeg';
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', 'inline; filename="view-only"');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(buf);
+  } catch (err) {
+    logger.warn(`[DriverNavDocView] Notice: ${err.message}`);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 /**
  * GET /api/driver/nav-docs
  * Safe read-only endpoint for Driver Nav Portal: returns ONLY the assigned
@@ -5160,15 +5205,18 @@ router.get('/nav-docs', async (req, res) => {
     const driverId = String(req.query.driver_id || '').trim();
     const driverName = String(req.query.driver_name || '').trim();
 
-    const pbFileUrl = (rec, fname) => {
-      if (!rec || !fname) return '';
-      if (typeof fname === 'string' && /^https?:\/\//i.test(fname)) return fname;
-      if (typeof fname === 'string' && fname.startsWith('data:')) return fname;
+    const makeInlineInfo = (rec, fname, fallbackCol = '') => {
+      if (!rec || !fname) return { url: '', is_pdf: false };
       const f = Array.isArray(fname) ? fname[0] : fname;
-      if (!f) return '';
-      if (/^https?:\/\//i.test(f) || f.startsWith('data:')) return f;
-      const col = rec.collectionId || rec.collectionName;
-      return col && rec.id ? `/hcgi/platform/api/files/${encodeURIComponent(col)}/${encodeURIComponent(rec.id)}/${encodeURIComponent(f)}` : '';
+      if (!f || typeof f !== 'string') return { url: '', is_pdf: false };
+      const isPdf = /\.pdf(\?|$)/i.test(f);
+      if (/^https?:\/\//i.test(f) || f.startsWith('data:')) return { url: f, is_pdf: isPdf };
+      const col = rec.collectionName || fallbackCol || rec.collectionId;
+      if (!col || !rec.id) return { url: '', is_pdf: isPdf };
+      return {
+        url: `/api/driver/nav-doc-view?col=${encodeURIComponent(col)}&id=${encodeURIComponent(rec.id)}&file=${encodeURIComponent(f)}`,
+        is_pdf: isPdf,
+      };
     };
 
     const getExpiryStatus = (expStr) => {
@@ -5200,15 +5248,16 @@ router.get('/nav-docs', async (req, res) => {
           $autoCancel: false,
         }).catch(() => []);
         for (const d of docs || []) {
-          const url = pbFileUrl(d, d.file || d.document_file || d.document_url || d.file_url || d.attachment || d.image);
-          if (!url) continue;
+          const info = makeInlineInfo(d, d.file || d.document_file || d.document_url || d.file_url || d.attachment || d.image, colName);
+          if (!info.url) continue;
           const exp = d.expiry_date || d.valid_until || '';
           truckDocs.push({
             id: d.id,
             title: d.document_type || d.doc_type || d.title || d.name || 'Vehicle Document',
             expiry_date: exp ? String(exp).slice(0, 10) : '',
             status: getExpiryStatus(exp),
-            url,
+            url: info.url,
+            is_pdf: info.is_pdf,
           });
         }
       }
@@ -5222,19 +5271,20 @@ router.get('/nav-docs', async (req, res) => {
       ];
       for (const [field, title, exp] of directFields) {
         if (!truck[field]) continue;
-        const url = pbFileUrl(truck, truck[field]);
-        if (!url) continue;
+        const info = makeInlineInfo(truck, truck[field], 'trucks');
+        if (!info.url) continue;
         truckDocs.push({
           id: `${truck.id}_${field}`,
           title,
           expiry_date: exp ? String(exp).slice(0, 10) : '',
           status: getExpiryStatus(exp),
-          url,
+          url: info.url,
+          is_pdf: info.is_pdf,
         });
       }
     }
 
-    // 2. Resolve Driver & Driving License ONLY (no PII)
+    // 2. Resolve Driver & Driving License ONLY (no PII) — check all direct fields + doc collections
     let driver = null;
     if (driverId) {
       driver = await pb.collection('employees').getOne(driverId, { $autoCancel: false }).catch(() => null);
@@ -5245,13 +5295,60 @@ router.get('/nav-docs', async (req, res) => {
       driver = (allEmps || []).find((emp) => String(emp.name || emp.full_name || '').trim().toLowerCase() === target) || null;
     }
 
+    let frontInfo = { url: '', is_pdf: false };
+    let backInfo = { url: '', is_pdf: false };
+    let dlExpiry = driver?.license_expiry ? String(driver.license_expiry).slice(0, 10) : '';
+    let dlNumber = driver?.license_number || '';
+
+    if (driver) {
+      const frontCandidates = [
+        driver.license_front, driver.license_file, driver.license_photo,
+        driver.dl_front, driver.dl_photo, driver.driving_license_front,
+        driver.driving_license, driver.driving_license_url,
+      ];
+      const backCandidates = [driver.license_back, driver.dl_back, driver.driving_license_back];
+      for (const fc of frontCandidates) {
+        if (!fc) continue;
+        const info = makeInlineInfo(driver, fc, 'employees');
+        if (info.url) { frontInfo = info; break; }
+      }
+      for (const bc of backCandidates) {
+        if (!bc) continue;
+        const info = makeInlineInfo(driver, bc, 'employees');
+        if (info.url) { backInfo = info; break; }
+      }
+
+      // Check employee_documents / driver_documents collections for DL if still missing
+      if (!frontInfo.url || !backInfo.url) {
+        for (const docCol of ['employee_documents', 'driver_documents']) {
+          const docs = await pb.collection(docCol).getFullList({
+            filter: `employee_id = "${driver.id}" || driver_id = "${driver.id}"`,
+            $autoCancel: false,
+          }).catch(() => []);
+          for (const d of docs || []) {
+            const label = String(d.document_type || d.doc_type || d.title || d.name || '').toLowerCase();
+            if (!/(license|licence|\bdl\b|driving)/.test(label)) continue;
+            const info = makeInlineInfo(d, d.file || d.document_file || d.front_file || d.document_url || d.file_url || d.image, docCol);
+            const bInfo = makeInlineInfo(d, d.back_file || d.file_back || '', docCol);
+            if (!frontInfo.url && info.url && !label.includes('back')) frontInfo = info;
+            else if (!backInfo.url && info.url && label.includes('back')) backInfo = info;
+            if (!backInfo.url && bInfo.url) backInfo = bInfo;
+            if (!dlExpiry && (d.expiry_date || d.valid_until)) dlExpiry = String(d.expiry_date || d.valid_until).slice(0, 10);
+            if (!dlNumber && d.document_number) dlNumber = d.document_number;
+          }
+        }
+      }
+    }
+
     const license = driver ? {
       name: driver.name || driver.full_name || '',
-      number: driver.license_number || '',
-      expiry_date: driver.license_expiry ? String(driver.license_expiry).slice(0, 10) : '',
-      status: getExpiryStatus(driver.license_expiry),
-      front_url: pbFileUrl(driver, driver.license_front || driver.license_file || driver.license_photo || ''),
-      back_url: pbFileUrl(driver, driver.license_back || ''),
+      number: dlNumber,
+      expiry_date: dlExpiry,
+      status: getExpiryStatus(dlExpiry),
+      front_url: frontInfo.url,
+      front_is_pdf: frontInfo.is_pdf,
+      back_url: backInfo.url,
+      back_is_pdf: backInfo.is_pdf,
     } : null;
 
     return res.json({

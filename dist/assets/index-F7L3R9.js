@@ -1,12 +1,133 @@
 
-/* __JBC_DRIVER_NAV_EXTRAS_V2__ */
+/* __JBC_DRIVER_NAV_EXTRAS_V3__ */
+function __jbcOpenProtectedViewer({title,url,isPdf,truckNo,driverName,closeLabel}){
+  if(!url)return;
+  const old=document.getElementById("jbc-protected-viewer-root");
+  if(old)old.remove();
+  const root=document.createElement("div");
+  root.id="jbc-protected-viewer-root";
+  root.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#020617;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif;";
+  root.oncontextmenu=ev=>{ev.preventDefault();return false;};
+
+  const style=document.createElement("style");
+  style.textContent="@media print{#jbc-protected-viewer-root{display:none!important;}}";
+  root.appendChild(style);
+
+  const prevOverflow=document.body.style.overflow;
+  document.body.style.overflow="hidden";
+
+  const hdr=document.createElement("div");
+  hdr.style.cssText="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#0f172a;border-bottom:1px solid #1e293b;gap:8px;flex-shrink:0;";
+  const hTitle=document.createElement("div");
+  hTitle.textContent="🔒 "+title+" (View Only)";
+  hTitle.style.cssText="color:#f8fafc;font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+  const closeBtn=document.createElement("button");
+  closeBtn.type="button";
+  closeBtn.textContent=closeLabel||"Close";
+  closeBtn.style.cssText="background:#334155;color:#fff;border:none;border-radius:10px;padding:7px 14px;font-weight:700;font-size:12px;cursor:pointer;flex-shrink:0;";
+  hdr.appendChild(hTitle);
+  hdr.appendChild(closeBtn);
+  root.appendChild(hdr);
+
+  const body=document.createElement("div");
+  body.style.cssText="position:relative;flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:10px;background:#020617;";
+
+  const contentWrap=document.createElement("div");
+  contentWrap.style.cssText="position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;transition:filter 0.15s;";
+  if(isPdf){
+    const ifr=document.createElement("iframe");
+    ifr.src=url+(url.includes("#")?"":"#toolbar=0&navpanes=0&scrollbar=1");
+    ifr.title=title;
+    ifr.style.cssText="width:100%;height:100%;min-height:75vh;border:none;border-radius:10px;background:#fff;";
+    contentWrap.appendChild(ifr);
+  }else{
+    const img=document.createElement("img");
+    img.src=url;
+    img.alt=title;
+    img.draggable=false;
+    img.oncontextmenu=ev=>{ev.preventDefault();return false;};
+    img.style.cssText="max-width:100%;max-height:82vh;object-fit:contain;border-radius:10px;pointer-events:none;-webkit-user-drag:none;";
+    contentWrap.appendChild(img);
+  }
+  body.appendChild(contentWrap);
+
+  // Diagonal dynamic watermark overlay
+  const nowStr=new Date().toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  const wmText=("JAI BHAVANI CARGO · "+(truckNo||"")+" · "+(driverName||"")+" · "+nowStr+" · VIEW ONLY").trim();
+  const wm=document.createElement("div");
+  wm.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:140px;overflow:hidden;opacity:0.22;";
+  for(let k=0;k<16;k++){
+    const span=document.createElement("div");
+    span.textContent=wmText;
+    span.style.cssText="transform:rotate(-28deg);color:#f8fafc;font-size:11px;font-weight:800;letter-spacing:0.06em;display:flex;align-items:center;justify-content:center;text-align:center;text-shadow:0 1px 2px #000;";
+    wm.appendChild(span);
+  }
+  body.appendChild(wm);
+  root.appendChild(body);
+
+  const onBlur=()=>{contentWrap.style.filter="blur(20px)";};
+  const onFocus=()=>{contentWrap.style.filter="none";};
+  const onVis=()=>{if(document.hidden)onBlur();else onFocus();};
+  window.addEventListener("blur",onBlur);
+  window.addEventListener("focus",onFocus);
+  document.addEventListener("visibilitychange",onVis);
+
+  const cleanup=()=>{
+    window.removeEventListener("blur",onBlur);
+    window.removeEventListener("focus",onFocus);
+    document.removeEventListener("visibilitychange",onVis);
+    document.body.style.overflow=prevOverflow;
+    root.remove();
+  };
+  closeBtn.onclick=cleanup;
+  document.body.appendChild(root);
+}
+
+function __jbcOpenListPortal({title,closeLabel,onBuildBody}){
+  const old=document.getElementById("jbc-docs-list-root");
+  if(old)old.remove();
+  const root=document.createElement("div");
+  root.id="jbc-docs-list-root";
+  root.style.cssText="position:fixed;inset:0;z-index:2147483646;background:rgba(2,6,23,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none;";
+  const prevOverflow=document.body.style.overflow;
+  document.body.style.overflow="hidden";
+
+  const card=document.createElement("div");
+  card.style.cssText="width:100%;max-width:440px;max-height:84vh;overflow-y:auto;background:#0f172a;border:1px solid #334155;border-radius:18px;padding:16px;box-shadow:0 25px 60px rgba(0,0,0,0.7);display:flex;flex-direction:column;gap:12px;";
+  card.onclick=ev=>ev.stopPropagation();
+
+  const hdr=document.createElement("div");
+  hdr.style.cssText="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1e293b;padding-bottom:10px;gap:8px;";
+  const h=document.createElement("div");
+  h.textContent=title;
+  h.style.cssText="color:#fff;font-weight:800;font-size:14px;";
+  const btn=document.createElement("button");
+  btn.type="button";
+  btn.textContent=closeLabel||"Close";
+  btn.style.cssText="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:9px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;";
+  hdr.appendChild(h);
+  hdr.appendChild(btn);
+  card.appendChild(hdr);
+
+  const container=document.createElement("div");
+  container.style.cssText="display:flex;flex-direction:column;gap:10px;";
+  onBuildBody(container);
+  card.appendChild(container);
+  root.appendChild(card);
+
+  const cleanup=()=>{document.body.style.overflow=prevOverflow;root.remove();};
+  btn.onclick=cleanup;
+  root.onclick=cleanup;
+  document.body.appendChild(root);
+}
+
 function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const I18N={
-    en:{title:"Driver Gate & Docs Assist",closed:"DOCK CLOSED",warn:"SUNDAY / HOURS WARNING",next:"Next Open",loading:"Loading Gate",unloading:"Unloading Dock",call:"Call Gate",wa:"WhatsApp",gateNotes:"Gate Entry Notes",check:"Pre-Trip Driver Checklist",c1:"LR / Invoice / E-Way Bill",c2:"Seal",c3:"Check Tyres",c4:"Check Lights",c5:"Check Engine Oil",contacts:"Dock Contacts",truckDocs:"Truck Docs",dlBtn:"Driving License",ready:"Ready",allClear:"All Clear ✓",viewDoc:"View",front:"Front",back:"Back",noDocs:"No truck documents uploaded yet.",noDl:"No Driving License uploaded yet.",close:"Close"},
-    hi:{title:"गेट और कागज़ात सहायक",closed:"गेट बंद है",warn:"रविवार / समय चेतावनी",next:"अगला खुला समय",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हाट्सऐप",gateNotes:"गेट प्रवेश निर्देश",check:"ड्राइवर चेकलिस्ट",c1:"एलआर / बिल / ई-वे बिल",c2:"सील चेक करें",c3:"टायर चेक करें",c4:"लाइट्स चेक करें",c5:"इंजन ऑयल चेक करें",contacts:"डॉक संपर्क",truckDocs:"ट्रक डॉक्यूमेंट्स",dlBtn:"ड्राइविंग लाइसेंस",ready:"तैयार",allClear:"सब ठीक ✓",viewDoc:"देखें",front:"आगे",back:"पीछे",noDocs:"अभी कोई ट्रक डॉक्यूमेंट अपलोड नहीं है।",noDl:"अभी ड्राइविंग लाइसेंस अपलोड नहीं है।",close:"बंद करें"},
-    te:{title:"గేట్ & డాక్యుమెంట్స్",closed:"గేట్ మూసి ఉంది",warn:"ఆదివారం / సమయ హెచ్చరిక",next:"తదుపరి ఓపెన్",loading:"లోడింగ్ గేట్",unloading:"అన్‌లోడింగ్ డాక్",call:"కాల్ గేట్",wa:"వాట్సాప్",gateNotes:"గేట్ సూచనలు",check:"డ్రైవర్ చెక్‌లిస్ట్",c1:"LR / బిల్ / E-Way బిల్",c2:"సీల్ చెక్ చేయండి",c3:"టైర్లు చెక్ చేయండి",c4:"లైట్లు చెక్ చేయండి",c5:"ఇంజిన్ ఆయిల్ చెక్ చేయండి",contacts:"డాక్ కాంటాక్ట్స్",truckDocs:"ట్రక్ డాక్యుమెంట్స్",dlBtn:"డ్రైవింగ్ లైసెన్స్",ready:"సిద్ధం",allClear:"అన్నీ ఓకే ✓",viewDoc:"చూడండి",front:"ముందు",back:"వెనుక",noDocs:"ట్రక్ డాక్యుమెంట్లు అప్‌లోడ్ కాలేదు.",noDl:"డ్రైవింగ్ లైసెన్స్ అప్‌లోడ్ కాలేదు.",close:"మూసివేయి"},
-    kn:{title:"ಗೇಟ್ ಮತ್ತು ದಾಖಲೆ ಸಹಾಯಕ",closed:"ಗೇಟ್ ಮುಚ್ಚಿದೆ",warn:"ಭಾನುವಾರ / ಸಮಯ ಎಚ್ಚರಿಕೆ",next:"ಮುಂದಿನ ತೆರೆದ ಸಮಯ",loading:"ಲೋಡಿಂಗ್ ಗೇಟ್",unloading:"ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",call:"ಕಾಲ್ ಗೇಟ್",wa:"ವಾಟ್ಸಾಪ್",gateNotes:"ಗೇಟ್ ಸೂಚನೆಗಳು",check:"ಡ್ರೈವರ್ ಚೆಕ್‌ಲಿಸ್ಟ್",c1:"LR / ಬಿಲ್ / E-Way ಬಿಲ್",c2:"ಸೀಲ್ ಪರಿಶೀಲಿಸಿ",c3:"ಟೈರ್ ಪರಿಶೀಲಿಸಿ",c4:"ಲೈಟ್ ಪರಿಶೀಲಿಸಿ",c5:"ಎಂಜಿನ್ ಆಯಿಲ್ ಪರಿಶೀಲಿಸಿ",contacts:"ಡಾಕ್ ಸಂಪರ್ಕ",truckDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು",dlBtn:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್",ready:"ಸಿದ್ಧ",allClear:"ಎಲ್ಲಾ ಸರಿ ✓",viewDoc:"ನೋಡಿ",front:"ಮುಂದೆ",back:"ಹಿಂದೆ",noDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",noDl:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",close:"ಮುಚ್ಚಿ"},
-    mr:{title:"गेट आणि कागदपत्रे सहाय्यक",closed:"गेट बंद आहे",warn:"रविवार / वेळ चेतावणी",next:"पुढील उघडण्याची वेळ",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हॉट्सअॅप",gateNotes:"गेट प्रवेश सूचना",check:"ड्रायव्हर चेकलिस्ट",c1:"LR / बिल / ई-वे बिल",c2:"सील तपासा",c3:"टायर्स तपासा",c4:"लाइट्स तपासा",c5:"इंजिन ऑईल तपासा",contacts:"डॉक संपर्क",truckDocs:"ट्रक कागदपत्रे",dlBtn:"ड्रायव्हिंग लायसन्स",ready:"तयार",allClear:"सर्व ठीक ✓",viewDoc:"पहा",front:"समोर",back:"मागे",noDocs:"ट्रक कागदपत्रे अपलोड केलेली नाहीत.",noDl:"ड्रायव्हिंग लायसन्स अपलोड केलेले नाही.",close:"बंद करा"}
+    en:{title:"Driver Gate & Docs Assist",closed:"DOCK CLOSED",warn:"SUNDAY / HOURS WARNING",next:"Next Open",loading:"Loading Gate",unloading:"Unloading Dock",call:"Call Gate",wa:"WhatsApp",gateNotes:"Gate Entry Notes",check:"Pre-Trip Driver Checklist",c1:"LR / Invoice / E-Way Bill",c2:"Seal",c3:"Check Tyres",c4:"Check Lights",c5:"Check Engine Oil",contacts:"Dock Contacts",truckDocs:"Truck Docs",dlBtn:"Driving License",ready:"Ready",allClear:"All Clear ✓",viewDoc:"View",front:"Front",back:"Back",noDocs:"No truck documents uploaded yet.",noDl:"No Driving License image uploaded yet.",close:"Close"},
+    hi:{title:"गेट और कागज़ात सहायक",closed:"गेट बंद है",warn:"रविवार / समय चेतावनी",next:"अगला खुला समय",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हाट्सऐप",gateNotes:"गेट प्रवेश निर्देश",check:"ड्राइवर चेकलिस्ट",c1:"एलआर / बिल / ई-वे बिल",c2:"सील चेक करें",c3:"टायर चेक करें",c4:"लाइट्स चेक करें",c5:"इंजन ऑयल चेक करें",contacts:"डॉक संपर्क",truckDocs:"ट्रक डॉक्यूमेंट्स",dlBtn:"ड्राइविंग लाइसेंस",ready:"तैयार",allClear:"सब ठीक ✓",viewDoc:"देखें",front:"आगे",back:"पीछे",noDocs:"अभी कोई ट्रक डॉक्यूमेंट अपलोड नहीं है।",noDl:"ड्राइविंग लाइसेंस फोटो अभी अपलोड नहीं है।",close:"बंद करें"},
+    te:{title:"గేట్ & డాక్యుమెంట్స్",closed:"గేట్ మూసి ఉంది",warn:"ఆదివారం / సమయ హెచ్చరిక",next:"తదుపరి ఓపెన్",loading:"లోడింగ్ గేట్",unloading:"అన్‌లోడింగ్ డాక్",call:"కాల్ గేట్",wa:"వాట్సాప్",gateNotes:"గేట్ సూచనలు",check:"డ్రైవర్ చెక్‌లిస్ట్",c1:"LR / బిల్ / E-Way బిల్",c2:"సీల్ చెక్ చేయండి",c3:"టైర్లు చెక్ చేయండి",c4:"లైట్లు చెక్ చేయండి",c5:"ఇంజిన్ ఆయిల్ చెక్ చేయండి",contacts:"డాక్ కాంటాక్ట్స్",truckDocs:"ట్రక్ డాక్యుమెంట్స్",dlBtn:"డ్రైవింగ్ లైసెన్స్",ready:"సిద్ధం",allClear:"అన్నీ ఓకే ✓",viewDoc:"చూడండి",front:"ముందు",back:"వెనుక",noDocs:"ట్రక్ డాక్యుమెంట్లు అప్‌లోడ్ కాలేదు.",noDl:"డ్రైవింగ్ లైసెన్స్ ఫోటో అప్‌లోడ్ కాలేదు.",close:"మూసివేయి"},
+    kn:{title:"ಗೇಟ್ ಮತ್ತು ದಾಖಲೆ ಸಹಾಯಕ",closed:"ಗೇಟ್ ಮುಚ್ಚಿದೆ",warn:"ಭಾನುವಾರ / ಸಮಯ ಎಚ್ಚರಿಕೆ",next:"ಮುಂದಿನ ತೆರೆದ ಸಮಯ",loading:"ಲೋಡಿಂಗ್ ಗೇಟ್",unloading:"ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",call:"ಕಾಲ್ ಗೇಟ್",wa:"ವಾಟ್ಸಾಪ್",gateNotes:"ಗೇಟ್ ಸೂಚನೆಗಳು",check:"ಡ್ರೈವರ್ ಚೆಕ್‌ಲಿಸ್ಟ್",c1:"LR / ಬಿಲ್ / E-Way ಬಿಲ್",c2:"ಸೀಲ್ ಪರಿಶೀಲಿಸಿ",c3:"ಟೈರ್ ಪರಿಶೀಲಿಸಿ",c4:"ಲೈಟ್ ಪರಿಶೀಲಿಸಿ",c5:"ಎಂಜಿನ್ ಆಯಿಲ್ ಪರಿಶೀಲಿಸಿ",contacts:"ಡಾಕ್ ಸಂಪರ್ಕ",truckDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು",dlBtn:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್",ready:"ಸಿದ್ಧ",allClear:"ಎಲ್ಲಾ ಸರಿ ✓",viewDoc:"ನೋಡಿ",front:"ಮುಂದೆ",back:"ಹಿಂದೆ",noDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",noDl:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",close:"ಮುಚ್ಚಿ"},
+    mr:{title:"गेट आणि कागदपत्रे सहाय्यक",closed:"गेट बंद आहे",warn:"रविवार / वेळ चेतावणी",next:"पुढील उघडण्याची वेळ",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हॉट्सअॅप",gateNotes:"गेट प्रवेश सूचना",check:"ड्रायव्हर चेकलिस्ट",c1:"LR / बिल / ई-वे बिल",c2:"सील तपासा",c3:"टायर्स तपासा",c4:"लाइट्स तपासा",c5:"इंजिन ऑईल तपासा",contacts:"डॉक संपर्क",truckDocs:"ट्रक कागदपत्रे",dlBtn:"ड्रायव्हिंग लायसन्स",ready:"तयार",allClear:"सर्व ठीक ✓",viewDoc:"पहा",front:"समोर",back:"मागे",noDocs:"ट्रक कागदपत्रे अपलोड केलेली नाहीत.",noDl:"ड्रायव्हिंग लायसन्स फोटो अपलोड केलेला नाही.",close:"बंद करा"}
   };
   const LANGS=[["en","EN"],["hi","हिन्दी"],["te","తెలుగు"],["kn","ಕನ್ನಡ"],["mr","मराठी"]];
   const [lang,setLang]=de.useState(()=>{try{return localStorage.getItem("jbc_driver_lang")||"en";}catch{return"en";}});
@@ -14,7 +135,6 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const [oContacts,setOContacts]=de.useState([]);
   const [dContacts,setDContacts]=de.useState([]);
   const [navDocs,setNavDocs]=de.useState({truck_docs:[],license:null});
-  const [docModal,setDocModal]=de.useState("");
   const tKey=(trip&&trip.id)||"default";
   const [checks,setChecks]=de.useState(()=>{try{return JSON.parse(localStorage.getItem("jbc_drv_chk5_"+tKey)||"{}")||{};}catch{return{};}});
   const T=I18N[lang]||I18N.en;
@@ -22,7 +142,7 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const toggleChk=k=>{setChecks(prev=>{const nxt={...prev,[k]:!prev[k]};try{localStorage.setItem("jbc_drv_chk5_"+tKey,JSON.stringify(nxt));}catch{}return nxt;});};
   const __jbcFullPageTranslate={
     hi:{"TRIP / LR ID":"ट्रिप / एलआर आईडी","ASSIGNED DRIVER":"नियुक्त ड्राइवर","TARGET ETA":"पहुंचने का समय (ETA)","PICKUP TIME":"पिकअप समय","CONTAINER SEAL #":"कंटेनर सील #","LOADING HUB HOURS":"लोडिंग हब समय","DELIVERY HUB HOURS":"डिलीवरी हब समय","Loading Hub Hours":"लोडिंग हब समय","Delivery Hub Hours":"डिलीवरी हब समय","DISPATCHER / CONTROL ROOM SUPPORT":"डिस्पैचर / कंट्रोल रूम सहायता","WhatsApp":"व्हाट्सऐप","Call":"कॉल","GPS Turn-by-Turn Directions":"जीपीएस टर्न-बाय-टर्न दिशा","START FULL ROUTE NAVIGATION":"पूरा रूट नेविगेशन शुरू करें","Opens Google Maps app with live voice-guided GPS directions":"लाइव वॉयस जीपीएस के साथ Google Maps खुलेगा","Route Docks & Drop Points":"रूट डॉक और ड्रॉप पॉइंट","STOP 1: LOADING DOCK GATE":"स्टॉप 1: लोडिंग डॉक गेट","STOP 2: FINAL UNLOADING DOCK":"स्टॉप 2: अंतिम अनलोडिंग डॉक","Navigate to Loading Gate":"लोडिंग गेट नेविगेट करें","Navigate to Delivery Dock":"डिलीवरी डॉक नेविगेट करें","Navigate Gate":"गेट नेविगेट करें","Call Supervisor":"सुपरवाइजर कॉल","Copy GPS":"जीपीएस कॉपी"},
-    te:{"TRIP / LR ID":"ట్రిప్ / LR ఐడి","ASSIGNED DRIVER":"డ్రైవర్","TARGET ETA":"చేరుకునే సమయం (ETA)","PICKUP TIME":"పికప్ సమయం","CONTAINER SEAL #":"కంటైనర్ సీల్ #","LOADING HUB HOURS":"లోడింగ్ హబ్ వేళలు","DELIVERY HUB HOURS":"డెలివరీ హబ్ వేళలు","Loading Hub Hours":"లోడింగ్ హబ్ వేళలు","Delivery Hub Hours":"డెలివరీ హబ్ వేళలు","DISPATCHER / CONTROL ROOM SUPPORT":"కంట్రోల్ రూమ్ సపోర్ట్","WhatsApp":"వాట్సాప్","Call":"కాల్","GPS Turn-by-Turn Directions":"GPS మార్గదర్శకత్వం","START FULL ROUTE NAVIGATION":"పూర్తి రూట్ నావిగేషన్ ప్రారంభించండి","Opens Google Maps app with live voice-guided GPS directions":"వాయిస్ GPS తో Google Maps ఓపెన్ అవుతుంది","Route Docks & Drop Points":"రూట్ డాక్స్ & డ్రాప్ పాయిಂట్స్","STOP 1: LOADING DOCK GATE":"స్టాప్ 1: లోడింగ్ డాక్ గేట్","STOP 2: FINAL UNLOADING DOCK":"స్టాప్ 2: చివరి అన్‌లోడింగ్ డాక్","Navigate to Loading Gate":"లోడింగ్ గేట్ నావిగేట్","Navigate to Delivery Dock":"డెలివరీ డాక్ నావిగేట్","Navigate Gate":"గేట్ నావిగేట్","Call Supervisor":"సూపర్‌వైజర్ కాల్","Copy GPS":"GPS కాపీ"},
+    te:{"TRIP / LR ID":"ట్రిప్ / LR ఐడి","ASSIGNED DRIVER":"డ్రైవర్","TARGET ETA":"చేరుకునే సమయం (ETA)","PICKUP TIME":"పికప్ సమయం","CONTAINER SEAL #":"కంటైనర్ సీల్ #","LOADING HUB HOURS":"లోడింగ్ హబ్ వేళలు","DELIVERY HUB HOURS":"డెలివరీ హబ్ వేళలు","Loading Hub Hours":"లోడింగ్ హబ్ వేళలు","Delivery Hub Hours":"డెలివరీ హబ్ వేళలు","DISPATCHER / CONTROL ROOM SUPPORT":"కంట్రోల్ రూమ్ సపోర్ట్","WhatsApp":"వాట్సాప్","Call":"కాల్","GPS Turn-by-Turn Directions":"GPS మార్గదర్శకత్వం","START FULL ROUTE NAVIGATION":"పూర్తి రూట్ నావిగేషన్ ప్రారంభించండి","Opens Google Maps app with live voice-guided GPS directions":"వాయిస్ GPS తో Google Maps ఓపెన్ అవుతుంది","Route Docks & Drop Points":"రూట్ డాక్స్ & డ్రాప్ పాయింట్స్","STOP 1: LOADING DOCK GATE":"స్టాప్ 1: లోడింగ్ డాక్ గేట్","STOP 2: FINAL UNLOADING DOCK":"స్టాప్ 2: చివరి అన్‌లోడింగ్ డాక్","Navigate to Loading Gate":"లోడింగ్ గేట్ నావిగేట్","Navigate to Delivery Dock":"డెలివరీ డాక్ నావిగేట్","Navigate Gate":"గేట్ నావిగేట్","Call Supervisor":"సూపర్‌వైజర్ కాల్","Copy GPS":"GPS కాపీ"},
     kn:{"TRIP / LR ID":"ಟ್ರಿಪ್ / LR ಐಡಿ","ASSIGNED DRIVER":"ನಿಯೋಜಿತ ಡ್ರೈವರ್","TARGET ETA":"ತಲುಪುವ ಸಮಯ (ETA)","PICKUP TIME":"ಪಿಕಪ್ ಸಮಯ","CONTAINER SEAL #":"ಕಂಟೇನರ್ ಸೀಲ್ #","LOADING HUB HOURS":"ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ","DELIVERY HUB HOURS":"ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ","Loading Hub Hours":"ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ","Delivery Hub Hours":"ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ","DISPATCHER / CONTROL ROOM SUPPORT":"ಕಂಟ್ರೋಲ್ ರೂಮ್ ಸಹಾಯ","WhatsApp":"ವಾಟ್ಸಾಪ್","Call":"ಕಾಲ್","GPS Turn-by-Turn Directions":"GPS ಮಾರ್ಗದರ್ಶನ","START FULL ROUTE NAVIGATION":"ಪೂರ್ಣ ರೂಟ್ ನ್ಯಾವಿಗೇಷನ್ ಪ್ರಾರಂಭಿಸಿ","Opens Google Maps app with live voice-guided GPS directions":"ವಾಯ್ಸ್ GPS ಜೊತೆ Google Maps ತೆರೆಯುತ್ತದೆ","Route Docks & Drop Points":"ರೂಟ್ ಡಾಕ್ಸ್ ಮತ್ತು ಡ್ರಾಪ್ ಪಾಯಿಂಟ್ಸ್","STOP 1: LOADING DOCK GATE":"ಸ್ಟಾಪ್ 1: ಲೋಡಿಂಗ್ ಡಾಕ್ ಗೇಟ್","STOP 2: FINAL UNLOADING DOCK":"ಸ್ಟಾಪ್ 2: ಅಂತಿಮ ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್","Navigate to Loading Gate":"ಲೋಡಿಂಗ್ ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್","Navigate to Delivery Dock":"ಡೆಲಿವರಿ ಡಾಕ್ ನ್ಯಾವಿಗೇಟ್","Navigate Gate":"ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್","Call Supervisor":"ಸೂಪರ್‌ವೈಸರ್ ಕಾಲ್","Copy GPS":"GPS ಕಾಪಿ"},
     mr:{"TRIP / LR ID":"ट्रिप / LR आयडी","ASSIGNED DRIVER":"नियुक्त ड्रायव्हर","TARGET ETA":"पोहोचण्याची वेळ (ETA)","PICKUP TIME":"पिकअप वेळ","CONTAINER SEAL #":"कंटेनर सील #","LOADING HUB HOURS":"लोडिंग हब वेळ","DELIVERY HUB HOURS":"डिलिव्हरी हब वेळ","Loading Hub Hours":"लोडिंग हब वेळ","Delivery Hub Hours":"डिलिव्हरी हब वेळ","DISPATCHER / CONTROL ROOM SUPPORT":"कंट्रोल रूम मदत","WhatsApp":"व्हॉट्सअॅप","Call":"कॉल","GPS Turn-by-Turn Directions":"GPS मार्गदर्शन","START FULL ROUTE NAVIGATION":"पूर्ण रूट नेव्हिगेशन सुरू करा","Opens Google Maps app with live voice-guided GPS directions":"व्हॉईस GPS सह Google Maps उघडेल","Route Docks & Drop Points":"रूट डॉक आणि ड्रॉप पॉइंट्स","STOP 1: LOADING DOCK GATE":"स्टॉप 1: लोडिंग डॉक गेट","STOP 2: FINAL UNLOADING DOCK":"स्टॉप 2: अंतिम अनलोडिंग डॉक","Navigate to Loading Gate":"लोडिंग गेट नेव्हिगेट करा","Navigate to Delivery Dock":"डिलिव्हरी डॉक नेव्हिगेट करा","Navigate Gate":"गेट नेव्हिगेट करा","Call Supervisor":"सुपरवायझर कॉल","Copy GPS":"GPS कॉपी"}
   };
@@ -68,6 +188,100 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
     }
     return()=>{dead=true;};
   },[trip&&trip.id,oPin&&oPin.id,dPin&&dPin.id]);
+
+  const truckNo=(trip&&trip.truck_number)||"";
+  const driverNm=(navDocs.license&&navDocs.license.name)||(trip&&trip.driver_name)||"";
+  const tDocs=navDocs.truck_docs||[];
+  const lic=navDocs.license;
+
+  const openTruckDocsPortal=()=>{
+    __jbcOpenListPortal({
+      title:"📄 "+T.truckDocs+" — "+truckNo,
+      closeLabel:T.close,
+      onBuildBody:container=>{
+        if(tDocs.length===0){
+          const empty=document.createElement("div");
+          empty.textContent=T.noDocs;
+          empty.style.cssText="color:#94a3b8;font-size:12px;text-align:center;padding:24px 0;";
+          container.appendChild(empty);
+          return;
+        }
+        tDocs.forEach(d=>{
+          const row=document.createElement("div");
+          row.style.cssText="padding:12px;border-radius:12px;background:#020617;border:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:10px;";
+          const left=document.createElement("div");
+          left.style.cssText="min-width:0;";
+          const ttl=document.createElement("div");
+          ttl.textContent=d.title;
+          ttl.style.cssText="color:#fff;font-size:13px;font-weight:700;";
+          const meta=document.createElement("div");
+          meta.style.cssText="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;";
+          const bdg=document.createElement("span");
+          bdg.textContent=d.status;
+          const bClr=d.status==="EXPIRED"?"background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;":d.status==="EXPIRING_SOON"?"background:#78350f;color:#fde68a;border:1px solid #f59e0b;":"background:#064e3b;color:#a7f3d0;border:1px solid #10b981;";
+          bdg.style.cssText="font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;"+bClr;
+          meta.appendChild(bdg);
+          if(d.expiry_date){
+            const exp=document.createElement("span");
+            exp.textContent="Exp: "+d.expiry_date;
+            exp.style.cssText="font-size:10px;color:#94a3b8;font-family:monospace;";
+            meta.appendChild(exp);
+          }
+          left.appendChild(ttl);
+          left.appendChild(meta);
+          const vBtn=document.createElement("button");
+          vBtn.type="button";
+          vBtn.textContent="🔒 "+T.viewDoc;
+          vBtn.style.cssText="background:#0284c7;color:#fff;border:none;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;";
+          vBtn.onclick=()=>__jbcOpenProtectedViewer({title:d.title,url:d.url,isPdf:Boolean(d.is_pdf)||/.pdf/i.test(d.url),truckNo,driverName:driverNm,closeLabel:T.close});
+          row.appendChild(left);
+          row.appendChild(vBtn);
+          container.appendChild(row);
+        });
+      }
+    });
+  };
+
+  const openDlPortal=()=>{
+    __jbcOpenListPortal({
+      title:"🪪 "+T.dlBtn+" — "+driverNm,
+      closeLabel:T.close,
+      onBuildBody:container=>{
+        const infoCard=document.createElement("div");
+        infoCard.style.cssText="padding:12px;border-radius:12px;background:#020617;border:1px solid #1e293b;display:flex;justify-content:space-between;gap:10px;";
+        const l1=document.createElement("div");
+        const l1t=document.createElement("div");l1t.textContent="DL NUMBER";l1t.style.cssText="font-size:9px;color:#94a3b8;font-weight:700;";
+        const l1v=document.createElement("div");l1v.textContent=(lic&&lic.number)||"—";l1v.style.cssText="font-family:monospace;font-size:13px;font-weight:800;color:#fff;margin-top:2px;";
+        l1.appendChild(l1t);l1.appendChild(l1v);infoCard.appendChild(l1);
+        if(lic&&lic.expiry_date){
+          const l2=document.createElement("div");l2.style.textAlign="right";
+          const l2t=document.createElement("div");l2t.textContent="EXPIRY";l2t.style.cssText="font-size:9px;color:#94a3b8;font-weight:700;";
+          const l2v=document.createElement("div");l2v.textContent=lic.expiry_date;l2v.style.cssText="font-family:monospace;font-size:13px;font-weight:800;color:#6ee7b7;margin-top:2px;";
+          l2.appendChild(l2t);l2.appendChild(l2v);infoCard.appendChild(l2);
+        }
+        container.appendChild(infoCard);
+
+        const mkSide=(label,url,isPdf)=>{
+          const row=document.createElement("div");
+          row.style.cssText="padding:12px;border-radius:12px;background:#020617;border:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;";
+          const nm=document.createElement("div");nm.textContent=T.dlBtn+" — "+label;nm.style.cssText="color:#fff;font-size:13px;font-weight:700;";
+          const vb=document.createElement("button");vb.type="button";vb.textContent="🔒 "+T.viewDoc;
+          vb.style.cssText="background:#059669;color:#fff;border:none;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;";
+          vb.onclick=()=>__jbcOpenProtectedViewer({title:T.dlBtn+" ("+label+")",url,isPdf:Boolean(isPdf),truckNo,driverName:driverNm,closeLabel:T.close});
+          row.appendChild(nm);row.appendChild(vb);container.appendChild(row);
+        };
+        if(lic&&lic.front_url)mkSide(T.front,lic.front_url,lic.front_is_pdf);
+        if(lic&&lic.back_url)mkSide(T.back,lic.back_url,lic.back_is_pdf);
+        if(!lic||(!lic.front_url&&!lic.back_url)){
+          const empty=document.createElement("div");
+          empty.textContent=T.noDl;
+          empty.style.cssText="color:#fbbf24;font-size:12px;text-align:center;padding:16px 8px;border:1px dashed #78350f;border-radius:12px;";
+          container.appendChild(empty);
+        }
+      }
+    });
+  };
+
   const alerts=[];
   if(closure&&closure.loading&&closure.loading.status!=="OPEN")alerts.push({...closure.loading,lbl:T.loading});
   if(closure&&closure.unloading&&closure.unloading.status!=="OPEN")alerts.push({...closure.unloading,lbl:T.unloading});
@@ -75,7 +289,7 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
     const primary=(list&&list[0])||((pinObj&&pinObj.contact_phone)?{contact_person:pinObj.contact_name||lbl,designation:"",phone_number:pinObj.contact_phone}:null);
     if(!primary||!primary.phone_number)return null;
     const ph=String(primary.phone_number).replace(/[^0-9]/g,"").slice(-10);
-    const waText=encodeURIComponent("Namaste, Truck "+((trip&&trip.truck_number)||"")+" ("+((trip&&(trip.trip_id||trip.lr_number))||"")+") is on the way for "+lbl+".");
+    const waText=encodeURIComponent("Namaste, Truck "+truckNo+" ("+((trip&&(trip.trip_id||trip.lr_number))||"")+") is on the way for "+lbl+".");
     return e.jsxs("div",{className:"p-2.5 rounded-xl border "+colorCls+" flex flex-wrap items-center justify-between gap-2",children:[
       e.jsxs("div",{className:"min-w-0",children:[
         e.jsx("div",{className:"text-[9px] font-extrabold uppercase tracking-wider opacity-80",children:lbl+" · "+T.contacts}),
@@ -93,19 +307,17 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const chkItems=[["c1",T.c1],["c2",T.c2],["c3",T.c3],["c4",T.c4],["c5",T.c5]];
   const doneCount=chkItems.filter(([k])=>Boolean(checks[k])).length;
   const statusClr=st=>st==="EXPIRED"?"bg-rose-500/20 text-rose-300 border-rose-500/40":st==="EXPIRING_SOON"?"bg-amber-500/20 text-amber-300 border-amber-500/40":"bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-  const lic=navDocs.license;
-  const tDocs=navDocs.truck_docs||[];
   return e.jsxs("div",{className:"p-3.5 bg-slate-950/90 border-b border-slate-800 space-y-2.5",children:[
     e.jsxs("div",{className:"flex flex-wrap items-center justify-between gap-2",children:[
       e.jsx("span",{className:"text-[10px] font-extrabold uppercase tracking-wider text-sky-400",children:"🧭 "+T.title}),
       e.jsx("div",{className:"flex flex-wrap gap-1",children:LANGS.map(([code,name])=>e.jsx("button",{type:"button",onClick:()=>pickLang(code),className:"px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors "+(lang===code?"bg-sky-500 text-slate-950 border-sky-400":"bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500"),children:name},code))})
     ]}),
     e.jsxs("div",{className:"grid grid-cols-2 gap-2",children:[
-      e.jsxs("button",{type:"button",onClick:()=>setDocModal("truck"),className:"py-2.5 px-3 rounded-xl bg-slate-900 border border-sky-500/40 hover:bg-sky-500/10 text-sky-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors",children:[
+      e.jsxs("button",{type:"button",onClick:openTruckDocsPortal,className:"py-2.5 px-3 rounded-xl bg-slate-900 border border-sky-500/40 hover:bg-sky-500/10 text-sky-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors",children:[
         e.jsx("span",{children:"📄 "+T.truckDocs}),
         e.jsx("span",{className:"px-1.5 py-0.5 rounded-full text-[10px] bg-sky-500/20 text-sky-200 font-mono",children:tDocs.length})
       ]}),
-      e.jsxs("button",{type:"button",onClick:()=>setDocModal("dl"),className:"py-2.5 px-3 rounded-xl bg-slate-900 border border-emerald-500/40 hover:bg-emerald-500/10 text-emerald-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors",children:[
+      e.jsxs("button",{type:"button",onClick:openDlPortal,className:"py-2.5 px-3 rounded-xl bg-slate-900 border border-emerald-500/40 hover:bg-emerald-500/10 text-emerald-300 text-xs font-extrabold flex items-center justify-between gap-2 transition-colors",children:[
         e.jsx("span",{children:"🪪 "+T.dlBtn}),
         lic&&lic.status&&e.jsx("span",{className:"px-1.5 py-0.5 rounded-full text-[9px] border "+statusClr(lic.status),children:lic.status==="VALID"?"OK":lic.status})
       ]})
@@ -129,32 +341,7 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
         e.jsx("span",{className:"px-2 py-0.5 rounded-full text-[9px] font-extrabold "+(doneCount===5?"bg-emerald-500/20 text-emerald-300 border border-emerald-500/40":"bg-slate-800 text-slate-300"),children:doneCount===5?T.allClear:(doneCount+" / 5 "+T.ready)})
       ]}),
       e.jsx("div",{className:"flex flex-wrap gap-1.5",children:chkItems.map(([k,lbl])=>e.jsxs("button",{type:"button",onClick:()=>toggleChk(k),className:"px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors "+(checks[k]?"bg-emerald-500/20 border-emerald-500/50 text-emerald-300":"bg-slate-900 border-slate-700 text-slate-300"),children:[checks[k]?"☑ ":"☐ ",lbl]},k))})
-    ]}),
-    docModal&&e.jsx("div",{className:"fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4",onClick:()=>setDocModal(""),children:
-      e.jsxs("div",{className:"w-full max-w-md bg-slate-950 border border-slate-700 rounded-2xl p-4 space-y-3 max-h-[85vh] overflow-y-auto shadow-2xl",onClick:ev=>ev.stopPropagation(),children:[
-        e.jsxs("div",{className:"flex items-center justify-between border-b border-slate-800 pb-2.5",children:[
-          e.jsx("h3",{className:"text-sm font-extrabold text-white",children:docModal==="truck"?"📄 "+T.truckDocs+" — "+((trip&&trip.truck_number)||""):"🪪 "+T.dlBtn+" — "+((lic&&lic.name)||(trip&&trip.driver_name)||"")}),
-          e.jsx("button",{type:"button",onClick:()=>setDocModal(""),className:"px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold",children:T.close})
-        ]}),
-        docModal==="truck"?(tDocs.length===0?e.jsx("div",{className:"text-xs text-slate-400 text-center py-8",children:T.noDocs}):e.jsx("div",{className:"space-y-2",children:tDocs.map((d,idx)=>e.jsxs("div",{className:"p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2",children:[
-          e.jsxs("div",{className:"min-w-0",children:[
-            e.jsx("div",{className:"text-xs font-bold text-white truncate",children:d.title}),
-            e.jsxs("div",{className:"flex items-center gap-1.5 mt-1",children:[
-              e.jsx("span",{className:"px-1.5 py-0.5 rounded text-[9px] font-bold border "+statusClr(d.status),children:d.status}),
-              d.expiry_date&&e.jsx("span",{className:"text-[10px] font-mono text-slate-400",children:"Exp: "+d.expiry_date})
-            ]})
-          ]}),
-          e.jsx("a",{href:d.url,target:"_blank",rel:"noopener noreferrer",className:"px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0",children:T.viewDoc})
-        ]},d.id||idx))})):(lic&&(lic.front_url||lic.back_url||lic.number)?e.jsxs("div",{className:"space-y-3",children:[
-          e.jsxs("div",{className:"p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs",children:[
-            e.jsxs("div",{children:[e.jsx("div",{className:"text-[10px] text-slate-400 uppercase font-bold",children:"DL Number"}),e.jsx("div",{className:"font-mono font-bold text-white",children:lic.number||"—"})]}),
-            lic.expiry_date&&e.jsxs("div",{className:"text-right",children:[e.jsx("div",{className:"text-[10px] text-slate-400 uppercase font-bold",children:"Expiry"}),e.jsx("div",{className:"font-mono font-bold text-emerald-300",children:lic.expiry_date})]})
-          ]}),
-          lic.front_url&&e.jsxs("div",{className:"space-y-1",children:[e.jsx("div",{className:"text-[10px] font-bold text-slate-400 uppercase",children:T.front}),e.jsx("a",{href:lic.front_url,target:"_blank",rel:"noopener noreferrer",children:e.jsx("img",{src:lic.front_url,alt:"DL Front",className:"w-full rounded-xl border border-slate-700 object-contain max-h-56 bg-black"})})]}),
-          lic.back_url&&e.jsxs("div",{className:"space-y-1",children:[e.jsx("div",{className:"text-[10px] font-bold text-slate-400 uppercase",children:T.back}),e.jsx("a",{href:lic.back_url,target:"_blank",rel:"noopener noreferrer",children:e.jsx("img",{src:lic.back_url,alt:"DL Back",className:"w-full rounded-xl border border-slate-700 object-contain max-h-56 bg-black"})})]})
-        ]}):e.jsx("div",{className:"text-xs text-slate-400 text-center py-8",children:T.noDl}))
-      ]})
-    })
+    ]})
   ]});
 }
 window.Helmet=window.Helmet||function(){return null;};import{matchCorridor as jbcMatchCorridor,getCorridorVehicleRates as jbcGetCorridorRates,mapVehicleNameToTierId as jbcMapVehicleTier}from"./RoutePricingBrain.js?v=20261216_brain1";
