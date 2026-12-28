@@ -5161,16 +5161,25 @@ router.get('/nav-doc-view', async (req, res) => {
     const col = String(req.query.col || '').trim();
     const id = String(req.query.id || '').trim();
     const file = String(req.query.file || '').trim();
-    if (!NAV_DOC_ALLOWED_COLLECTIONS.has(col) || !id || !file || file.includes('..') || file.includes('/')) {
+    const isAllowed = NAV_DOC_ALLOWED_COLLECTIONS.has(col) || /^pbc_\d+$/.test(col);
+    if (!isAllowed || !id || !file || file.includes('..') || file.includes('/')) {
       return res.status(400).json({ success: false, error: 'Invalid document parameters.' });
     }
-    const baseUrl = String(pb.baseUrl || pb.baseURL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
-    const targetUrl = `${baseUrl}/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`;
-    const upstream = await fetch(targetUrl, {
-      headers: pb.authStore?.token ? { Authorization: pb.authStore.token } : {},
-    });
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({ success: false, error: 'Document unavailable.' });
+    const localPort = process.env.PORT || 3001;
+    const pbBase = String(pb.baseUrl || pb.baseURL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+    const candidateUrls = [
+      `http://127.0.0.1:${localPort}/hcgi/platform/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`,
+      `${pbBase}/api/files/${encodeURIComponent(col)}/${encodeURIComponent(id)}/${encodeURIComponent(file)}`,
+    ];
+    let upstream = null;
+    for (const targetUrl of candidateUrls) {
+      const r = await fetch(targetUrl, {
+        headers: pb.authStore?.token ? { Authorization: pb.authStore.token } : {},
+      }).catch(() => null);
+      if (r && r.ok) { upstream = r; break; }
+    }
+    if (!upstream) {
+      return res.status(404).json({ success: false, error: 'Document unavailable.' });
     }
     const lower = file.toLowerCase();
     let contentType = upstream.headers.get('content-type') || 'application/octet-stream';
@@ -5211,7 +5220,7 @@ router.get('/nav-docs', async (req, res) => {
       if (!f || typeof f !== 'string') return { url: '', is_pdf: false };
       const isPdf = /\.pdf(\?|$)/i.test(f);
       if (/^https?:\/\//i.test(f) || f.startsWith('data:')) return { url: f, is_pdf: isPdf };
-      const col = rec.collectionName || fallbackCol || rec.collectionId;
+      const col = rec.collectionId || rec.collectionName || fallbackCol;
       if (!col || !rec.id) return { url: '', is_pdf: isPdf };
       return {
         url: `/api/driver/nav-doc-view?col=${encodeURIComponent(col)}&id=${encodeURIComponent(rec.id)}&file=${encodeURIComponent(f)}`,
@@ -5318,24 +5327,26 @@ router.get('/nav-docs', async (req, res) => {
         if (info.url) { backInfo = info; break; }
       }
 
-      // Check employee_documents / driver_documents collections for DL if still missing
+      // Check employee_documents collection safely without invalid filter field names
       if (!frontInfo.url || !backInfo.url) {
-        for (const docCol of ['employee_documents', 'driver_documents']) {
-          const docs = await pb.collection(docCol).getFullList({
-            filter: `employee_id = "${driver.id}" || driver_id = "${driver.id}"`,
-            $autoCancel: false,
-          }).catch(() => []);
-          for (const d of docs || []) {
-            const label = String(d.document_type || d.doc_type || d.title || d.name || '').toLowerCase();
-            if (!/(license|licence|\bdl\b|driving)/.test(label)) continue;
-            const info = makeInlineInfo(d, d.file || d.document_file || d.front_file || d.document_url || d.file_url || d.image, docCol);
-            const bInfo = makeInlineInfo(d, d.back_file || d.file_back || '', docCol);
-            if (!frontInfo.url && info.url && !label.includes('back')) frontInfo = info;
-            else if (!backInfo.url && info.url && label.includes('back')) backInfo = info;
-            if (!backInfo.url && bInfo.url) backInfo = bInfo;
-            if (!dlExpiry && (d.expiry_date || d.valid_until)) dlExpiry = String(d.expiry_date || d.valid_until).slice(0, 10);
-            if (!dlNumber && d.document_number) dlNumber = d.document_number;
-          }
+        const allEmpDocs = await pb.collection('employee_documents').getFullList({
+          $autoCancel: false,
+        }).catch(() => []);
+        const empDocs = (allEmpDocs || []).filter((d) =>
+          String(d.employee_id || '') === String(driver.id) ||
+          String(d.employee || '') === String(driver.id) ||
+          String(d.driver_id || '') === String(driver.id)
+        );
+        for (const d of empDocs) {
+          const label = String(d.document_type || d.doc_type || d.title || d.name || d.category || '').toLowerCase();
+          if (!/(license|licence|\bdl\b|driving)/.test(label)) continue;
+          const info = makeInlineInfo(d, d.file || d.document_file || d.front_file || d.document_url || d.file_url || d.image || d.attachment || d.documents, 'employee_documents');
+          const bInfo = makeInlineInfo(d, d.back_file || d.file_back || d.back_image || '', 'employee_documents');
+          if (!frontInfo.url && info.url && !label.includes('back')) frontInfo = info;
+          else if (!backInfo.url && info.url && label.includes('back')) backInfo = info;
+          if (!backInfo.url && bInfo.url) backInfo = bInfo;
+          if (!dlExpiry && (d.expiry_date || d.valid_until)) dlExpiry = String(d.expiry_date || d.valid_until).slice(0, 10);
+          if (!dlNumber && d.document_number) dlNumber = d.document_number;
         }
       }
     }
