@@ -17,6 +17,143 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const [checks,setChecks]=de.useState(()=>{try{return JSON.parse(localStorage.getItem("jbc_drv_chk_"+tKey)||"{}")||{};}catch{return{};}});
   const T=I18N[lang]||I18N.en;
   const pickLang=code=>{setLang(code);try{localStorage.setItem("jbc_driver_lang",code);}catch{}};
+  const __jbcFullPageTranslate = {
+    hi: {
+      "TRIP / LR ID": "ट्रिप / एलआर आईडी",
+      "ASSIGNED DRIVER": "नियुक्त ड्राइवर",
+      "TARGET ETA": "पहुंचने का समय (ETA)",
+      "PICKUP TIME": "पिकअप समय",
+      "CONTAINER SEAL #": "कंटेनर सील #",
+      "LOADING HUB HOURS": "लोडिंग हब समय",
+      "DELIVERY HUB HOURS": "डिलीवरी हब समय",
+      "Loading Hub Hours": "लोडिंग हब समय",
+      "Delivery Hub Hours": "डिलीवरी हब समय",
+      "DISPATCHER / CONTROL ROOM SUPPORT": "डिस्पैचर / कंट्रोल रूम सहायता",
+      "WhatsApp": "व्हाट्सऐप",
+      "Call": "कॉल",
+      "GPS Turn-by-Turn Directions": "जीपीएस टर्न-बाय-टर्न दिशा",
+      "START FULL ROUTE NAVIGATION": "पूरा रूट नेविगेशन शुरू करें",
+      "Opens Google Maps app with live voice-guided GPS directions": "लाइव वॉयस जीपीएस के साथ Google Maps खुलेगा",
+      "Route Docks & Drop Points": "रूट डॉक और ड्रॉप पॉइंट",
+      "STOP 1: LOADING DOCK GATE": "स्टॉप 1: लोडिंग डॉक गेट",
+      "STOP 2: FINAL UNLOADING DOCK": "स्टॉप 2: अंतिम अनलोडिंग डॉक",
+      "Navigate to Loading Gate": "लोडिंग गेट नेविगेट करें",
+      "Navigate to Delivery Dock": "डिलीवरी डॉक नेविगेट करें",
+      "Navigate Gate": "गेट नेविगेट करें",
+      "Call Supervisor": "सुपरवाइजर कॉल",
+      "Copy GPS": "जीपीएस कॉपी"
+    },
+    te: {
+      "TRIP / LR ID": "ట్రిప్ / LR ఐడి",
+      "ASSIGNED DRIVER": "డ్రైవర్",
+      "TARGET ETA": "చేరుకునే సమయం (ETA)",
+      "PICKUP TIME": "పికప్ సమయం",
+      "CONTAINER SEAL #": "కంటైనర్ సీల్ #",
+      "LOADING HUB HOURS": "లోడింగ్ హబ్ వేళలు",
+      "DELIVERY HUB HOURS": "డెలివరీ హబ్ వేళలు",
+      "Loading Hub Hours": "లోడింగ్ హబ్ వేళలు",
+      "Delivery Hub Hours": "డెలివరీ హబ్ వేళలు",
+      "DISPATCHER / CONTROL ROOM SUPPORT": "కంట్రోల్ రూమ్ సపోర్ట్",
+      "WhatsApp": "వాట్సాప్",
+      "Call": "కాల్",
+      "GPS Turn-by-Turn Directions": "GPS మార్గదర్శకత్వం",
+      "START FULL ROUTE NAVIGATION": "పూర్తి రూట్ నావిగేషన్ ప్రారంభించండి",
+      "Opens Google Maps app with live voice-guided GPS directions": "వాయిస్ GPS తో Google Maps ఓపెన్ అవుతుంది",
+      "Route Docks & Drop Points": "రూట్ డాక్స్ & డ్రాప్ పాయింట్స్",
+      "STOP 1: LOADING DOCK GATE": "స్టాప్ 1: లోడింగ్ డాక్ గేట్",
+      "STOP 2: FINAL UNLOADING DOCK": "స్టాప్ 2: చివరి అన్‌లోడింగ్ డాక్",
+      "Navigate to Loading Gate": "లోడింగ్ గేట్ నావిగేట్",
+      "Navigate to Delivery Dock": "డెలివరీ డాక్ నావిగేట్",
+      "Navigate Gate": "గేట్ నావిగేట్",
+      "Call Supervisor": "సూపర్‌వైజర్ కాల్",
+      "Copy GPS": "GPS కాపీ"
+    },
+    kn: {
+      "TRIP / LR ID": "ಟ್ರಿಪ್ / LR ಐಡಿ",
+      "ASSIGNED DRIVER": "ನಿಯೋಜಿತ ಡ್ರೈವರ್",
+      "TARGET ETA": "ತಲುಪುವ ಸಮಯ (ETA)",
+      "PICKUP TIME": "ಪಿಕಪ್ ಸಮಯ",
+      "CONTAINER SEAL #": "ಕಂಟೇನರ್ ಸೀಲ್ #",
+      "LOADING HUB HOURS": "ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ",
+      "DELIVERY HUB HOURS": "ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ",
+      "Loading Hub Hours": "ಲೋಡಿಂಗ್ ಹಬ್ ಸಮಯ",
+      "Delivery Hub Hours": "ಡೆಲಿವರಿ ಹಬ್ ಸಮಯ",
+      "DISPATCHER / CONTROL ROOM SUPPORT": "ಕಂಟ್ರೋಲ್ ರೂಮ್ ಸಹಾಯ",
+      "WhatsApp": "ವಾಟ್ಸಾಪ್",
+      "Call": "ಕಾಲ್",
+      "GPS Turn-by-Turn Directions": "GPS ಮಾರ್ಗದರ್ಶನ",
+      "START FULL ROUTE NAVIGATION": "ಪೂರ್ಣ ರೂಟ್ ನ್ಯಾವಿಗೇಷನ್ ಪ್ರಾರಂಭಿಸಿ",
+      "Opens Google Maps app with live voice-guided GPS directions": "ವಾಯ್ಸ್ GPS ಜೊತೆ Google Maps ತೆರೆಯುತ್ತದೆ",
+      "Route Docks & Drop Points": "ರೂಟ್ ಡಾಕ್ಸ್ ಮತ್ತು ಡ್ರಾಪ್ ಪಾಯಿಂಟ್ಸ್",
+      "STOP 1: LOADING DOCK GATE": "ಸ್ಟಾಪ್ 1: ಲೋಡಿಂಗ್ ಡಾಕ್ ಗೇಟ್",
+      "STOP 2: FINAL UNLOADING DOCK": "ಸ್ಟಾಪ್ 2: ಅಂತಿಮ ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",
+      "Navigate to Loading Gate": "ಲೋಡಿಂಗ್ ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್",
+      "Navigate to Delivery Dock": "ಡೆಲಿವರಿ ಡಾಕ್ ನ್ಯಾವಿಗೇಟ್",
+      "Navigate Gate": "ಗೇಟ್ ನ್ಯಾವಿಗೇಟ್",
+      "Call Supervisor": "ಸೂಪರ್‌ವೈಸರ್ ಕಾಲ್",
+      "Copy GPS": "GPS ಕಾಪಿ"
+    },
+    mr: {
+      "TRIP / LR ID": "ट्रिप / LR आयडी",
+      "ASSIGNED DRIVER": "नियुक्त ड्रायव्हर",
+      "TARGET ETA": "पोहोचण्याची वेळ (ETA)",
+      "PICKUP TIME": "पिकअप वेळ",
+      "CONTAINER SEAL #": "कंटेनर सील #",
+      "LOADING HUB HOURS": "लोडिंग हब वेळ",
+      "DELIVERY HUB HOURS": "डिलिव्हरी हब वेळ",
+      "Loading Hub Hours": "लोडिंग हब वेळ",
+      "Delivery Hub Hours": "डिलिव्हरी हब वेळ",
+      "DISPATCHER / CONTROL ROOM SUPPORT": "कंट्रोल रूम मदत",
+      "WhatsApp": "व्हॉट्सअॅप",
+      "Call": "कॉल",
+      "GPS Turn-by-Turn Directions": "GPS मार्गदर्शन",
+      "START FULL ROUTE NAVIGATION": "पूर्ण रूट नेव्हिगेशन सुरू करा",
+      "Opens Google Maps app with live voice-guided GPS directions": "व्हॉईस GPS सह Google Maps उघडेल",
+      "Route Docks & Drop Points": "रूट डॉक आणि ड्रॉप पॉइंट्स",
+      "STOP 1: LOADING DOCK GATE": "स्टॉप 1: लोडिंग डॉक गेट",
+      "STOP 2: FINAL UNLOADING DOCK": "स्टॉप 2: अंतिम अनलोडिंग डॉक",
+      "Navigate to Loading Gate": "लोडिंग गेट नेव्हिगेट करा",
+      "Navigate to Delivery Dock": "डिलिव्हरी डॉक नेव्हिगेट करा",
+      "Navigate Gate": "गेट नेव्हिगेट करा",
+      "Call Supervisor": "सुपरवायझर कॉल",
+      "Copy GPS": "GPS कॉपी"
+    }
+  };
+  de.useEffect(() => {
+    const dict = __jbcFullPageTranslate[lang] || null;
+    if (!window.__jbcOrigTextNodes) window.__jbcOrigTextNodes = new Map();
+    const map = window.__jbcOrigTextNodes;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walk.nextNode())) {
+      const raw = node.nodeValue || "";
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      if (!map.has(node)) {
+        // Store original English if it matches any key
+        const foundKey = Object.keys(__jbcFullPageTranslate.hi).find(k => trimmed.toLowerCase() === k.toLowerCase() || (k.length > 8 && trimmed.includes(k)));
+        if (foundKey) map.set(node, raw);
+      }
+      if (map.has(node)) {
+        const orig = map.get(node);
+        if (!dict) {
+          node.nodeValue = orig;
+        } else {
+          let next = orig;
+          for (const [en, tr] of Object.entries(dict)) {
+            if (next.trim().toLowerCase() === en.toLowerCase()) {
+              next = next.replace(next.trim(), tr);
+              break;
+            } else if (en.length > 8 && next.includes(en)) {
+              next = next.replace(en, tr);
+            }
+          }
+          node.nodeValue = next;
+        }
+      }
+    }
+  }, [lang, closure, oContacts, dContacts]);
+
   const toggleChk=k=>{setChecks(prev=>{const nxt={...prev,[k]:!prev[k]};try{localStorage.setItem("jbc_drv_chk_"+tKey,JSON.stringify(nxt));}catch{}return nxt;});};
   de.useEffect(()=>{
     let dead=false;
