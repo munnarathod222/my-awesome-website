@@ -26,6 +26,7 @@ import { startTripClosureCron } from './cron/tripClosureWorker.js';
 import { startEscalationCron } from './cron/escalationEngine.js';
 import { startAttendanceCrons } from './cron/attendanceCron.js';
 import { startHrComplianceCron } from './cron/hrComplianceCron.js';
+import { startMonthlyReconciliationCron } from './cron/monthlyReconciliationCron.js';
 import workforceRouter from './routes/workforce.js';
 import purchasesRouter from './routes/purchases.js';
 import assetsRouter from './routes/assets.js';
@@ -4432,6 +4433,7 @@ startMonthEndCron();
 startEscalationCron();
 startAttendanceCrons();
 startHrComplianceCron();
+startMonthlyReconciliationCron();
 
 // Diagnostic endpoint — executes pocketbase migrate up manually on Render
 

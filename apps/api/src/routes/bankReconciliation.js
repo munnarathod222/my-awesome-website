@@ -19,6 +19,8 @@ import {
   reverseBankMatch,
   getReconciliationDashboard,
   getOpenLedgerTargets,
+  getMonthlyReconciliationStatus,
+  confirmMonthlyReconciliation,
 } from '../services/bankReconciliationService.js';
 
 const router = express.Router();
@@ -78,17 +80,19 @@ router.post(
   async (req, res) => {
     try {
       if (!req.file) {
-        return res.status(400).json({ success: false, error: 'Please select an HDFC CSV or Excel (.xls/.xlsx) statement file.' });
+        return res.status(400).json({ success: false, error: 'Please select an HDFC PDF, CSV, or Excel (.xls/.xlsx) statement file.' });
       }
       const bankAccountId = req.body?.bank_account_id;
       if (!bankAccountId) {
         return res.status(400).json({ success: false, error: 'bank_account_id is required.' });
       }
       const autoConfirmExact = req.body?.auto_confirm_exact !== 'false';
+      const pdfPassword = req.body?.pdf_password || '';
       const result = await importHdfcStatement({
         bankAccountId,
         fileBuffer: req.file.buffer,
-        fileName: req.file.originalname || 'hdfc_statement.xlsx',
+        fileName: req.file.originalname || 'hdfc_statement.pdf',
+        password: pdfPassword,
         autoConfirmExact,
       }, req.verifiedWorkforceUser);
       res.status(201).json({ success: true, ...result });
@@ -113,6 +117,27 @@ router.post('/transactions/:txnId/match', requireWorkforceRoles(...Array.from(FI
 router.post('/matches/:matchId/reverse', requireWorkforceRoles(...Array.from(SUPERUSER_ROLES)), async (req, res) => {
   try {
     const result = await reverseBankMatch(req.params.matchId, req.verifiedWorkforceUser, req.body?.reason || '');
+    res.json({ success: true, ...result });
+  } catch (err) { handleErr(res, err); }
+});
+
+router.get('/monthly-status', requireWorkforceRoles(...Array.from(FINANCE_ROLES)), async (req, res) => {
+  try {
+    const data = await getMonthlyReconciliationStatus({
+      monthKey: req.query.month_key || '',
+      bankAccountId: req.query.bank_account_id || '',
+    });
+    res.json({ success: true, ...data });
+  } catch (err) { handleErr(res, err); }
+});
+
+router.post('/monthly-confirm', requireWorkforceRoles(...Array.from(FINANCE_ROLES)), async (req, res) => {
+  try {
+    const result = await confirmMonthlyReconciliation({
+      bankAccountId: req.body?.bank_account_id || '',
+      monthKey: req.body?.month_key || '',
+      notes: req.body?.notes || '',
+    }, req.verifiedWorkforceUser);
     res.json({ success: true, ...result });
   } catch (err) { handleErr(res, err); }
 });
