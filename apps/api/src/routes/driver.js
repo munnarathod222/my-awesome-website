@@ -5153,6 +5153,29 @@ const NAV_DOC_ALLOWED_COLLECTIONS = new Set([
 ]);
 
 /**
+ * GET /api/driver/pdfjs/:file
+ * Serves pdfjs-dist ESM bundle & worker from 'self' so CSP allows inline PDF canvas rendering on mobile.
+ */
+router.get('/pdfjs/:file', (req, res) => {
+  const allowed = new Set(['pdf.min.mjs', 'pdf.worker.min.mjs']);
+  const fname = String(req.params.file || '').trim();
+  if (!allowed.has(fname)) {
+    return res.status(404).send('Not found');
+  }
+  const candidates = [
+    path.resolve(process.cwd(), 'node_modules/pdfjs-dist/build', fname),
+    path.resolve(process.cwd(), 'apps/api/node_modules/pdfjs-dist/build', fname),
+  ];
+  const filePath = candidates.find((p) => fs.existsSync(p));
+  if (!filePath) {
+    return res.status(404).send('PDF renderer unavailable');
+  }
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  return res.sendFile(filePath);
+});
+
+/**
  * GET /api/driver/nav-doc-view?col=&id=&file=
  * Streams an authorized truck/DL document inline (never forces download).
  */
@@ -5214,18 +5237,58 @@ router.get('/nav-docs', async (req, res) => {
     const driverId = String(req.query.driver_id || '').trim();
     const driverName = String(req.query.driver_name || '').trim();
 
-    const makeInlineInfo = (rec, fname, fallbackCol = '') => {
-      if (!rec || !fname) return { url: '', is_pdf: false };
-      const f = Array.isArray(fname) ? fname[0] : fname;
-      if (!f || typeof f !== 'string') return { url: '', is_pdf: false };
-      const isPdf = /\.pdf(\?|$)/i.test(f);
-      if (/^https?:\/\//i.test(f) || f.startsWith('data:')) return { url: f, is_pdf: isPdf };
+    const isMediaStr = (val) => typeof val === 'string' && (
+      /^https?:\/\//i.test(val) ||
+      val.startsWith('data:') ||
+      /\.(pdf|jpe?g|png|webp|gif)(\?|$)/i.test(val)
+    );
+
+    const makeInlineList = (rec, fname, fallbackCol = '') => {
+      if (!rec || !fname) return [];
+      const arr = Array.isArray(fname) ? fname : [fname];
+      const out = [];
       const col = rec.collectionId || rec.collectionName || fallbackCol;
-      if (!col || !rec.id) return { url: '', is_pdf: isPdf };
-      return {
-        url: `/api/driver/nav-doc-view?col=${encodeURIComponent(col)}&id=${encodeURIComponent(rec.id)}&file=${encodeURIComponent(f)}`,
-        is_pdf: isPdf,
+      for (const f of arr) {
+        if (!f || typeof f !== 'string') continue;
+        const trimmed = f.trim();
+        if (!trimmed) continue;
+        const isPdf = /\.pdf(\?|$)/i.test(trimmed) || /^data:application\/pdf/i.test(trimmed);
+        if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) {
+          out.push({ url: trimmed, is_pdf: isPdf });
+        } else if (col && rec.id) {
+          out.push({
+            url: `/api/driver/nav-doc-view?col=${encodeURIComponent(col)}&id=${encodeURIComponent(rec.id)}&file=${encodeURIComponent(trimmed)}`,
+            is_pdf: isPdf,
+          });
+        }
+      }
+      return out;
+    };
+
+    const extractAllMedia = (rec, preferredKeys, fallbackCol) => {
+      const seen = new Set();
+      const pages = [];
+      const pushPages = (list) => {
+        for (const item of list) {
+          if (!item?.url || seen.has(item.url)) continue;
+          seen.add(item.url);
+          pages.push(item);
+        }
       };
+      for (const k of preferredKeys) {
+        if (rec && rec[k]) pushPages(makeInlineList(rec, rec[k], fallbackCol));
+      }
+      if (pages.length === 0 && rec && typeof rec === 'object') {
+        for (const [k, v] of Object.entries(rec)) {
+          if (k === 'id' || k === 'collectionId' || k === 'collectionName' || k === 'expand') continue;
+          if (Array.isArray(v) && v.some(isMediaStr)) {
+            pushPages(makeInlineList(rec, v.filter(isMediaStr), fallbackCol));
+          } else if (isMediaStr(v)) {
+            pushPages(makeInlineList(rec, v, fallbackCol));
+          }
+        }
+      }
+      return pages;
     };
 
     const getExpiryStatus = (expStr) => {
@@ -5251,22 +5314,24 @@ router.get('/nav-docs', async (req, res) => {
 
     const truckDocs = [];
     if (truck?.id) {
+      const truckFileKeys = ['file', 'files', 'document_file', 'document_files', 'document_url', 'file_url', 'attachment', 'attachments', 'image', 'images'];
       for (const colName of ['vehicle_documents', 'truck_documents']) {
         const docs = await pb.collection(colName).getFullList({
           filter: `truck_id = "${truck.id}"`,
           $autoCancel: false,
         }).catch(() => []);
         for (const d of docs || []) {
-          const info = makeInlineInfo(d, d.file || d.document_file || d.document_url || d.file_url || d.attachment || d.image, colName);
-          if (!info.url) continue;
+          const pages = extractAllMedia(d, truckFileKeys, colName);
+          if (pages.length === 0) continue;
           const exp = d.expiry_date || d.valid_until || '';
           truckDocs.push({
             id: d.id,
             title: d.document_type || d.doc_type || d.title || d.name || 'Vehicle Document',
             expiry_date: exp ? String(exp).slice(0, 10) : '',
             status: getExpiryStatus(exp),
-            url: info.url,
-            is_pdf: info.is_pdf,
+            url: pages[0].url,
+            is_pdf: pages[0].is_pdf,
+            pages,
           });
         }
       }
@@ -5280,15 +5345,16 @@ router.get('/nav-docs', async (req, res) => {
       ];
       for (const [field, title, exp] of directFields) {
         if (!truck[field]) continue;
-        const info = makeInlineInfo(truck, truck[field], 'trucks');
-        if (!info.url) continue;
+        const pages = makeInlineList(truck, truck[field], 'trucks');
+        if (pages.length === 0) continue;
         truckDocs.push({
           id: `${truck.id}_${field}`,
           title,
           expiry_date: exp ? String(exp).slice(0, 10) : '',
           status: getExpiryStatus(exp),
-          url: info.url,
-          is_pdf: info.is_pdf,
+          url: pages[0].url,
+          is_pdf: pages[0].is_pdf,
+          pages,
         });
       }
     }
@@ -5306,6 +5372,13 @@ router.get('/nav-docs', async (req, res) => {
 
     let frontInfo = { url: '', is_pdf: false };
     let backInfo = { url: '', is_pdf: false };
+    const dlPages = [];
+    const dlSeen = new Set();
+    const pushDlPage = (p) => {
+      if (!p?.url || dlSeen.has(p.url)) return;
+      dlSeen.add(p.url);
+      dlPages.push(p);
+    };
     let dlExpiry = driver?.license_expiry ? String(driver.license_expiry).slice(0, 10) : '';
     let dlNumber = driver?.license_number || '';
 
@@ -5318,36 +5391,50 @@ router.get('/nav-docs', async (req, res) => {
       const backCandidates = [driver.license_back, driver.dl_back, driver.driving_license_back];
       for (const fc of frontCandidates) {
         if (!fc) continue;
-        const info = makeInlineInfo(driver, fc, 'employees');
-        if (info.url) { frontInfo = info; break; }
+        const list = makeInlineList(driver, fc, 'employees');
+        if (list.length > 0) {
+          if (!frontInfo.url) frontInfo = list[0];
+          list.forEach(pushDlPage);
+        }
       }
       for (const bc of backCandidates) {
         if (!bc) continue;
-        const info = makeInlineInfo(driver, bc, 'employees');
-        if (info.url) { backInfo = info; break; }
+        const list = makeInlineList(driver, bc, 'employees');
+        if (list.length > 0) {
+          if (!backInfo.url) backInfo = list[0];
+          list.forEach(pushDlPage);
+        }
       }
 
-      // Check employee_documents collection safely without invalid filter field names
-      if (!frontInfo.url || !backInfo.url) {
-        const allEmpDocs = await pb.collection('employee_documents').getFullList({
-          $autoCancel: false,
-        }).catch(() => []);
-        const empDocs = (allEmpDocs || []).filter((d) =>
-          String(d.employee_id || '') === String(driver.id) ||
-          String(d.employee || '') === String(driver.id) ||
-          String(d.driver_id || '') === String(driver.id)
-        );
-        for (const d of empDocs) {
-          const label = String(d.document_type || d.doc_type || d.title || d.name || d.category || '').toLowerCase();
-          if (!/(license|licence|\bdl\b|driving)/.test(label)) continue;
-          const info = makeInlineInfo(d, d.file || d.document_file || d.front_file || d.document_url || d.file_url || d.image || d.attachment || d.documents, 'employee_documents');
-          const bInfo = makeInlineInfo(d, d.back_file || d.file_back || d.back_image || '', 'employee_documents');
-          if (!frontInfo.url && info.url && !label.includes('back')) frontInfo = info;
-          else if (!backInfo.url && info.url && label.includes('back')) backInfo = info;
-          if (!backInfo.url && bInfo.url) backInfo = bInfo;
-          if (!dlExpiry && (d.expiry_date || d.valid_until)) dlExpiry = String(d.expiry_date || d.valid_until).slice(0, 10);
-          if (!dlNumber && d.document_number) dlNumber = d.document_number;
+      // Check employee_documents collection safely (including plural `files` field used by POST /employee-documents)
+      const allEmpDocs = await pb.collection('employee_documents').getFullList({
+        $autoCancel: false,
+      }).catch(() => []);
+      const empDocs = (allEmpDocs || []).filter((d) =>
+        String(d.employee_id || '') === String(driver.id) ||
+        String(d.employee || '') === String(driver.id) ||
+        String(d.driver_id || '') === String(driver.id)
+      );
+      const empFileKeys = [
+        'files', 'file', 'document_files', 'document_file',
+        'front_file', 'back_file', 'file_back', 'back_image',
+        'document_url', 'file_url', 'image', 'images', 'attachment', 'attachments', 'documents',
+      ];
+      for (const d of empDocs) {
+        const label = String(d.document_type || d.doc_type || d.title || d.name || d.document_name || d.category || '').toLowerCase();
+        if (!/(license|licence|\bdl\b|driving)/.test(label)) continue;
+        const pages = extractAllMedia(d, empFileKeys, 'employee_documents');
+        if (pages.length > 0) {
+          if (label.includes('back')) {
+            if (!backInfo.url) backInfo = pages[0];
+          } else {
+            if (!frontInfo.url) frontInfo = pages[0];
+            if (!backInfo.url && pages.length > 1) backInfo = pages[1];
+          }
+          pages.forEach(pushDlPage);
         }
+        if (!dlExpiry && (d.expiry_date || d.valid_until)) dlExpiry = String(d.expiry_date || d.valid_until).slice(0, 10);
+        if (!dlNumber && d.document_number) dlNumber = d.document_number;
       }
     }
 
@@ -5360,6 +5447,7 @@ router.get('/nav-docs', async (req, res) => {
       front_is_pdf: frontInfo.is_pdf,
       back_url: backInfo.url,
       back_is_pdf: backInfo.is_pdf,
+      pages: dlPages,
     } : null;
 
     return res.json({

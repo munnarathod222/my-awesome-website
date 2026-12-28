@@ -1,7 +1,20 @@
 
-/* __JBC_DRIVER_NAV_EXTRAS_V3__ */
-function __jbcOpenProtectedViewer({title,url,isPdf,truckNo,driverName,closeLabel}){
-  if(!url)return;
+/* __JBC_DRIVER_NAV_EXTRAS_V4__ */
+function __jbcLoadPdfJs(){
+  if(window.__jbcPdfJsPromise)return window.__jbcPdfJsPromise;
+  window.__jbcPdfJsPromise=import("/api/driver/pdfjs/pdf.min.mjs").then(mod=>{
+    try{mod.GlobalWorkerOptions.workerSrc="/api/driver/pdfjs/pdf.worker.min.mjs";}catch{}
+    return mod;
+  }).catch(err=>{
+    window.__jbcPdfJsPromise=null;
+    throw err;
+  });
+  return window.__jbcPdfJsPromise;
+}
+
+function __jbcOpenProtectedViewer({title,url,isPdf,pages,truckNo,driverName,closeLabel}){
+  const rawPages=Array.isArray(pages)&&pages.length>0?pages:(url?[{url,is_pdf:Boolean(isPdf)}]:[]);
+  if(rawPages.length===0)return;
   const old=document.getElementById("jbc-protected-viewer-root");
   if(old)old.remove();
   const root=document.createElement("div");
@@ -18,52 +31,128 @@ function __jbcOpenProtectedViewer({title,url,isPdf,truckNo,driverName,closeLabel
 
   const hdr=document.createElement("div");
   hdr.style.cssText="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#0f172a;border-bottom:1px solid #1e293b;gap:8px;flex-shrink:0;";
+  const hLeft=document.createElement("div");
+  hLeft.style.cssText="display:flex;align-items:center;gap:8px;min-width:0;flex:1;";
   const hTitle=document.createElement("div");
   hTitle.textContent="🔒 "+title+" (View Only)";
   hTitle.style.cssText="color:#f8fafc;font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+  const pageCountEl=document.createElement("span");
+  pageCountEl.style.cssText="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:999px;padding:2px 8px;font-size:10px;font-weight:800;flex-shrink:0;display:none;";
+  hLeft.appendChild(hTitle);
+  hLeft.appendChild(pageCountEl);
   const closeBtn=document.createElement("button");
   closeBtn.type="button";
   closeBtn.textContent=closeLabel||"Close";
   closeBtn.style.cssText="background:#334155;color:#fff;border:none;border-radius:10px;padding:7px 14px;font-weight:700;font-size:12px;cursor:pointer;flex-shrink:0;";
-  hdr.appendChild(hTitle);
+  hdr.appendChild(hLeft);
   hdr.appendChild(closeBtn);
   root.appendChild(hdr);
 
   const body=document.createElement("div");
-  body.style.cssText="position:relative;flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:10px;background:#020617;";
+  body.style.cssText="position:relative;flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:12px 10px 36px;background:#020617;";
 
   const contentWrap=document.createElement("div");
-  contentWrap.style.cssText="position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;transition:filter 0.15s;";
-  if(isPdf){
-    const ifr=document.createElement("iframe");
-    ifr.src=url+(url.includes("#")?"":"#toolbar=0&navpanes=0&scrollbar=1");
-    ifr.title=title;
-    ifr.style.cssText="width:100%;height:100%;min-height:75vh;border:none;border-radius:10px;background:#fff;";
-    contentWrap.appendChild(ifr);
-  }else{
-    const img=document.createElement("img");
-    img.src=url;
-    img.alt=title;
-    img.draggable=false;
-    img.oncontextmenu=ev=>{ev.preventDefault();return false;};
-    img.style.cssText="max-width:100%;max-height:82vh;object-fit:contain;border-radius:10px;pointer-events:none;-webkit-user-drag:none;";
-    contentWrap.appendChild(img);
-  }
+  contentWrap.style.cssText="position:relative;width:100%;max-width:900px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:14px;transition:filter 0.15s;";
   body.appendChild(contentWrap);
+
+  const updateBadge=(total)=>{
+    if(total>1){pageCountEl.textContent=total+" Pages";pageCountEl.style.display="inline-block";}
+  };
+
+  let cancelled=false;
+  const renderAll=async()=>{
+    let totalRendered=0;
+    for(let i=0;i<rawPages.length;i++){
+      if(cancelled)return;
+      const item=rawPages[i];
+      const itemUrl=item.url;
+      const itemPdf=Boolean(item.is_pdf)||/\.pdf(\?|$)/i.test(itemUrl);
+      if(itemPdf){
+        const statusEl=document.createElement("div");
+        statusEl.textContent="Loading PDF pages...";
+        statusEl.style.cssText="color:#94a3b8;font-size:13px;font-weight:700;padding:30px 16px;text-align:center;";
+        contentWrap.appendChild(statusEl);
+        try{
+          const pdfjsLib=await __jbcLoadPdfJs();
+          const resp=await fetch(itemUrl,{credentials:"same-origin"});
+          if(!resp.ok)throw new Error("HTTP "+resp.status);
+          const buf=await resp.arrayBuffer();
+          if(cancelled)return;
+          const doc=await pdfjsLib.getDocument({data:buf}).promise;
+          if(cancelled)return;
+          statusEl.remove();
+          const numPages=doc.numPages||1;
+          totalRendered+=numPages;
+          updateBadge(totalRendered);
+          const availW=Math.max(280,Math.min(window.innerWidth-28,860));
+          const dpr=Math.min(window.devicePixelRatio||1,2.25);
+          for(let p=1;p<=numPages;p++){
+            if(cancelled)return;
+            const page=await doc.getPage(p);
+            const vpBase=page.getViewport({scale:1});
+            const scale=availW/vpBase.width;
+            const vp=page.getViewport({scale:scale*dpr});
+            const card=document.createElement("div");
+            card.style.cssText="width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;";
+            if(numPages>1||rawPages.length>1){
+              const lbl=document.createElement("div");
+              lbl.textContent="Page "+p+" of "+numPages;
+              lbl.style.cssText="align-self:flex-start;color:#94a3b8;font-size:11px;font-weight:700;padding-left:4px;";
+              card.appendChild(lbl);
+            }
+            const canvas=document.createElement("canvas");
+            canvas.width=Math.floor(vp.width);
+            canvas.height=Math.floor(vp.height);
+            canvas.style.cssText="width:100%;max-width:"+availW+"px;height:auto;border-radius:10px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,0.45);pointer-events:none;";
+            canvas.oncontextmenu=ev=>{ev.preventDefault();return false;};
+            card.appendChild(canvas);
+            contentWrap.appendChild(card);
+            const ctx=canvas.getContext("2d");
+            await page.render({canvasContext:ctx,viewport:vp}).promise;
+          }
+        }catch(err){
+          statusEl.textContent="Unable to render PDF preview ("+(err&&err.message?err.message:"error")+"). Tap Close and retry.";
+          statusEl.style.color="#fbbf24";
+          statusEl.style.border="1px dashed #78350f";
+          statusEl.style.borderRadius="12px";
+        }
+      }else{
+        totalRendered+=1;
+        updateBadge(totalRendered);
+        const card=document.createElement("div");
+        card.style.cssText="width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;";
+        if(rawPages.length>1){
+          const lbl=document.createElement("div");
+          lbl.textContent="Page "+(i+1)+" of "+rawPages.length;
+          lbl.style.cssText="align-self:flex-start;color:#94a3b8;font-size:11px;font-weight:700;padding-left:4px;";
+          card.appendChild(lbl);
+        }
+        const img=document.createElement("img");
+        img.src=itemUrl;
+        img.alt=title+" "+(i+1);
+        img.draggable=false;
+        img.oncontextmenu=ev=>{ev.preventDefault();return false;};
+        img.style.cssText="width:100%;max-width:860px;height:auto;object-fit:contain;border-radius:10px;background:#0f172a;box-shadow:0 8px 30px rgba(0,0,0,0.45);pointer-events:none;-webkit-user-drag:none;";
+        card.appendChild(img);
+        contentWrap.appendChild(card);
+      }
+    }
+  };
+  renderAll();
 
   // Diagonal dynamic watermark overlay
   const nowStr=new Date().toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
   const wmText=("JAI BHAVANI CARGO · "+(truckNo||"")+" · "+(driverName||"")+" · "+nowStr+" · VIEW ONLY").trim();
   const wm=document.createElement("div");
-  wm.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:140px;overflow:hidden;opacity:0.22;";
+  wm.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:140px;overflow:hidden;opacity:0.20;";
   for(let k=0;k<16;k++){
     const span=document.createElement("div");
     span.textContent=wmText;
     span.style.cssText="transform:rotate(-28deg);color:#f8fafc;font-size:11px;font-weight:800;letter-spacing:0.06em;display:flex;align-items:center;justify-content:center;text-align:center;text-shadow:0 1px 2px #000;";
     wm.appendChild(span);
   }
-  body.appendChild(wm);
   root.appendChild(body);
+  root.appendChild(wm);
 
   const onBlur=()=>{contentWrap.style.filter="blur(20px)";};
   const onFocus=()=>{contentWrap.style.filter="none";};
@@ -73,6 +162,7 @@ function __jbcOpenProtectedViewer({title,url,isPdf,truckNo,driverName,closeLabel
   document.addEventListener("visibilitychange",onVis);
 
   const cleanup=()=>{
+    cancelled=true;
     window.removeEventListener("blur",onBlur);
     window.removeEventListener("focus",onFocus);
     document.removeEventListener("visibilitychange",onVis);
@@ -123,11 +213,11 @@ function __jbcOpenListPortal({title,closeLabel,onBuildBody}){
 
 function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
   const I18N={
-    en:{title:"Driver Gate & Docs Assist",closed:"DOCK CLOSED",warn:"SUNDAY / HOURS WARNING",next:"Next Open",loading:"Loading Gate",unloading:"Unloading Dock",call:"Call Gate",wa:"WhatsApp",gateNotes:"Gate Entry Notes",check:"Pre-Trip Driver Checklist",c1:"LR / Invoice / E-Way Bill",c2:"Seal",c3:"Check Tyres",c4:"Check Lights",c5:"Check Engine Oil",contacts:"Dock Contacts",truckDocs:"Truck Docs",dlBtn:"Driving License",ready:"Ready",allClear:"All Clear ✓",viewDoc:"View",front:"Front",back:"Back",noDocs:"No truck documents uploaded yet.",noDl:"No Driving License image uploaded yet.",close:"Close"},
-    hi:{title:"गेट और कागज़ात सहायक",closed:"गेट बंद है",warn:"रविवार / समय चेतावनी",next:"अगला खुला समय",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हाट्सऐप",gateNotes:"गेट प्रवेश निर्देश",check:"ड्राइवर चेकलिस्ट",c1:"एलआर / बिल / ई-वे बिल",c2:"सील चेक करें",c3:"टायर चेक करें",c4:"लाइट्स चेक करें",c5:"इंजन ऑयल चेक करें",contacts:"डॉक संपर्क",truckDocs:"ट्रक डॉक्यूमेंट्स",dlBtn:"ड्राइविंग लाइसेंस",ready:"तैयार",allClear:"सब ठीक ✓",viewDoc:"देखें",front:"आगे",back:"पीछे",noDocs:"अभी कोई ट्रक डॉक्यूमेंट अपलोड नहीं है।",noDl:"ड्राइविंग लाइसेंस फोटो अभी अपलोड नहीं है।",close:"बंद करें"},
-    te:{title:"గేట్ & డాక్యుమెంట్స్",closed:"గేట్ మూసి ఉంది",warn:"ఆదివారం / సమయ హెచ్చరిక",next:"తదుపరి ఓపెన్",loading:"లోడింగ్ గేట్",unloading:"అన్‌లోడింగ్ డాక్",call:"కాల్ గేట్",wa:"వాట్సాప్",gateNotes:"గేట్ సూచనలు",check:"డ్రైవర్ చెక్‌లిస్ట్",c1:"LR / బిల్ / E-Way బిల్",c2:"సీల్ చెక్ చేయండి",c3:"టైర్లు చెక్ చేయండి",c4:"లైట్లు చెక్ చేయండి",c5:"ఇంజిన్ ఆయిల్ చెక్ చేయండి",contacts:"డాక్ కాంటాక్ట్స్",truckDocs:"ట్రక్ డాక్యుమెంట్స్",dlBtn:"డ్రైవింగ్ లైసెన్స్",ready:"సిద్ధం",allClear:"అన్నీ ఓకే ✓",viewDoc:"చూడండి",front:"ముందు",back:"వెనుక",noDocs:"ట్రక్ డాక్యుమెంట్లు అప్‌లోడ్ కాలేదు.",noDl:"డ్రైవింగ్ లైసెన్స్ ఫోటో అప్‌లోడ్ కాలేదు.",close:"మూసివేయి"},
-    kn:{title:"ಗೇಟ್ ಮತ್ತು ದಾಖಲೆ ಸಹಾಯಕ",closed:"ಗೇಟ್ ಮುಚ್ಚಿದೆ",warn:"ಭಾನುವಾರ / ಸಮಯ ಎಚ್ಚರಿಕೆ",next:"ಮುಂದಿನ ತೆರೆದ ಸಮಯ",loading:"ಲೋಡಿಂಗ್ ಗೇಟ್",unloading:"ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",call:"ಕಾಲ್ ಗೇಟ್",wa:"ವಾಟ್ಸಾಪ್",gateNotes:"ಗೇಟ್ ಸೂಚನೆಗಳು",check:"ಡ್ರೈವರ್ ಚೆಕ್‌ಲಿಸ್ಟ್",c1:"LR / ಬಿಲ್ / E-Way ಬಿಲ್",c2:"ಸೀಲ್ ಪರಿಶೀಲಿಸಿ",c3:"ಟೈರ್ ಪರಿಶೀಲಿಸಿ",c4:"ಲೈಟ್ ಪರಿಶೀಲಿಸಿ",c5:"ಎಂಜಿನ್ ಆಯಿಲ್ ಪರಿಶೀಲಿಸಿ",contacts:"ಡಾಕ್ ಸಂಪರ್ಕ",truckDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು",dlBtn:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್",ready:"ಸಿದ್ಧ",allClear:"ಎಲ್ಲಾ ಸರಿ ✓",viewDoc:"ನೋಡಿ",front:"ಮುಂದೆ",back:"ಹಿಂದೆ",noDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",noDl:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",close:"ಮುಚ್ಚಿ"},
-    mr:{title:"गेट आणि कागदपत्रे सहाय्यक",closed:"गेट बंद आहे",warn:"रविवार / वेळ चेतावणी",next:"पुढील उघडण्याची वेळ",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हॉट्सअॅप",gateNotes:"गेट प्रवेश सूचना",check:"ड्रायव्हर चेकलिस्ट",c1:"LR / बिल / ई-वे बिल",c2:"सील तपासा",c3:"टायर्स तपासा",c4:"लाइट्स तपासा",c5:"इंजिन ऑईल तपासा",contacts:"डॉक संपर्क",truckDocs:"ट्रक कागदपत्रे",dlBtn:"ड्रायव्हिंग लायसन्स",ready:"तयार",allClear:"सर्व ठीक ✓",viewDoc:"पहा",front:"समोर",back:"मागे",noDocs:"ट्रक कागदपत्रे अपलोड केलेली नाहीत.",noDl:"ड्रायव्हिंग लायसन्स फोटो अपलोड केलेला नाही.",close:"बंद करा"}
+    en:{title:"Driver Gate & Docs Assist",closed:"DOCK CLOSED",warn:"SUNDAY / HOURS WARNING",next:"Next Open",loading:"Loading Gate",unloading:"Unloading Dock",call:"Call Gate",wa:"WhatsApp",gateNotes:"Gate Entry Notes",check:"Pre-Trip Driver Checklist",c1:"LR / Invoice / E-Way Bill",c2:"Seal",c3:"Check Tyres",c4:"Check Lights",c5:"Check Engine Oil",contacts:"Dock Contacts",truckDocs:"Truck Docs",dlBtn:"Driving License",ready:"Ready",allClear:"All Clear ✓",viewDoc:"View",viewAll:"View All",front:"Front",back:"Back",noDocs:"No truck documents uploaded yet.",noDl:"No Driving License image uploaded yet.",close:"Close"},
+    hi:{title:"गेट और कागज़ात सहायक",closed:"गेट बंद है",warn:"रविवार / समय चेतावनी",next:"अगला खुला समय",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हाट्सऐप",gateNotes:"गेट प्रवेश निर्देश",check:"ड्राइवर चेकलिस्ट",c1:"एलआर / बिल / ई-वे बिल",c2:"सील चेक करें",c3:"टायर चेक करें",c4:"लाइट्स चेक करें",c5:"इंजन ऑयल चेक करें",contacts:"डॉक संपर्क",truckDocs:"ट्रक डॉक्यूमेंट्स",dlBtn:"ड्राइविंग लाइसेंस",ready:"तैयार",allClear:"सब ठीक ✓",viewDoc:"देखें",viewAll:"सभी पेज देखें",front:"आगे",back:"पीछे",noDocs:"अभी कोई ट्रक डॉक्यूमेंट अपलोड नहीं है।",noDl:"ड्राइविंग लाइसेंस फोटो अभी अपलोड नहीं है।",close:"बंद करें"},
+    te:{title:"గేట్ & డాక్యుమెంట్స్",closed:"గేట్ మూసి ఉంది",warn:"ఆదివారం / సమయ హెచ్చరిక",next:"తదుపరి ఓపెన్",loading:"లోడింగ్ గేట్",unloading:"అన్‌లోడింగ్ డాక్",call:"కాల్ గేట్",wa:"వాట్సాప్",gateNotes:"గేట్ సూచనలు",check:"డ్రైవర్ చెక్‌లిస్ట్",c1:"LR / బిల్ / E-Way బిల్",c2:"సీల్ చెక్ చేయండి",c3:"టైర్లు చెక్ చేయండి",c4:"లైట్లు చెక్ చేయండి",c5:"ఇంజిన్ ఆయిల్ చెక్ చేయండి",contacts:"డాక్ కాంటాక్ట్స్",truckDocs:"ట్రక్ డాక్యుమెంట్స్",dlBtn:"డ్రైవింగ్ లైసెన్స్",ready:"సిద్ధం",allClear:"అన్నీ ఓకే ✓",viewDoc:"చూడండి",viewAll:"అన్నీ చూడండి",front:"ముందు",back:"వెనుక",noDocs:"ట్రక్ డాక్యుమెంట్లు అప్‌లోడ్ కాలేదు.",noDl:"డ్రైవింగ్ లైసెన్స్ ఫోటో అప్‌లోడ్ కాలేదు.",close:"మూసివేయి"},
+    kn:{title:"ಗೇಟ್ ಮತ್ತು ದಾಖಲೆ ಸಹಾಯಕ",closed:"ಗೇಟ್ ಮುಚ್ಚಿದೆ",warn:"ಭಾನುವಾರ / ಸಮಯ ಎಚ್ಚರಿಕೆ",next:"ಮುಂದಿನ ತೆರೆದ ಸಮಯ",loading:"ಲೋಡಿಂಗ್ ಗೇಟ್",unloading:"ಅನ್‌ಲೋಡಿಂಗ್ ಡಾಕ್",call:"ಕಾಲ್ ಗೇಟ್",wa:"ವಾಟ್ಸಾಪ್",gateNotes:"ಗೇಟ್ ಸೂಚನೆಗಳು",check:"ಡ್ರೈವರ್ ಚೆಕ್‌ಲಿಸ್ಟ್",c1:"LR / ಬಿಲ್ / E-Way ಬಿಲ್",c2:"ಸೀಲ್ ಪರಿಶೀಲಿಸಿ",c3:"ಟೈರ್ ಪರಿಶೀಲಿಸಿ",c4:"ಲೈಟ್ ಪರಿಶೀಲಿಸಿ",c5:"ಎಂಜಿನ್ ಆಯಿಲ್ ಪರಿಶೀಲಿಸಿ",contacts:"ಡಾಕ್ ಸಂಪರ್ಕ",truckDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು",dlBtn:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್",ready:"ಸಿದ್ಧ",allClear:"ಎಲ್ಲಾ ಸರಿ ✓",viewDoc:"ನೋಡಿ",viewAll:"ಎಲ್ಲಾ ಪುಟಗಳು",front:"ಮುಂದೆ",back:"ಹಿಂದೆ",noDocs:"ಟ್ರಕ್ ದಾಖಲೆಗಳು ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",noDl:"ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ.",close:"ಮುಚ್ಚಿ"},
+    mr:{title:"गेट आणि कागदपत्रे सहाय्यक",closed:"गेट बंद आहे",warn:"रविवार / वेळ चेतावणी",next:"पुढील उघडण्याची वेळ",loading:"लोडिंग गेट",unloading:"अनलोडिंग डॉक",call:"गेट कॉल",wa:"व्हॉट्सअॅप",gateNotes:"गेट प्रवेश सूचना",check:"ड्रायव्हर चेकलिस्ट",c1:"LR / बिल / ई-वे बिल",c2:"सील तपासा",c3:"टायर्स तपासा",c4:"लाइट्स तपासा",c5:"इंजिन ऑईल तपासा",contacts:"डॉक संपर्क",truckDocs:"ट्रक कागदपत्रे",dlBtn:"ड्रायव्हिंग लायसन्स",ready:"तयार",allClear:"सर्व ठीक ✓",viewDoc:"पहा",viewAll:"सर्व पाने पहा",front:"समोर",back:"मागे",noDocs:"ट्रक कागदपत्रे अपलोड केलेली नाहीत.",noDl:"ड्रायव्हिंग लायसन्स फोटो अपलोड केलेला नाही.",close:"बंद करा"}
   };
   const LANGS=[["en","EN"],["hi","हिन्दी"],["te","తెలుగు"],["kn","ಕನ್ನಡ"],["mr","मराठी"]];
   const [lang,setLang]=de.useState(()=>{try{return localStorage.getItem("jbc_driver_lang")||"en";}catch{return"en";}});
@@ -207,6 +297,7 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
           return;
         }
         tDocs.forEach(d=>{
+          const docPages=Array.isArray(d.pages)&&d.pages.length>0?d.pages:[{url:d.url,is_pdf:Boolean(d.is_pdf)}];
           const row=document.createElement("div");
           row.style.cssText="padding:12px;border-radius:12px;background:#020617;border:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:10px;";
           const left=document.createElement("div");
@@ -221,6 +312,18 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
           const bClr=d.status==="EXPIRED"?"background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;":d.status==="EXPIRING_SOON"?"background:#78350f;color:#fde68a;border:1px solid #f59e0b;":"background:#064e3b;color:#a7f3d0;border:1px solid #10b981;";
           bdg.style.cssText="font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;"+bClr;
           meta.appendChild(bdg);
+          if(d.is_pdf||docPages.some(p=>p.is_pdf)){
+            const pBdg=document.createElement("span");
+            pBdg.textContent="PDF";
+            pBdg.style.cssText="font-size:9px;font-weight:800;padding:2px 5px;border-radius:5px;background:#1e3a5f;color:#7dd3fc;border:1px solid #0284c7;";
+            meta.appendChild(pBdg);
+          }
+          if(docPages.length>1){
+            const pgBdg=document.createElement("span");
+            pgBdg.textContent=docPages.length+" pages";
+            pgBdg.style.cssText="font-size:9px;font-weight:800;padding:2px 5px;border-radius:5px;background:#312e81;color:#c7d2fe;border:1px solid #6366f1;";
+            meta.appendChild(pgBdg);
+          }
           if(d.expiry_date){
             const exp=document.createElement("span");
             exp.textContent="Exp: "+d.expiry_date;
@@ -233,7 +336,7 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
           vBtn.type="button";
           vBtn.textContent="🔒 "+T.viewDoc;
           vBtn.style.cssText="background:#0284c7;color:#fff;border:none;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;";
-          vBtn.onclick=()=>__jbcOpenProtectedViewer({title:d.title,url:d.url,isPdf:Boolean(d.is_pdf)||/.pdf/i.test(d.url),truckNo,driverName:driverNm,closeLabel:T.close});
+          vBtn.onclick=()=>__jbcOpenProtectedViewer({title:d.title,pages:docPages,truckNo,driverName:driverNm,closeLabel:T.close});
           row.appendChild(left);
           row.appendChild(vBtn);
           container.appendChild(row);
@@ -261,18 +364,33 @@ function JbcDriverNavExtras({trip,oPin,dPin,oNotes,dNotes}){
         }
         container.appendChild(infoCard);
 
-        const mkSide=(label,url,isPdf)=>{
-          const row=document.createElement("div");
-          row.style.cssText="padding:12px;border-radius:12px;background:#020617;border:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;";
-          const nm=document.createElement("div");nm.textContent=T.dlBtn+" — "+label;nm.style.cssText="color:#fff;font-size:13px;font-weight:700;";
-          const vb=document.createElement("button");vb.type="button";vb.textContent="🔒 "+T.viewDoc;
-          vb.style.cssText="background:#059669;color:#fff;border:none;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;";
-          vb.onclick=()=>__jbcOpenProtectedViewer({title:T.dlBtn+" ("+label+")",url,isPdf:Boolean(isPdf),truckNo,driverName:driverNm,closeLabel:T.close});
-          row.appendChild(nm);row.appendChild(vb);container.appendChild(row);
-        };
-        if(lic&&lic.front_url)mkSide(T.front,lic.front_url,lic.front_is_pdf);
-        if(lic&&lic.back_url)mkSide(T.back,lic.back_url,lic.back_is_pdf);
-        if(!lic||(!lic.front_url&&!lic.back_url)){
+        const dlPages=lic&&Array.isArray(lic.pages)&&lic.pages.length>0?lic.pages:[];
+        const fallbackPages=[];
+        if(lic&&lic.front_url)fallbackPages.push({url:lic.front_url,is_pdf:Boolean(lic.front_is_pdf)});
+        if(lic&&lic.back_url)fallbackPages.push({url:lic.back_url,is_pdf:Boolean(lic.back_is_pdf)});
+        const allDlPages=dlPages.length>0?dlPages:fallbackPages;
+
+        if(allDlPages.length>1){
+          const allBtn=document.createElement("button");
+          allBtn.type="button";
+          allBtn.textContent="🔒 "+T.viewAll+" ("+allDlPages.length+")";
+          allBtn.style.cssText="width:100%;background:#059669;color:#fff;border:none;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:800;cursor:pointer;";
+          allBtn.onclick=()=>__jbcOpenProtectedViewer({title:T.dlBtn,pages:allDlPages,truckNo,driverName:driverNm,closeLabel:T.close});
+          container.appendChild(allBtn);
+        }
+
+        if(allDlPages.length>0){
+          allDlPages.forEach((p,idx)=>{
+            const label=allDlPages.length===2?(idx===0?T.front:T.back):("Page "+(idx+1));
+            const row=document.createElement("div");
+            row.style.cssText="padding:12px;border-radius:12px;background:#020617;border:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;";
+            const nm=document.createElement("div");nm.textContent=T.dlBtn+" — "+label;nm.style.cssText="color:#fff;font-size:13px;font-weight:700;";
+            const vb=document.createElement("button");vb.type="button";vb.textContent="🔒 "+T.viewDoc;
+            vb.style.cssText="background:#0284c7;color:#fff;border:none;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;";
+            vb.onclick=()=>__jbcOpenProtectedViewer({title:T.dlBtn+" ("+label+")",pages:[p],truckNo,driverName:driverNm,closeLabel:T.close});
+            row.appendChild(nm);row.appendChild(vb);container.appendChild(row);
+          });
+        }else{
           const empty=document.createElement("div");
           empty.textContent=T.noDl;
           empty.style.cssText="color:#fbbf24;font-size:12px;text-align:center;padding:16px 8px;border:1px dashed #78350f;border-radius:12px;";
