@@ -376,6 +376,20 @@ router.get('/:id/vendor-history', async (req, res) => {
   }
 });
 
+router.get('/:id/contacts', async (req, res) => {
+  try {
+    const safeId = String(req.params.id || '').replace(/"/g, '\\"');
+    const items = await pb.collection('contacts').getFullList({
+      filter: `location_id = "${safeId}"`,
+      sort: '-is_primary_for_location,company_name',
+      $autoCancel: false,
+    }).catch(() => []);
+    return res.json({ success: true, data: items });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 router.delete('/:id', requireVerifiedWorkforceAuth, async (req, res) => {
   try {
     const out = await deleteLocation(req.params.id);

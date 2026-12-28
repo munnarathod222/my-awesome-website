@@ -27,6 +27,7 @@ import { startEscalationCron } from './cron/escalationEngine.js';
 import { startAttendanceCrons } from './cron/attendanceCron.js';
 import { startHrComplianceCron } from './cron/hrComplianceCron.js';
 import { startMonthlyReconciliationCron } from './cron/monthlyReconciliationCron.js';
+import { startDockClosureAlertCron } from './cron/dockClosureAlertCron.js';
 import workforceRouter from './routes/workforce.js';
 import purchasesRouter from './routes/purchases.js';
 import assetsRouter from './routes/assets.js';
@@ -2843,6 +2844,12 @@ const runPocketBase = async () => {
     
     // 1. Add toll_deduction and timeline columns to trip_logs table if not exists
     const cols = db.prepare("PRAGMA table_info(trip_logs)").all().map(c => c.name);
+    for (const proofCol of ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'pod_file']) {
+      if (!cols.includes(proofCol)) {
+        logger.info(`Migrating: Adding column '${proofCol}' to 'trip_logs' table...`);
+        db.prepare(`ALTER TABLE trip_logs ADD COLUMN ${proofCol} TEXT DEFAULT ''`).run();
+      }
+    }
     if (!cols.includes('toll_deduction')) {
       logger.info("Migrating: Adding column 'toll_deduction' to 'trip_logs' table...");
       db.prepare("ALTER TABLE trip_logs ADD COLUMN toll_deduction REAL DEFAULT 0").run();
@@ -2984,6 +2991,26 @@ const runPocketBase = async () => {
       let recordUpdated = false;
 
       const hasField = fields.some(f => f.name === 'toll_deduction');
+      for (const proofCol of ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'pod_file']) {
+        if (!fields.some(f => f.name === proofCol)) {
+          logger.info(`Migrating: Appending file field '${proofCol}' to PocketBase 'trip_logs' schema...`);
+          fields.push({
+            hidden: false,
+            id: `file_${proofCol}`,
+            maxSelect: 1,
+            maxSize: 15728640,
+            mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
+            name: proofCol,
+            presentable: false,
+            protected: false,
+            required: false,
+            system: false,
+            thumbs: [],
+            type: 'file',
+          });
+          recordUpdated = true;
+        }
+      }
       if (!hasField) {
         logger.info("Migrating: Appending 'toll_deduction' field to PocketBase 'trip_logs' schema...");
         fields.push({
@@ -3622,6 +3649,26 @@ const runPocketBase = async () => {
       logger.info("Migrating: Adding column 'client_name' to 'contacts' table...");
       db.prepare("ALTER TABLE contacts ADD COLUMN client_name TEXT DEFAULT ''").run();
     }
+    if (!contactCols.includes('client_id')) {
+      logger.info("Migrating: Adding column 'client_id' to 'contacts' table...");
+      db.prepare("ALTER TABLE contacts ADD COLUMN client_id TEXT DEFAULT ''").run();
+    }
+    if (!contactCols.includes('location_id')) {
+      logger.info("Migrating: Adding column 'location_id' to 'contacts' table...");
+      db.prepare("ALTER TABLE contacts ADD COLUMN location_id TEXT DEFAULT ''").run();
+    }
+    if (!contactCols.includes('contact_person')) {
+      logger.info("Migrating: Adding column 'contact_person' to 'contacts' table...");
+      db.prepare("ALTER TABLE contacts ADD COLUMN contact_person TEXT DEFAULT ''").run();
+    }
+    if (!contactCols.includes('city')) {
+      logger.info("Migrating: Adding column 'city' to 'contacts' table...");
+      db.prepare("ALTER TABLE contacts ADD COLUMN city TEXT DEFAULT ''").run();
+    }
+    if (!contactCols.includes('is_primary_for_location')) {
+      logger.info("Migrating: Adding column 'is_primary_for_location' to 'contacts' table...");
+      db.prepare("ALTER TABLE contacts ADD COLUMN is_primary_for_location INTEGER DEFAULT 0").run();
+    }
 
     const contactsRecordBoot = db.prepare("SELECT * FROM _collections WHERE name='contacts'").get();
     if (contactsRecordBoot) {
@@ -3653,6 +3700,19 @@ const runPocketBase = async () => {
         if (!cFieldsBoot.some(f => f.name === 'client_name')) {
           cFieldsBoot.push({ name: 'client_name', type: 'text', required: false, system: false, hidden: false, id: 'client_name_field' });
           updatedContacts = true;
+        }
+        const extraContactFields = [
+          { name: 'client_id', type: 'text', id: 'client_id_field' },
+          { name: 'location_id', type: 'text', id: 'location_id_field' },
+          { name: 'contact_person', type: 'text', id: 'contact_person_field' },
+          { name: 'city', type: 'text', id: 'contact_city_field' },
+          { name: 'is_primary_for_location', type: 'bool', id: 'primary_loc_field' },
+        ];
+        for (const ef of extraContactFields) {
+          if (!cFieldsBoot.some(f => f.name === ef.name)) {
+            cFieldsBoot.push({ name: ef.name, type: ef.type, required: false, system: false, hidden: false, id: ef.id });
+            updatedContacts = true;
+          }
         }
 
         if (updatedContacts) {
@@ -4434,6 +4494,7 @@ startEscalationCron();
 startAttendanceCrons();
 startHrComplianceCron();
 startMonthlyReconciliationCron();
+startDockClosureAlertCron();
 
 // Diagnostic endpoint — executes pocketbase migrate up manually on Render
 
@@ -7371,7 +7432,7 @@ if (staticPath) {
         // Company Vault documents & verified certificates -> 30-day cache
         res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
       } else if (/\.(js|css)$/i.test(filePath)) {
-        // JS & CSS bundles -> always revalidate so updated bundles never serve stale 1-year copies
+        // JS & CSS bundles -> always revalidate so patched/updated bundles never serve stale 1-year copies
         res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         res.setHeader('CDN-Cache-Control', 'no-store');
         res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');

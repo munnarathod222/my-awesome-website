@@ -9,13 +9,24 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { Loader2, Clock, AlertCircle, CheckCircle2, Timer } from 'lucide-react';
 import { filterActiveDrivers } from '@/lib/driverUtils.js';
+import { cn } from '@/lib/utils.js';
 import DispatchComplianceSection from '@/components/DispatchComplianceSection.jsx';
 import { TRIP_STATUS_OPTIONS, calculateTripDetention, isAtDeliveryDock } from '@/lib/tripStatusUtils.js';
+import { TripProofUploadIcon, TripPodUploadCard } from '@/components/TripProofUploadIcon.jsx';
+import DockClosureAlertBanner from '@/components/DockClosureAlertBanner.jsx';
 
 const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], trucks = [] }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
   const [clients, setClients] = useState([]);
+  const [rawTripRecord, setRawTripRecord] = useState(null);
+  const [proofFiles, setProofFiles] = useState({
+    loading_payment_proof: null,
+    unloading_payment_proof: null,
+    broker_payment_proof: null,
+    pod_file: null,
+  });
+  const [removedProofs, setRemovedProofs] = useState({});
   const [formData, setFormData] = useState({
     trip_id: '',
     client_id: '',
@@ -83,7 +94,15 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
           pb.collection('clients').getFullList({ sort: 'client_name', filter: 'status != "Inactive" && status != "Suspended"', $autoCancel: false }).catch(() => [])
         ]);
         setClients(clientList || []);
-        setFormData({
+        setRawTripRecord(trip);
+      setProofFiles({
+        loading_payment_proof: null,
+        unloading_payment_proof: null,
+        broker_payment_proof: null,
+        pod_file: null,
+      });
+      setRemovedProofs({});
+      setFormData({
           trip_id: trip.trip_id || '',
           client_id: trip.client_id || '',
           date: trip.date ? format(new Date(trip.date), 'yyyy-MM-dd') : '',
@@ -252,6 +271,16 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
       };
 
       await pb.collection('trip_logs').update(tripId, dataToSave, { $autoCancel: false });
+      const fileKeys = ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'pod_file'];
+      const hasFileChanges = fileKeys.some((k) => proofFiles[k] || removedProofs[k]);
+      if (hasFileChanges) {
+        const fd = new FormData();
+        for (const k of fileKeys) {
+          if (proofFiles[k]) fd.append(k, proofFiles[k]);
+          else if (removedProofs[k]) fd.append(k, '');
+        }
+        await pb.collection('trip_logs').update(tripId, fd, { $autoCancel: false });
+      }
       toast.success('Trip log updated successfully');
       if (onSuccess) onSuccess();
       onClose();
@@ -347,11 +376,11 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                       value={formData.driver_employee_code || (formData.driver_name?.startsWith('Temporary Driver') ? 'TEMPORARY' : '')} 
                       onValueChange={(value) => {
                         if (value === 'TEMPORARY') {
-                          setFormData({ ...formData, driver_employee_code: '', driver_employee_id: '', driver_name: 'Temporary Driver' });
+      setFormData({ ...formData, driver_employee_code: '', driver_employee_id: '', driver_name: 'Temporary Driver' });
                         } else {
                           const emp = employees.find(e => (e.employee_code && e.employee_code === value) || e.id === value);
                           if (emp) {
-                            setFormData({
+      setFormData({
                               ...formData,
                               driver_employee_code: emp.employee_code || '',
                               driver_employee_id: emp.id,
@@ -605,15 +634,31 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                         </button>
                       </div>
                     </div>
-                    <Input
-                      id="edit-loading_charges"
-                      type="number"
-                      step="0.01"
-                      value={formData.loading_charges}
-                      onChange={(e) => setFormData({ ...formData, loading_charges: e.target.value })}
-                      placeholder="0"
-                      className="bg-background h-9 text-xs font-mono"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="edit-loading_charges"
+                        type="number"
+                        step="0.01"
+                        value={formData.loading_charges}
+                        onChange={(e) => setFormData({ ...formData, loading_charges: e.target.value })}
+                        placeholder="0"
+                        className="bg-background h-9 text-xs font-mono"
+                      />
+                      <TripProofUploadIcon
+                        label="Loading Payment Screenshot"
+                        existingRecord={rawTripRecord}
+                        existingFilename={removedProofs.loading_payment_proof ? '' : rawTripRecord?.loading_payment_proof}
+                        pendingFile={proofFiles.loading_payment_proof}
+                        onSelectFile={(f) => {
+                          setProofFiles((p) => ({ ...p, loading_payment_proof: f }));
+                          setRemovedProofs((r) => ({ ...r, loading_payment_proof: false }));
+                        }}
+                        onRemove={() => {
+                          setProofFiles((p) => ({ ...p, loading_payment_proof: null }));
+                          setRemovedProofs((r) => ({ ...r, loading_payment_proof: true }));
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* Unloading Charges */}
@@ -637,29 +682,61 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                         </button>
                       </div>
                     </div>
-                    <Input
-                      id="edit-unloading_charges"
-                      type="number"
-                      step="0.01"
-                      value={formData.unloading_charges}
-                      onChange={(e) => setFormData({ ...formData, unloading_charges: e.target.value })}
-                      placeholder="0"
-                      className="bg-background h-9 text-xs font-mono"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="edit-unloading_charges"
+                        type="number"
+                        step="0.01"
+                        value={formData.unloading_charges}
+                        onChange={(e) => setFormData({ ...formData, unloading_charges: e.target.value })}
+                        placeholder="0"
+                        className="bg-background h-9 text-xs font-mono"
+                      />
+                      <TripProofUploadIcon
+                        label="Unloading Payment Screenshot"
+                        existingRecord={rawTripRecord}
+                        existingFilename={removedProofs.unloading_payment_proof ? '' : rawTripRecord?.unloading_payment_proof}
+                        pendingFile={proofFiles.unloading_payment_proof}
+                        onSelectFile={(f) => {
+                          setProofFiles((p) => ({ ...p, unloading_payment_proof: f }));
+                          setRemovedProofs((r) => ({ ...r, unloading_payment_proof: false }));
+                        }}
+                        onRemove={() => {
+                          setProofFiles((p) => ({ ...p, unloading_payment_proof: null }));
+                          setRemovedProofs((r) => ({ ...r, unloading_payment_proof: true }));
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* Broker Commission */}
                   <div className="space-y-1.5">
                     <Label htmlFor="edit-broker_commission" className="text-xs font-semibold">Broker Commission (₹)</Label>
-                    <Input
-                      id="edit-broker_commission"
-                      type="number"
-                      step="0.01"
-                      value={formData.broker_commission}
-                      onChange={(e) => setFormData({ ...formData, broker_commission: e.target.value })}
-                      placeholder="0"
-                      className="bg-background h-9 text-xs font-mono"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="edit-broker_commission"
+                        type="number"
+                        step="0.01"
+                        value={formData.broker_commission}
+                        onChange={(e) => setFormData({ ...formData, broker_commission: e.target.value })}
+                        placeholder="0"
+                        className="bg-background h-9 text-xs font-mono"
+                      />
+                      <TripProofUploadIcon
+                        label="Broker Commission Payment Screenshot"
+                        existingRecord={rawTripRecord}
+                        existingFilename={removedProofs.broker_payment_proof ? '' : rawTripRecord?.broker_payment_proof}
+                        pendingFile={proofFiles.broker_payment_proof}
+                        onSelectFile={(f) => {
+                          setProofFiles((p) => ({ ...p, broker_payment_proof: f }));
+                          setRemovedProofs((r) => ({ ...r, broker_payment_proof: false }));
+                        }}
+                        onRemove={() => {
+                          setProofFiles((p) => ({ ...p, broker_payment_proof: null }));
+                          setRemovedProofs((r) => ({ ...r, broker_payment_proof: true }));
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* Munsiyana */}
@@ -717,7 +794,7 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                         const daysVal = e.target.value;
                         const rate = parseFloat(formData.detention_rate_per_day) || 1500;
                         const amt = Math.round((parseFloat(daysVal) || 0) * rate);
-                        setFormData({
+      setFormData({
                           ...formData,
                           detention_days: daysVal,
                           detention_amount: amt > 0 ? amt : (daysVal === '' ? '' : 0)
@@ -743,7 +820,7 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                         const rateVal = e.target.value;
                         const days = parseFloat(formData.detention_days) || 0;
                         const amt = Math.round(days * (parseFloat(rateVal) || 0));
-                        setFormData({
+      setFormData({
                           ...formData,
                           detention_rate_per_day: rateVal,
                           detention_amount: amt > 0 ? amt : (rateVal === '' ? '' : 0)
@@ -913,7 +990,7 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                       })() : ''}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setFormData({
+      setFormData({
                           ...formData,
                           delivery_dock_arrival_time: val ? new Date(val).toISOString() : ''
                         });
@@ -1000,6 +1077,28 @@ const TripEditModal = ({ isOpen, onClose, tripId, onSuccess, employees = [], tru
                   );
                 })()}
               </div>
+              <DockClosureAlertBanner
+                clientId={formData.client_id || ''}
+                originLocationId={formData.loading_location_id || ''}
+                destinationLocationId={formData.unloading_location_id || ''}
+                pickupDateTime={formData.pickup_time || formData.date || ''}
+                deliveryEta={formData.delivery_deadline || formData.delivery_eta || ''}
+                truckNumber={formData.truck_number || ''}
+                onShiftEta={(slot) => setFormData((p) => ({ ...p, delivery_deadline: slot, delivery_eta: slot }))}
+              />
+              <TripPodUploadCard
+                existingRecord={rawTripRecord}
+                existingFilename={removedProofs.pod_file ? '' : rawTripRecord?.pod_file}
+                pendingFile={proofFiles.pod_file}
+                onSelectFile={(f) => {
+                  setProofFiles((p) => ({ ...p, pod_file: f }));
+                  setRemovedProofs((r) => ({ ...r, pod_file: false }));
+                }}
+                onRemove={() => {
+                  setProofFiles((p) => ({ ...p, pod_file: null }));
+                  setRemovedProofs((r) => ({ ...r, pod_file: true }));
+                }}
+              />
             </div>
             
             <DialogFooter className="p-4 px-6 border-t border-border/50 bg-card/95 backdrop-blur-sm shrink-0 flex items-center justify-end gap-3 z-10">

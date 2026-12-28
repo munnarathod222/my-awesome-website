@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CreditCard, Truck, Receipt, Calendar, FileText, Users, AlertCircle, UploadCloud } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient.js';
+import apiServerClient from '@/lib/apiServerClient.js';
 import { useAuth } from '@/contexts/AuthContext.jsx';
 import { toast } from 'sonner';
 import AdvanceIntegrationService from '@/lib/AdvanceIntegrationService.js';
@@ -34,6 +35,7 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
     employee_id: 'none'
   });
 
+  const [addFuelSurcharge, setAddFuelSurcharge] = useState(false);
   const [newFiles, setNewFiles] = useState([]);
   const [existingFiles, setExistingFiles] = useState([]);
   const [deletedFiles, setDeletedFiles] = useState([]);
@@ -52,6 +54,7 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
       // Silently wake up the backend server as soon as the modal opens.
       // Render free tier spins down after inactivity — this ping gives it
       // 30-60s to warm up while the user fills the form, so Save is instant.
+      setAddFuelSurcharge(false);
       fetch('/hcgi/api/health').catch(() => {});
 
       if (!propTrucks || propTrucks.length === 0) {
@@ -131,7 +134,7 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
         continue;
       }
       // Compress document image while keeping pristine visual readability
-      const compressed = await compressImageFile(file);
+      const compressed = await compressDocumentImage(file);
       validFiles.push(compressed);
     }
 
@@ -188,7 +191,7 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
         continue;
       }
       // Compress bill / receipt photo to ~150 KB while preserving 100% readability
-      const compressed = await compressImageFile(file);
+      const compressed = await compressDocumentImage(file);
       validFiles.push(compressed);
     }
 
@@ -407,6 +410,58 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
         }
       }
       
+      if (record && addFuelSurcharge && payload.category === 'Regular' && payload.subcategory === 'Fuel' && payload.amount > 0) {
+        const base1Pct = payload.amount * 0.01;
+        const gst18Pct = base1Pct * 0.18;
+        const surchargeAmt = Number((base1Pct + gst18Pct).toFixed(2));
+        if (surchargeAmt > 0) {
+          const surchargePayload = {
+            date: dateISO,
+            amount: surchargeAmt,
+            category: 'Regular',
+            subcategory: 'Miscellaneous',
+            description: `Fuel Surcharge (1% + 18% GST) — ${payload.description || 'Fuel'} (₹${payload.amount})`,
+            payment_method: payload.payment_method,
+            status: payload.status,
+            truck_id: payload.truck_id,
+            credit_card_id: payload.credit_card_id,
+            employee_id: '',
+            created_by: currentUser?.id || '',
+          };
+          let surchargeRecord = null;
+          try {
+            const sRes = await withTimeout(apiServerClient.fetch('/driver/create-expense', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(surchargePayload),
+            }), 30000);
+            if (sRes.ok) {
+              const sData = await sRes.json();
+              if (sData.success && sData.record) surchargeRecord = sData.record;
+            }
+          } catch (_) {}
+          if (!surchargeRecord) {
+            surchargeRecord = await pb.collection('expenses').create(surchargePayload, { $autoCancel: false }).catch(() => null);
+          }
+          if (surchargeRecord?.id) {
+            await pb.collection('cashbook').create({
+              date: dateISO,
+              description: surchargePayload.description,
+              amount: surchargeAmt,
+              transaction_type: 'Expense',
+              category: 'Regular - Miscellaneous',
+              reference_id: surchargeRecord.id,
+              reference_type: 'expense',
+              status: 'Completed',
+              added_by: currentUser?.id || '',
+            }, { $autoCancel: false }).catch(() => {});
+            toast.success(`Fuel surcharge expense of ₹${surchargeAmt.toFixed(2)} created!`);
+          } else {
+            toast.error('Main fuel expense saved, but failed to create separate fuel surcharge expense.');
+          }
+        }
+      }
+
       clearTimeout(slowTimer);
       toast.dismiss('expense-saving');
       if (onSuccess) onSuccess();
@@ -552,6 +607,31 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
                   </Select>
                 </div>
               )}
+
+              {formData.category === 'Regular' && formData.subcategory === 'Fuel' && Number(formData.amount) > 0 && (() => {
+                const base1 = Number(formData.amount) * 0.01;
+                const gst18 = base1 * 0.18;
+                const totalSurcharge = base1 + gst18;
+                return (
+                  <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 cursor-pointer">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={addFuelSurcharge}
+                        onChange={(e) => setAddFuelSurcharge(e.target.checked)}
+                        className="h-4 w-4 rounded accent-amber-500"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-amber-300">Add Fuel Surcharge (1% + 18% GST)</div>
+                        <div className="text-[11px] text-amber-200/80">
+                          1% (₹{base1.toFixed(2)}) + 18% GST (₹{gst18.toFixed(2)}) = ₹{totalSurcharge.toFixed(2)} separate expense
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-amber-300">+₹{totalSurcharge.toFixed(2)}</span>
+                  </label>
+                );
+              })()}
 
               {formData.category === 'Employee' && formData.subcategory === 'Employee Advance' && (
                 <div className="p-3 bg-warning/10 border border-warning/20 rounded-xl flex gap-2 text-warning">

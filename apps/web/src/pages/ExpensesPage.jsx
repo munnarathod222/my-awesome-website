@@ -285,10 +285,25 @@ const ExpensesPage = () => {
           const trk = t.truck_number || '';
           const tid = t.trip_id || t.id;
 
+          // Helper: detect if a real expense already exists for this trip + charge type
+          // (even when category/subcategory fell back to Regular/Other or reference_id was omitted)
+          const hasMatchingCharge = (refId, subcat, keywordRegex) => {
+            if (existingExpIds.has(refId)) return true;
+            const tripMarker = `trip ${String(tid).toLowerCase()}`;
+            return mappedExpenses.some(e => {
+              if (e.reference_id === refId) return true;
+              if (e.reference_id === t.id && e.subcategory === subcat) return true;
+              const desc = String(e.description || '').toLowerCase();
+              const notes = String(e.notes || '').toLowerCase();
+              const matchesTrip = e.trip_id === t.id || desc.includes(tripMarker) || notes.includes(tripMarker);
+              return matchesTrip && (e.subcategory === subcat || keywordRegex.test(desc) || keywordRegex.test(notes));
+            });
+          };
+
           // 1. Loading Charges (Company Paid)
           if (t.loading_paid_by === 'company' && Number(t.loading_charges) > 0) {
             const lId = `trip_load_${t.id}`;
-            if (!existingExpIds.has(lId) && !mappedExpenses.some(e => e.reference_id === lId || (e.reference_id === t.id && e.subcategory === 'Loading / Hamali'))) {
+            if (!hasMatchingCharge(lId, 'Loading / Hamali', /\bloading\b/)) {
               existingExpIds.add(lId);
               mappedExpenses.push({
                 id: lId,
@@ -310,7 +325,7 @@ const ExpensesPage = () => {
           // 2. Unloading Charges (Company Paid)
           if (t.unloading_paid_by === 'company' && Number(t.unloading_charges) > 0) {
             const uId = `trip_unload_${t.id}`;
-            if (!existingExpIds.has(uId) && !mappedExpenses.some(e => e.reference_id === uId || (e.reference_id === t.id && e.subcategory === 'Unloading / Hamali'))) {
+            if (!hasMatchingCharge(uId, 'Unloading / Hamali', /\bunloading\b/)) {
               existingExpIds.add(uId);
               mappedExpenses.push({
                 id: uId,
@@ -332,7 +347,7 @@ const ExpensesPage = () => {
           // 3. Broker Commission
           if (Number(t.broker_commission) > 0) {
             const bId = `trip_broker_${t.id}`;
-            if (!existingExpIds.has(bId) && !mappedExpenses.some(e => e.reference_id === bId || (e.reference_id === t.id && e.subcategory === 'Broker Commission'))) {
+            if (!hasMatchingCharge(bId, 'Broker Commission', /\bbroker/)) {
               existingExpIds.add(bId);
               mappedExpenses.push({
                 id: bId,
