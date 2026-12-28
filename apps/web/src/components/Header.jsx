@@ -186,6 +186,8 @@ export default function Header() {
       setIsTripOpen(true);
     };
     window.addEventListener('jbc-open-trip-modal', handleOpenTripModal);
+    return () => window.removeEventListener('jbc-open-trip-modal', handleOpenTripModal);
+  }, []);
   useEffect(() => {
     const handleOpenBroadcastModal = (e) => {
       if (e?.detail) {
@@ -197,8 +199,7 @@ export default function Header() {
     return () => window.removeEventListener('jbc-open-broadcast-modal', handleOpenBroadcastModal);
   }, []);
 
-    return () => window.removeEventListener('jbc-open-trip-modal', handleOpenTripModal);
-  }, []);
+
 
   const fetchPendingNotifications = React.useCallback(async (isInitial = false) => {
     if (!isAuthenticated) return;

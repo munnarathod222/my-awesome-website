@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { Loader2, Clock, AlertCircle, CheckCircle2, Timer } from 'lucide-react';
 import { filterActiveDrivers } from '@/lib/driverUtils.js';
+import { cn } from '@/lib/utils.js';
 import DispatchComplianceSection from '@/components/DispatchComplianceSection.jsx';
 import { TRIP_STATUS_OPTIONS, calculateTripDetention, isAtDeliveryDock } from '@/lib/tripStatusUtils.js';
 import { TripProofUploadIcon, TripPodUploadCard } from '@/components/TripProofUploadIcon.jsx';

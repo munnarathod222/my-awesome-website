@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CreditCard, Truck, Receipt, Calendar, FileText, Users, AlertCircle, UploadCloud } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient.js';
+import apiServerClient from '@/lib/apiServerClient.js';
 import { useAuth } from '@/contexts/AuthContext.jsx';
 import { toast } from 'sonner';
 import AdvanceIntegrationService from '@/lib/AdvanceIntegrationService.js';
@@ -133,7 +134,7 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
         continue;
       }
       // Compress document image while keeping pristine visual readability
-      const compressed = await compressImageFile(file);
+      const compressed = await compressDocumentImage(file);
       validFiles.push(compressed);
     }
 
@@ -190,7 +191,7 @@ export default function ExpenseModal({ isOpen, onClose, expense, onSuccess, truc
         continue;
       }
       // Compress bill / receipt photo to ~150 KB while preserving 100% readability
-      const compressed = await compressImageFile(file);
+      const compressed = await compressDocumentImage(file);
       validFiles.push(compressed);
     }
 
