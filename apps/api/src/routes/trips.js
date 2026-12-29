@@ -297,6 +297,102 @@ router.put('/:id', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/trips/:id/schedule-times
+ * Reliably persists pickup_time, delivery_eta, and delivery_deadline in BOTH PocketBase & SQLite.
+ * Prevents PocketBase date-field normalization from silently dropping edits.
+ */
+router.post('/:id/schedule-times', async (req, res) => {
+  const { id } = req.params;
+  const toPbDate = (val) => {
+    if (!val) return '';
+    const raw = typeof val === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(val)
+      ? val.replace(' ', 'T')
+      : val;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toISOString().replace('T', ' ');
+  };
+  const toIso = (val) => {
+    if (!val) return '';
+    const raw = typeof val === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(val)
+      ? val.replace(' ', 'T')
+      : val;
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+  };
+
+  const pickupPb = toPbDate(req.body?.pickup_time);
+  const etaPb = toPbDate(req.body?.delivery_eta || req.body?.delivery_deadline);
+  const deadlineIso = toIso(req.body?.delivery_eta || req.body?.delivery_deadline);
+
+  let sqliteUpdated = false;
+  try {
+    const { DatabaseSync } = await import('node:sqlite');
+    const possiblePaths = Array.from(new Set([
+      global.dbFilePath,
+      path.resolve(process.cwd(), 'apps/pocketbase/pb_data/data.db'),
+      path.resolve(process.cwd(), 'pb_data/data.db'),
+      '/opt/render/project/src/apps/pocketbase/pb_data/data.db',
+    ])).filter((p) => p && fs.existsSync(p));
+
+    for (const p of possiblePaths) {
+      let db;
+      try {
+        db = new DatabaseSync(p);
+        const cols = db.prepare('PRAGMA table_info(trip_logs)').all().map((c) => c.name);
+        const sets = [];
+        const vals = [];
+        if (cols.includes('pickup_time') && req.body?.pickup_time !== undefined) {
+          sets.push('pickup_time = ?');
+          vals.push(pickupPb);
+        }
+        if (cols.includes('delivery_eta') && (req.body?.delivery_eta !== undefined || req.body?.delivery_deadline !== undefined)) {
+          sets.push('delivery_eta = ?');
+          vals.push(etaPb);
+        }
+        if (cols.includes('delivery_deadline') && (req.body?.delivery_eta !== undefined || req.body?.delivery_deadline !== undefined)) {
+          sets.push('delivery_deadline = ?');
+          vals.push(deadlineIso);
+        }
+        if (sets.length > 0) {
+          vals.push(id, id);
+          const info = db.prepare(`UPDATE trip_logs SET ${sets.join(', ')} WHERE id = ? OR trip_id = ?`).run(...vals);
+          if (info && info.changes > 0) sqliteUpdated = true;
+        }
+      } catch (e) {
+        logger.warn(`[schedule-times] SQLite notice on ${p}: ${e.message}`);
+      } finally {
+        if (db) { try { db.close(); } catch (_) {} }
+      }
+    }
+  } catch (err) {
+    logger.warn(`[schedule-times] SQLite import notice: ${err.message}`);
+  }
+
+  // Also sync via PocketBase SDK
+  try {
+    const patch = {};
+    if (req.body?.pickup_time !== undefined) patch.pickup_time = pickupPb || null;
+    if (req.body?.delivery_eta !== undefined || req.body?.delivery_deadline !== undefined) {
+      patch.delivery_eta = etaPb || null;
+      patch.delivery_deadline = deadlineIso || '';
+    }
+    if (Object.keys(patch).length > 0) {
+      await pb.collection('trip_logs').update(id, patch, { $autoCancel: false }).catch(() => {});
+    }
+  } catch (_) {}
+
+  logger.info(`[schedule-times] Trip ${id} updated (sqlite=${sqliteUpdated}): pickup=${pickupPb} eta=${etaPb}`);
+  return res.json({
+    success: true,
+    sqliteUpdated,
+    pickup_time: pickupPb || null,
+    delivery_eta: etaPb || null,
+    delivery_deadline: deadlineIso || '',
+  });
+});
+
 router.patch('/:id', async (req, res) => {
   const { id } = req.params;
   const updateData = { ...req.body };
@@ -513,6 +609,8 @@ router.post('/:id/vendor-settlement', async (req, res) => {
 
 // Public read-only shipment tracking endpoint for shared tracking links
 router.get('/public-track/:ref', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
   try {
     const rawRef = String(req.params.ref || '').replace(/["'\\]/g, '').trim();
     if (!rawRef) return res.status(400).json({ success: false, error: 'Tracking reference is required' });

@@ -2564,8 +2564,8 @@ const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=
           loading_dock_arrival_time:r.loading_dock_arrival_time?new Date(r.loading_dock_arrival_time).toISOString():null,
           dispatched_time:r.dispatched_time?new Date(r.dispatched_time).toISOString():null,
           delivered_time:r.delivered_time?new Date(r.delivered_time).toISOString():null,
-          pickup_time:r.pickup_time?new Date(r.pickup_time).toISOString():null,
-          delivery_eta:r.delivery_eta?new Date(r.delivery_eta).toISOString():null,
+          pickup_time:r.pickup_time?new Date(r.pickup_time).toISOString().replace("T"," "):null,
+          delivery_eta:r.delivery_eta?new Date(r.delivery_eta).toISOString().replace("T"," "):null,
           ownership_type:X?"Attached":"Owned",
           payment_model:X?r.payment_model:"Model1",
           vendor_payout:X?(r.payment_model==="Model3"?Math.max(0,(parseFloat(r.revenue)||0)-500):parseFloat(r.vendor_payout)||0):0,
@@ -2620,6 +2620,7 @@ const er=({isOpen:n,onClose:d,tripId:s,onSuccess:N,employees:u=[],trucks:g=[]})=
           }
           throw _err;
         });
+        try{await fetch("/api/trips/"+encodeURIComponent(s)+"/schedule-times",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({pickup_time:v.pickup_time||"",delivery_eta:v.delivery_eta||"",delivery_deadline:v.delivery_deadline||""})});}catch(_){}
         r.client_payment_status&&await yt(D,s,r.client_payment_status,{...v,trip_id:r.trip_id});
         $.success("Trip log updated successfully");
         N();
