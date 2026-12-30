@@ -165,38 +165,30 @@ class DriverApiClient(private val context: Context) {
                 val metricsObj = jObj.optJSONObject("metrics") ?: JSONObject()
                 
                 val salaryObj = metricsObj.optJSONObject("salary_projection")
-                val completedTrips = metricsObj.optInt("completed_trips_count", 25)
-                val basePay = salaryObj?.optDouble("base_pay", 35000.0) ?: 35000.0
-                val extraPay = salaryObj?.optDouble("extra_trips_pay", 10000.0) ?: 10000.0
+                val completedTrips = metricsObj.optInt("completed_trips_count", 0)
+                val basePay = salaryObj?.optDouble("base_pay", 0.0) ?: 0.0
+                val extraPay = salaryObj?.optDouble("extra_trips_pay", 0.0) ?: 0.0
                 val gross = salaryObj?.optDouble("gross_projected", basePay + extraPay) ?: (basePay + extraPay)
+                val advDed = salaryObj?.optDouble("advances_deducted", 0.0) ?: 0.0
+                val netPay = salaryObj?.optDouble("net_payable", (gross - advDed).coerceAtLeast(0.0)) ?: (gross - advDed).coerceAtLeast(0.0)
 
                 val salary = SalaryProjection(
                     base_pay = basePay,
                     extra_trips_pay = extraPay,
                     gross_projected = gross,
-                    advances_deducted = 0.0,
-                    net_payable = gross
+                    advances_deducted = advDed,
+                    net_payable = netPay
                 )
 
                 val truckObj = metricsObj.optJSONObject("assigned_truck")
                 val assignedTruck = if (truckObj != null && truckObj.length() > 0) {
-                    val rawTruckNum = truckObj.optString("truck_number", "TG12U2637")
-                    val cleanTruckNum = if (rawTruckNum.startsWith("gw8rd")) "TG12U2637" else rawTruckNum
+                    val rawTruckNum = truckObj.optString("truck_number", "")
                     AssignedTruck(
                         id = truckObj.optString("id", ""),
-                        truck_number = cleanTruckNum,
-                        make = "Ashok Leyland",
-                        model = "32 FT SXL Container",
-                        truck_size = "32 FT",
-                        truck_axle = "SXL",
-                        tyre_count = 6,
-                        current_fastag_balance = 7953.0,
-                        fastag_id = "ICICI BANK",
-                        last_recharge_amount = 7000.0,
-                        last_recharge_date = "25-Jul-2026",
-                        ownership_type = "Owned",
-                        battery_warranty_details = "12 MONTHS",
-                        status = "Active"
+                        truck_number = rawTruckNum,
+                        make = truckObj.optString("make", ""),
+                        model = truckObj.optString("model", ""),
+                        status = truckObj.optString("status", "Active")
                     )
                 } else null
 
@@ -205,21 +197,26 @@ class DriverApiClient(private val context: Context) {
                     val stops = parseTripStops(tripObj)
                     TripDetail(
                         id = tripObj.optString("id", ""),
-                        trip_id = tripObj.optString("trip_id", ""),
+                        trip_id = tripObj.optString("trip_id", tripObj.optString("id", "")),
+                        lr_number = tripObj.optString("lr_number", ""),
+                        shipment_number = tripObj.optString("shipment_number", ""),
+                        seal_number = tripObj.optString("seal_number", ""),
+                        pickup_time = tripObj.optString("pickup_time", tripObj.optString("reporting_time", "")),
+                        target_eta = tripObj.optString("target_eta", ""),
+                        loading_hours = tripObj.optString("loading_hours", "09:00 - 19:00"),
+                        delivery_hours = tripObj.optString("delivery_hours", "09:00 - 19:00"),
                         date = tripObj.optString("date", ""),
                         route = tripObj.optString("route", ""),
-                        truck_number = tripObj.optString("truck_number", assignedTruck?.truck_number ?: "TG12U2637"),
+                        truck_number = tripObj.optString("truck_number", assignedTruck?.truck_number ?: ""),
                         kms = tripObj.optDouble("kms", 0.0),
                         status = tripObj.optString("status", "Dispatched"),
-                        pickup_address = tripObj.optString("pickup_address", if (stops.isNotEmpty()) stops[0].stop_name else "Loading Dock"),
-                        destination_address = tripObj.optString("destination_address", if (stops.size > 1) stops[stops.size - 1].stop_name else "Delivery Dock"),
+                        pickup_address = tripObj.optString("pickup_address", stops.firstOrNull()?.stop_name ?: ""),
+                        destination_address = tripObj.optString("destination_address", if (stops.size > 1) stops.last().stop_name else ""),
                         google_map_link = tripObj.optString("google_map_link", ""),
-                        start_location_map_link = tripObj.optString("start_location_map_link", if (stops.isNotEmpty()) stops[0].map_link else ""),
-                        end_location_map_link = tripObj.optString("end_location_map_link", if (stops.size > 1) stops[stops.size - 1].map_link else ""),
-                        reporting_time = tripObj.optString("reporting_time", "08:30 AM"),
-                        supervisor_name = "Vinod Kumar Rathod",
-                        supervisor_role = "Managing Director",
-                        supervisor_phone = "7794072244",
+                        start_location_map_link = tripObj.optString("start_location_map_link", stops.firstOrNull()?.map_link ?: ""),
+                        end_location_map_link = tripObj.optString("end_location_map_link", if (stops.size > 1) stops.last().map_link else ""),
+                        reporting_time = tripObj.optString("pickup_time", tripObj.optString("reporting_time", "")),
+                        pod_uploaded = tripObj.optBoolean("pod_uploaded", false),
                         stops = stops
                     )
                 } else null
@@ -234,20 +231,10 @@ class DriverApiClient(private val context: Context) {
                 )
                 Result.success(result)
             } else {
-                val cachedTrip = sessionManager.getCachedActiveTrip()
-                Result.success(DashboardMetrics(
-                    completed_trips_count = 25,
-                    salary_projection = SalaryProjection(base_pay = 35000.0, extra_trips_pay = 10000.0, gross_projected = 45000.0, net_payable = 45000.0),
-                    active_trip = cachedTrip
-                ))
+                Result.success(DashboardMetrics(active_trip = sessionManager.getCachedActiveTrip()))
             }
         } catch (e: Exception) {
-            val cachedTrip = sessionManager.getCachedActiveTrip()
-            Result.success(DashboardMetrics(
-                completed_trips_count = 25,
-                salary_projection = SalaryProjection(base_pay = 35000.0, extra_trips_pay = 10000.0, gross_projected = 45000.0, net_payable = 45000.0),
-                active_trip = cachedTrip
-            ))
+            Result.success(DashboardMetrics(active_trip = sessionManager.getCachedActiveTrip()))
         }
     }
 
@@ -906,6 +893,100 @@ class DriverApiClient(private val context: Context) {
             }
         } catch (e: Exception) {
             Result.failure(Exception("Network error saving fuel log."))
+        }
+    }
+
+    suspend fun updateTripSeal(tripId: String, sealNumber: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val json = JSONObject().apply { put("seal_number", sealNumber.trim()) }
+            val request = buildRequest(BASE_URL + "/trips/$tripId/seal", "POST", json.toString().toRequestBody(jsonMediaType))
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: "{}"
+            val jObj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+            if (response.isSuccessful && jObj.optBoolean("success", false)) {
+                Result.success(jObj.optString("seal_number", sealNumber.trim()))
+            } else {
+                Result.failure(Exception(jObj.optString("error", "Could not save seal number.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception("Network error saving seal number."))
+        }
+    }
+
+    suspend fun getDriverDocs(): Result<List<EmployeeDocItem>> = withContext(Dispatchers.IO) {
+        try {
+            val request = buildRequest(BASE_URL + "/driver-docs")
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: "{}"
+            if (!response.isSuccessful) return@withContext Result.failure(Exception("Failed to load driver docs"))
+            val root = JSONObject(raw)
+            val result = mutableListOf<EmployeeDocItem>()
+
+            val normalizeUrls = { arr: JSONArray? ->
+                val list = mutableListOf<String>()
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        var u = arr.optString(i, "")
+                        if (u.contains("127.0.0.1:8090")) {
+                            u = u.replace("http://127.0.0.1:8090", "https://www.jaibhavanicargo.com")
+                        }
+                        if (u.isNotBlank()) list.add(u)
+                    }
+                }
+                list
+            }
+
+            // 1. Personal KYC fields stored directly on employee record (only if uploaded!)
+            val profileDocs = root.optJSONObject("profile_docs")
+            if (profileDocs != null) {
+                profileDocs.optJSONObject("license")?.let { lic ->
+                    val urls = normalizeUrls(lic.optJSONArray("photo_urls"))
+                    val num = lic.optString("number", "").takeIf { it != "null" } ?: ""
+                    if (urls.isNotEmpty() || num.isNotBlank()) {
+                        result.add(EmployeeDocItem("profile_license", "Driving License", "Driving License", num, file_urls = urls))
+                    }
+                }
+                profileDocs.optJSONObject("aadhaar")?.let { aad ->
+                    val urls = normalizeUrls(aad.optJSONArray("photo_urls"))
+                    val num = aad.optString("number", "").takeIf { it != "null" } ?: ""
+                    if (urls.isNotEmpty() || num.isNotBlank()) {
+                        result.add(EmployeeDocItem("profile_aadhaar", "Aadhaar Card", "Aadhaar Card", num, file_urls = urls))
+                    }
+                }
+                profileDocs.optJSONObject("pan")?.let { pan ->
+                    val urls = normalizeUrls(pan.optJSONArray("photo_urls"))
+                    val num = pan.optString("number", "").takeIf { it != "null" } ?: ""
+                    if (urls.isNotEmpty() || num.isNotBlank()) {
+                        result.add(EmployeeDocItem("profile_pan", "PAN Card", "PAN Card", num, file_urls = urls))
+                    }
+                }
+            }
+
+            // 2. Real uploaded records from employee_documents table ONLY
+            val structured = root.optJSONArray("structured_docs")
+            if (structured != null) {
+                for (i in 0 until structured.length()) {
+                    val d = structured.optJSONObject(i) ?: continue
+                    val type = d.optString("document_type", "Document")
+                    val urls = normalizeUrls(d.optJSONArray("file_urls"))
+                    result.add(
+                        EmployeeDocItem(
+                            id = d.optString("id", "doc_$i"),
+                            title = type,
+                            document_type = type,
+                            document_number = d.optString("document_number", ""),
+                            issue_date = d.optString("issue_date", "").takeIf { it != "null" } ?: "",
+                            expiry_date = d.optString("expiry_date", "").takeIf { it != "null" } ?: "",
+                            status = d.optString("status", "Active"),
+                            notes = d.optString("notes", ""),
+                            file_urls = urls
+                        )
+                    )
+                }
+            }
+            Result.success(result)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

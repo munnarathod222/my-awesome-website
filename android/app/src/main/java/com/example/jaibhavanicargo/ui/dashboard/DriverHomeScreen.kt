@@ -621,7 +621,7 @@ fun DriverHomeScreen(
     if (showSupervisorModal) {
         SupervisorContactModal(
             supervisors = supervisorsList.ifEmpty {
-                listOf(SupervisorContact(name = "Vinod Kumar Rathod", role = "Managing Director", phone = "7794072244"))
+                listOf(SupervisorContact(name = "Jai Bhavani Dispatch Desk", role = "Control Room Support", phone = ""))
             },
             onDismiss = { showSupervisorModal = false }
         )

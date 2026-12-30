@@ -969,17 +969,54 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
   const startOfMonth = `${year}-${month}-01 00:00:00`;
 
   try {
-    // 1. Fetch current month's completed trips
+    const safeName = sanitize(driver.name || '');
+    const safeId = sanitize(driver.id || '');
+    let assignedTruckNumber = '';
+    if (driver.assigned_truck) {
+      if (String(driver.assigned_truck).length === 15) {
+        try {
+          const tRec = await pb.collection('trucks').getOne(driver.assigned_truck, { $autoCancel: false });
+          assignedTruckNumber = tRec?.truck_number || '';
+        } catch (e) {}
+      } else {
+        assignedTruckNumber = String(driver.assigned_truck);
+      }
+    }
+    const safeTruckNo = sanitize(assignedTruckNumber);
+
+    // Build flexible driver identity filter (matches name, user_id, assigned_driver_id, or assigned truck)
+    const driverClauses = [];
+    if (safeName) driverClauses.push(`driver_name = "${safeName}"`);
+    if (safeId) {
+      driverClauses.push(`user_id = "${safeId}"`);
+      driverClauses.push(`assigned_driver_id = "${safeId}"`);
+    }
+    if (safeTruckNo) driverClauses.push(`truck_number = "${safeTruckNo}"`);
+    const driverFilterExpr = driverClauses.length > 0 ? `(${driverClauses.join(' || ')})` : `driver_name = "${safeName}"`;
+
+    // 1. Fetch current month's completed trips (REAL count, NO fake 25!)
     const completedTrips = await pb.collection('trip_logs').getFullList({
-      filter: `driver_name = "${driver.name}" && date >= "${startOfMonth}" && (trip_status = "" || trip_status = "completed" || trip_status = "Delivered")`,
+      filter: `${driverFilterExpr} && date >= "${startOfMonth}" && (trip_status = "completed" || trip_status = "Completed" || trip_status = "Delivered" || trip_status = "delivered")`,
       $autoCancel: false
-    });
+    }).catch(() => []);
     const completedTripsCount = completedTrips.length;
 
-    // 2. Calculate projected pay based on leaderboard rules
-    const basePay = completedTripsCount >= 15 ? 35000 : 0;
-    const extraTripsPay = completedTripsCount > 15 ? (completedTripsCount - 15) * 1000 : 0;
+    // 2. Real salary projection from employee record + approved advances
+    const configuredSalary = Number(driver.salary_amount || 0);
+    const basePay = configuredSalary > 0 ? configuredSalary : 0;
+    const extraTripsPay = 0;
+    let advancesDeducted = 0;
+    try {
+      const advs = await pb.collection('advances').getFullList({
+        filter: `employee_id = "${safeId}" && date >= "${startOfMonth}"`,
+        $autoCancel: false
+      }).catch(() => []);
+      advancesDeducted = advs
+        .filter(a => ['approved', 'disbursed', 'paid'].includes(String(a.status || '').toLowerCase()))
+        .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+    } catch (e) {}
     const projectedSalary = basePay + extraTripsPay;
+    const netPayable = Math.max(0, projectedSalary - advancesDeducted);
 
     // 3. Fetch assigned truck details
     let truckDetails = null;
@@ -998,11 +1035,11 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
       }
     }
 
-    // 4. Fetch latest active/dispatched trip
+    // 4. Fetch latest active/ongoing trip (ALL live statuses!)
     let activeTrip = null;
     try {
       const activeTrips = await pb.collection('trip_logs').getList(1, 1, {
-        filter: `driver_name = "${driver.name}" && trip_status = "Dispatched"`,
+        filter: `${driverFilterExpr} && (trip_status = "Dispatched" || trip_status = "dispatched" || trip_status = "In Transit" || trip_status = "in_transit" || trip_status = "Assigned" || trip_status = "assigned" || trip_status = "Loading" || trip_status = "Started" || trip_status = "Active" || trip_status = "active")`,
         sort: '-date,-created',
         $autoCancel: false
       });
@@ -1047,16 +1084,26 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
 
         activeTrip = {
           id: trip.id,
-          trip_id: trip.trip_id,
-          date: trip.date.substringBefore ? trip.date.substringBefore(" ") : trip.date.split(" ")[0],
-          route: trip.route,
-          truck_number: trip.truck_number,
-          kms: trip.kms,
-          status: trip.trip_status,
-          google_map_link: mapLink,
-          start_location_map_link: startMapLink,
-          end_location_map_link: endMapLink,
-          stops: stopsList
+          trip_id: trip.trip_id || trip.id,
+          lr_number: trip.lr_number || trip.bilty_number || '',
+          shipment_number: trip.shipment_number || trip.reference_number || '',
+          seal_number: trip.seal_number || trip.container_seal || '',
+          pickup_time: trip.pickup_time || trip.reporting_time || '',
+          target_eta: trip.target_eta || trip.expected_delivery_time || '',
+          loading_hours: trip.loading_hours || '09:00 - 19:00',
+          delivery_hours: trip.delivery_hours || '09:00 - 19:00',
+          date: trip.date || '',
+          route: trip.route || '',
+          truck_number: trip.truck_number || assignedTruckNumber || '',
+          kms: Number(trip.kms || trip.total_kms || 0),
+          status: trip.trip_status || trip.status || 'Dispatched',
+          pickup_address: trip.pickup_address || '',
+          destination_address: trip.destination_address || '',
+          google_map_link: mapLink || trip.google_map_link || '',
+          start_location_map_link: startMapLink || trip.start_location_map_link || '',
+          end_location_map_link: endMapLink || trip.end_location_map_link || '',
+          stops: stopsList,
+          pod_uploaded: Boolean(trip.pod_uploaded || (Array.isArray(trip.pod_photos) && trip.pod_photos.length > 0))
         };
       }
     } catch (e) {
@@ -1078,7 +1125,9 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
         salary_projection: {
           base_pay: basePay,
           extra_trips_pay: extraTripsPay,
-          gross_projected: projectedSalary
+          gross_projected: projectedSalary,
+          advances_deducted: advancesDeducted,
+          net_payable: netPayable
         },
         assigned_truck: truckDetails,
         active_trip: activeTrip,
@@ -1295,6 +1344,27 @@ router.post('/trips/:id/status', resolveDriver, async (req, res) => {
 });
 
 /**
+ * POST /api/driver/trips/:id/seal
+ * Updates container seal number on an active trip straight from the driver app.
+ */
+router.post('/trips/:id/seal', resolveDriver, async (req, res) => {
+  const tripId = req.params.id;
+  const sealNumber = String(req.body?.seal_number || '').trim();
+  if (!sealNumber) {
+    return res.status(400).json({ success: false, error: 'Seal number is required.' });
+  }
+  try {
+    const updated = await pb.collection('trip_logs').update(tripId, {
+      seal_number: sealNumber
+    }, { $autoCancel: false });
+    return res.status(200).json({ success: true, message: 'Seal number saved!', seal_number: updated.seal_number || sealNumber });
+  } catch (err) {
+    logger.error(`Failed to update seal number: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Failed to save seal number.' });
+  }
+});
+
+/**
  * POST /api/driver/trips/:id/pod
  * Upload Proof of Delivery (POD) documents and photos.
  */
@@ -1408,33 +1478,31 @@ router.get('/supervisors', resolveDriver, async (req, res) => {
       $autoCancel: false
     }).catch(() => []);
 
-    const contacts = supervisors.map(s => ({
-      id: s.id,
-      name: s.name,
-      phone: s.contact,
-      role: s.position || 'Fleet Supervisor',
-      whatsapp_link: s.contact ? `https://wa.me/${s.contact.replace(/\D/g, '')}` : null
-    }));
+    // Single canonical Control Room / Dispatch Desk contact (no personal numbers or fake hotlines)
+    let deskName = 'Jai Bhavani Dispatch Desk';
+    let deskPhone = '';
+    try {
+      const comp = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false }).catch(() => null);
+      if (comp) {
+        deskName = comp.dispatch_desk_name || 'Jai Bhavani Dispatch Desk';
+        deskPhone = comp.dispatch_desk_phone || comp.company_phone || '';
+      }
+    } catch (e) {}
 
-    // Add company emergency 24/7 hotline fallback
-    const emergencyHotline = {
-      name: 'Jai Bhavani Emergency Control Desk',
-      phone: '+91 9988776655',
-      role: '24/7 National Dispatch & SOS Helpdesk',
-      whatsapp_link: 'https://wa.me/919988776655'
+    const digits = String(deskPhone || '').replace(/\D/g, '');
+    const waDigits = digits.length === 10 ? `91${digits}` : digits;
+    const deskContact = {
+      id: 'dispatch_desk',
+      name: deskName,
+      phone: deskPhone,
+      role: 'Central Control Room & Dispatch Desk',
+      whatsapp_link: waDigits.length >= 10 ? `https://wa.me/${waDigits}` : null
     };
 
     return res.status(200).json({
       success: true,
-      emergency_desk: emergencyHotline,
-      supervisors: contacts.length > 0 ? contacts : [
-        {
-          name: 'Main Fleet Control Supervisor',
-          phone: '+91 9848012345',
-          role: 'Fleet Operations Manager',
-          whatsapp_link: 'https://wa.me/919848012345'
-        }
-      ]
+      emergency_desk: deskContact,
+      supervisors: [deskContact]
     });
   } catch (err) {
     logger.error('Supervisors fetch error:', err.message);
@@ -1465,8 +1533,10 @@ router.get('/trips', resolveDriver, async (req, res) => {
 
       enrichedTrips = trips.items.map(trip => {
         const routeRec = routeMap[trip.route_id] || routeMap[trip.route];
+        // Never expose trip fare / freight rate to drivers
+        const { revenue, rate, total_amount, freight_amount, advance_received, balance_amount, ...safeTrip } = trip;
         return {
-          ...trip,
+          ...safeTrip,
           google_map_link: routeRec?.google_map_link || "",
           start_location_map_link: routeRec?.start_location_map_link || "",
           end_location_map_link: routeRec?.end_location_map_link || "",
@@ -1701,7 +1771,8 @@ router.post('/maintenance-problems', resolveDriver, async (req, res) => {
 
 /**
  * GET /api/driver/fuel-logs
- * Returns recent fuel fills for this driver's assigned truck.
+ * Returns BOTH fuel_tracker records AND Fuel expenses logged via the website Expense form
+ * for this driver's assigned truck (deduplicated).
  */
 router.get('/fuel-logs', resolveDriver, async (req, res) => {
   const driver = req.driverRecord;
@@ -1709,12 +1780,60 @@ router.get('/fuel-logs', resolveDriver, async (req, res) => {
     return res.status(200).json({ success: true, logs: [] });
   }
   try {
-    const records = await pb.collection('fuel_tracker').getList(1, 30, {
-      filter: `truck_id = "${sanitize(driver.assigned_truck)}"`,
-      sort: '-date,-created',
-      $autoCancel: false
-    });
-    return res.status(200).json({ success: true, logs: records.items || [] });
+    const safeTruckId = sanitize(driver.assigned_truck);
+    let truckNumber = safeTruckId;
+    if (safeTruckId.length === 15) {
+      try {
+        const truck = await pb.collection('trucks').getOne(safeTruckId, { $autoCancel: false });
+        if (truck?.truck_number) truckNumber = truck.truck_number;
+      } catch (e) {}
+    }
+    const safeTruckNo = sanitize(truckNumber);
+    const cleanTruckNo = safeTruckNo.replace(/\s+/g, '');
+
+    const [trackerRes, expenseRes] = await Promise.all([
+      pb.collection('fuel_tracker').getList(1, 50, {
+        filter: `truck_id = "${safeTruckId}" || truck_number = "${safeTruckNo}"`,
+        sort: '-date,-created',
+        $autoCancel: false
+      }).then(r => r.items || []).catch(() => []),
+      pb.collection('expenses').getList(1, 50, {
+        filter: `(subcategory = "Fuel" || subcategory = "Diesel" || category = "Fuel") && (truck_id = "${safeTruckId}" || truck_id = "${safeTruckNo}" || truck_id = "${cleanTruckNo}")`,
+        sort: '-date,-created',
+        $autoCancel: false
+      }).then(r => r.items || []).catch(() => [])
+    ]);
+
+    const seenTrackerIds = new Set(trackerRes.map(t => t.id));
+    const merged = trackerRes.map(t => ({
+      id: t.id,
+      date: t.date || t.created || '',
+      truck_number: t.truck_number || truckNumber,
+      distance_driven: Number(t.distance_driven || t.kms || 0),
+      liters: Number(t.liters || 0),
+      total_cost: Number(t.total_cost || t.amount || 0),
+      payment_method: t.payment_method || 'Cash',
+      notes: t.notes || '',
+      source: 'fuel_tracker'
+    }));
+
+    for (const e of expenseRes) {
+      if (e.fuel_tracker_id && seenTrackerIds.has(e.fuel_tracker_id)) continue;
+      merged.push({
+        id: `exp_${e.id}`,
+        date: e.date || e.created || '',
+        truck_number: truckNumber,
+        distance_driven: Number(e.kms || e.odometer_km || 0),
+        liters: Number(e.liters || 0),
+        total_cost: Number(e.amount || 0),
+        payment_method: e.payment_method || 'Cash',
+        notes: e.description || e.notes || 'Logged from Expenses',
+        source: 'expense'
+      });
+    }
+
+    merged.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    return res.status(200).json({ success: true, logs: merged.slice(0, 50) });
   } catch (err) {
     logger.error(`Failed to fetch driver fuel logs: ${err.message}`);
     return res.status(500).json({ success: false, error: 'Failed to load fuel logs.' });

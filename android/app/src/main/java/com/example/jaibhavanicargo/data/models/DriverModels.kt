@@ -66,6 +66,13 @@ data class TripStop(
 data class TripDetail(
     val id: String = "",
     val trip_id: String = "",
+    val lr_number: String = "",
+    val shipment_number: String = "",
+    val seal_number: String = "",
+    val pickup_time: String = "",
+    val target_eta: String = "",
+    val loading_hours: String = "09:00 - 19:00",
+    val delivery_hours: String = "09:00 - 19:00",
     val date: String = "",
     val route: String = "",
     val truck_number: String = "",
@@ -116,7 +123,21 @@ data class FuelLogRecord(
     val liters: Double = 0.0,
     val total_cost: Double = 0.0,
     val payment_method: String = "Cash",
-    val notes: String = ""
+    val notes: String = "",
+    val source: String = "fuel_tracker"
+)
+
+@Serializable
+data class EmployeeDocItem(
+    val id: String = "",
+    val title: String = "",
+    val document_type: String = "",
+    val document_number: String = "",
+    val issue_date: String = "",
+    val expiry_date: String = "",
+    val status: String = "Active",
+    val notes: String = "",
+    val file_urls: List<String> = emptyList()
 )
 
 @Serializable

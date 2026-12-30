@@ -160,7 +160,12 @@ fun FuelLogScreen(
                                         Text("Distance: ${log.distance_driven.toInt()} km", color = CargoTextSecondary, fontSize = 12.sp)
                                         Text(mileage, color = CargoEmerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     }
-                                    Text("Payment: ${log.payment_method}", color = CargoTextMuted, fontSize = 11.sp)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Payment: ${log.payment_method}", color = CargoTextMuted, fontSize = 11.sp)
+                                        if (log.source == "expense") {
+                                            Text("Expense Log", color = CargoPrimaryLight, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
                         }

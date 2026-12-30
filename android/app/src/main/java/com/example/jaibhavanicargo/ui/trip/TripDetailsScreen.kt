@@ -28,7 +28,6 @@ import com.example.jaibhavanicargo.data.models.TripStop
 import com.example.jaibhavanicargo.service.LocationTrackingService
 import com.example.jaibhavanicargo.theme.*
 import com.example.jaibhavanicargo.ui.components.CountdownTimerWidget
-import com.example.jaibhavanicargo.ui.components.DetentionTimerWidget
 import com.example.jaibhavanicargo.ui.components.PodUploadModal
 import com.example.jaibhavanicargo.ui.components.SignaturePad
 import com.example.jaibhavanicargo.ui.components.SlideToConfirmButton
@@ -208,8 +207,108 @@ fun TripDetailsScreen(
                 CountdownTimerWidget(reportingTimeStr = currentTrip.reporting_time)
             }
 
+            // Prominent Container Seal # & e-POD Upload Card (mirrors Driver Nav Portal)
             item {
-                DetentionTimerWidget(freeHoursThreshold = 2)
+                var sealInput by remember(currentTrip.seal_number) { mutableStateOf(currentTrip.seal_number) }
+                var savingSeal by remember { mutableStateOf(false) }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CargoCard),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CargoEmerald.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "SEAL # & PROOF OF DELIVERY (e-POD)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CargoEmerald
+                            )
+                            if (currentTrip.pod_uploaded) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = CargoEmerald.copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = "POD UPLOADED ✓",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CargoEmerald,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = sealInput,
+                                onValueChange = { sealInput = it },
+                                label = { Text("Container Seal #") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                enabled = !savingSeal && sealInput.isNotBlank(),
+                                onClick = {
+                                    savingSeal = true
+                                    scope.launch {
+                                        apiClient.updateTripSeal(currentTrip.id, sealInput)
+                                            .onSuccess { saved ->
+                                                currentTrip = currentTrip.copy(seal_number = saved)
+                                                Toast.makeText(context, "Seal # saved to website!", Toast.LENGTH_SHORT).show()
+                                            }
+                                            .onFailure { err ->
+                                                Toast.makeText(context, err.message ?: "Failed to save seal #", Toast.LENGTH_SHORT).show()
+                                            }
+                                        savingSeal = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CargoPrimary)
+                            ) {
+                                Text(if (savingSeal) "..." else "Save", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { showPodUploadModal = true },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = CargoEmerald)
+                            ) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Upload e-POD", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { showSignatureDialog = true },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CargoPrimaryLight)
+                            ) {
+                                Icon(Icons.Default.Draw, contentDescription = null, tint = CargoPrimaryLight, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Signature", color = CargoPrimaryLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
             }
 
                         // ASSIGNED VEHICLE PROMINENT CARD
