@@ -174,8 +174,8 @@ const Bs=({isOpen:k,onClose:C,request:l,onSuccess:ee})=>{
     const tripObj=l.linkedTrip||l.expand?.trip_id;
     const advAmt=Number(tripObj?.advance_received_from_client||0);
     const advUtr=String(tripObj?.client_advance_utr||"").trim();
-    if(advAmt>0){
-      const alreadyListed=list.some(x=>(advUtr&&x.utr===advUtr)||(/advance|loading/i.test(String(x.stage||""))&&Math.abs(Number(x.amount)-advAmt)<1));
+    if(advAmt>0&&list.length===0){
+      const alreadyListed=!1;
       if(!alreadyListed){
         list.unshift({
           stage:"Advance / Loading",
@@ -240,8 +240,8 @@ const Bs=({isOpen:k,onClose:C,request:l,onSuccess:ee})=>{
       }
       const advAmtInit=Number(tripObj?.advance_received_from_client||0);
       const advUtrInit=String(tripObj?.client_advance_utr||"").trim();
-      if(advAmtInit>0){
-        const alreadyListedInit=initSplits.some(x=>(advUtrInit&&x.utr===advUtrInit)||(/advance|loading/i.test(String(x.stage||""))&&Math.abs(Number(x.amount)-advAmtInit)<1));
+      if(advAmtInit>0&&initSplits.length===0){
+        const alreadyListedInit=!1;
         if(!alreadyListedInit){
           initSplits.unshift({stage:"Advance / Loading",amount:advAmtInit,date:String(tripObj?.client_advance_date||tripObj?.date||"").split("T")[0],method:"Bank Transfer",utr:advUtrInit});
         }
@@ -737,12 +737,19 @@ const Bs=({isOpen:k,onClose:C,request:l,onSuccess:ee})=>{
         const baseNotesClean=String(l.notes||"").split(/\r?\n/).filter(ln=>!ln.trim().startsWith("[SPLIT_PAY:")).join("\n").trim();
         const nextTags=nextSplits.filter(sp=>Number(sp.amount)>0).map(sp=>`[SPLIT_PAY:${JSON.stringify(sp)}]`).join("\n");
         const updatedNotes=[baseNotesClean,nextTags].filter(Boolean).join("\n");
+        const nextPrAmt=isNowFull?Math.max(1,totalFreightValue):Math.max(0.01,newPending);
+        const nextPrSt=isNowFull?"Paid":(l.status==="Overdue"?"Overdue":"Pending");
         await T.collection("payment_requests").update(l.id,{
           notes:updatedNotes,
-          amount:isNowFull?Math.max(1,totalFreightValue):Math.max(0.01,newPending),
-          status:isNowFull?"Paid":(l.status==="Overdue"?"Overdue":"Pending")
+          amount:nextPrAmt,
+          status:nextPrSt
         },{$autoCancel:!1});
+        l.notes=updatedNotes;
+        l.amount=nextPrAmt;
+        l.status=nextPrSt;
       }
+      if(l.linkedTrip){l.linkedTrip.advance_received_from_client=nextPaidSum;l.linkedTrip.client_payment_status=isNowFull?"received":"pending";if(idx===0)l.linkedTrip.client_advance_utr=nextSplits[0]?.utr||"";}
+      if(l.expand&&l.expand.trip_id){l.expand.trip_id.advance_received_from_client=nextPaidSum;l.expand.trip_id.client_payment_status=isNowFull?"received":"pending";if(idx===0)l.expand.trip_id.client_advance_utr=nextSplits[0]?.utr||"";}
       setLocalSplits(nextSplits);
       setGrossAmt(Math.max(0,baseTripFreight-nextPaidSum));
       if(editingSplitIdx===idx)cancelEditSplit();
