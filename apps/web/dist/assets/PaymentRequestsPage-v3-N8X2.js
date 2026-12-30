@@ -49,14 +49,10 @@ const jbcGetSplitPaidTotal=(notesStr,tripObj)=>{
   while((m0=re.exec(rawNotes))!==null){
     try{const obj=JSON.parse(m0[1]);if(obj&&Number(obj.amount)>0)list.push(obj);}catch(_){}
   }
-  const advAmt=Number(tripObj?.advance_received_from_client||0);
-  const advUtr=String(tripObj?.client_advance_utr||"").trim();
-  if(advAmt>0){
-    const alreadyListed=list.some(x=>(advUtr&&x.utr===advUtr)||(/advance|loading/i.test(String(x.stage||""))&&Math.abs(Number(x.amount)-advAmt)<1));
-    if(!alreadyListed)list.unshift({amount:advAmt});
+  if(list.length>0){
+    return list.reduce((acc,sp)=>acc+(Number(sp.amount)||0),0);
   }
-  const splitSum=list.reduce((acc,sp)=>acc+(Number(sp.amount)||0),0);
-  return Math.max(splitSum,advAmt);
+  return Number(tripObj?.advance_received_from_client||0);
 };
 const Bs=({isOpen:k,onClose:C,request:l,onSuccess:ee})=>{
   const[p,X]=m.useState(!1),[bsPayAccs,setBsPayAccs]=m.useState([]),[bsBankLabel,setBsBankLabel]=m.useState("");m.useEffect(()=>{if(!k)return;fetch("/api/user/payment-accounts",{headers:getPrAuthHeaders(),credentials:"include"}).then(r=>r.json()).then(d=>{if(d?.success&&Array.isArray(d.accounts)){setBsPayAccs(d.accounts);const def=d.accounts.find(a=>a.is_default)||d.accounts[0];if(def)setBsBankLabel(prev=>prev||(def.bank_name+" ("+(def.account_number||"").slice(-4)+")"));}}).catch(()=>{});},[k]);
