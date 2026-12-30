@@ -384,20 +384,34 @@ router.get('/label-pdf/:tripId', async (req, res) => {
         color: rgb(0.07, 0.09, 0.15)
       });
 
-      page.drawText('JAI BHAVANI CARGO - POD CONSIGNMENT DETAILS', {
+      const leftHdr = 'JAI BHAVANI CARGO - POD DETAILS';
+      const rightHdr = `${courierName} | AWB: ${awbNo}`;
+      const maxRightW = boxW * 0.46;
+      let rSize = hdrSize - 1.2;
+      while (rSize > 4.8 && fontBold.widthOfTextAtSize(rightHdr, rSize) > maxRightW) {
+        rSize -= 0.25;
+      }
+      const rightW = fontBold.widthOfTextAtSize(rightHdr, rSize);
+      const rightX = boxX + boxW - rightW - 8;
+      const maxLeftW = Math.max(70, rightX - (boxX + 8) - 10);
+      let lSize = hdrSize - 0.5;
+      while (lSize > 5.0 && fontBold.widthOfTextAtSize(leftHdr, lSize) > maxLeftW) {
+        lSize -= 0.25;
+      }
+      const finalLeft = fontBold.widthOfTextAtSize(leftHdr, lSize) > maxLeftW ? 'JBC - POD DETAILS' : leftHdr;
+
+      page.drawText(finalLeft, {
         x: boxX + 8,
-        y: boxY + boxH - hdrH + (isCompact ? 4.5 : 5.5),
-        size: hdrSize,
+        y: boxY + boxH - hdrH + (isCompact ? 4.8 : 5.8),
+        size: lSize,
         font: fontBold,
         color: rgb(1, 1, 1)
       });
 
-      const rightHdr = `${courierName} | AWB: ${awbNo}`;
-      const rightW = fontBold.widthOfTextAtSize(rightHdr, hdrSize - 1);
       page.drawText(rightHdr, {
-        x: Math.max(boxX + boxW - rightW - 8, boxX + boxW * 0.55),
-        y: boxY + boxH - hdrH + (isCompact ? 4.5 : 5.5),
-        size: hdrSize - 1,
+        x: rightX,
+        y: boxY + boxH - hdrH + (isCompact ? 4.8 : 5.8),
+        size: rSize,
         font: fontBold,
         color: rgb(0.85, 0.92, 1)
       });
@@ -411,9 +425,16 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       const row3Y = row2Y - stepY;
       const row4Y = row3Y - stepY;
 
-      const drawField = (x, y, label, value, maxChars = 26) => {
+      const drawField = (x, y, label, value, maxChars = 26, maxWidth = 0) => {
         page.drawText(label, { x, y: y + (isCompact ? 7.5 : 9.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
-        page.drawText(String(value).slice(0, maxChars), { x, y, size: valSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
+        const txt = String(value).slice(0, maxChars);
+        let fSize = valSize;
+        if (maxWidth > 0) {
+          while (fSize > 5.2 && fontBold.widthOfTextAtSize(txt, fSize) > maxWidth) {
+            fSize -= 0.25;
+          }
+        }
+        page.drawText(txt, { x, y, size: fSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
       };
 
       drawField(col1, row1Y, 'TRUCK NUMBER', truckNo, 20);
@@ -424,7 +445,7 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       drawField(col2, row2Y, 'CLIENT REF / #', clientRefNo, 20);
       drawField(col3, row2Y, 'DISPATCH DATE', dispatchDate, 18);
 
-      drawField(col1, row3Y, 'CLIENT & PHONE', clientDisplay, 40);
+      drawField(col1, row3Y, 'CLIENT & PHONE', clientDisplay, 56, col3 - col1 - 10);
       drawField(col3, row3Y, 'POD PENDING BAL', pendingDisplay, 18);
 
       drawField(col1, row4Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 64);
