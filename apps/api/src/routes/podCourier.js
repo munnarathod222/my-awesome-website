@@ -327,8 +327,7 @@ async function buildStampedLabelBytesForTrip(tripId) {
   const dispatchDate = trip.pod_courier_date ? String(trip.pod_courier_date).split('T')[0].split(' ')[0] : '-';
   const routeStr = [trip.origin, trip.destination].filter(Boolean).join(' -> ') || '-';
   const clientName = String(clientObj.company_name || clientObj.client_name || trip.client_name || '-').trim();
-  const clientPhone = String(clientObj.phone || clientObj.contact_number || '').trim();
-  const clientDisplay = clientPhone ? `${clientName} (${clientPhone})` : clientName;
+  const clientDisplay = clientName;
   const courierName = String(trip.shiprocket_courier_name || trip.pod_courier_partner || 'Shiprocket').trim();
   const awbNo = String(trip.shiprocket_awb || trip.pod_courier_awb || '-').trim();
   const pendingBal = await computePodPendingBalance([trip.id]);
@@ -384,13 +383,14 @@ async function buildStampedLabelBytesForTrip(tripId) {
     };
 
     // Yellow Indian Commercial HSRP Number Plate
-    page.drawText('TRUCK NUMBER', { x: col1, y: row1Y + (isCompact ? 9.5 : 11.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+    const truckLblY = row1Y + (isCompact ? 7.5 : 9.2);
+    page.drawText('TRUCK NUMBER', { x: col1, y: truckLblY, size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
     const plateText = String(truckNo || '-').toUpperCase().slice(0, 16);
-    const pFontSize = isCompact ? 7.8 : 9.4;
+    const pFontSize = isCompact ? 7.4 : 8.8;
     const textW = fontBold.widthOfTextAtSize(plateText, pFontSize);
-    const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 72 : 90, textW + (isCompact ? 22 : 28)));
-    const plateH = isCompact ? 13 : 16;
-    const plateY = row1Y - (isCompact ? 3.5 : 4.2);
+    const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 70 : 88, textW + (isCompact ? 20 : 26)));
+    const plateH = isCompact ? 12 : 14.5;
+    const plateY = truckLblY - plateH - 1.5;
     page.drawRectangle({ x: col1, y: plateY, width: plateW, height: plateH, color: rgb(1.0, 0.78, 0.03), borderColor: rgb(0.07, 0.09, 0.13), borderWidth: 1.1 });
     const holoSize = isCompact ? 3.5 : 4.2;
     page.drawRectangle({ x: col1 + 2.8, y: plateY + plateH - holoSize - 2.3, width: holoSize, height: holoSize, color: rgb(0.84, 0.88, 0.93), borderColor: rgb(0.55, 0.62, 0.7), borderWidth: 0.4 });
@@ -402,7 +402,7 @@ async function buildStampedLabelBytesForTrip(tripId) {
     drawField(col1, row2Y, 'LR / BILTY #', lrNo, 20);
     drawField(col2, row2Y, 'CLIENT REF / #', clientRefNo, 20);
     drawField(col3, row2Y, 'DISPATCH DATE', dispatchDate, 18);
-    drawField(col1, row3Y, 'CLIENT & PHONE', clientDisplay, 56, col3 - col1 - 10);
+    drawField(col1, row3Y, 'CLIENT', clientDisplay, 56, col3 - col1 - 10);
     drawField(col3, row3Y, 'POD PENDING BAL', pendingDisplay, 18);
     drawField(col1, row4Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 64);
   }
@@ -493,7 +493,7 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       const clObj = trip.expand?.client_id || {};
       const clPhone = safeText(clObj.phone || trip.consignee_phone, '');
       const clientNameRaw = safeText(clObj.company_name || clObj.client_name || trip.client_name);
-      const clientDisplay = clPhone && clPhone !== '-' ? `${clientNameRaw} (${clPhone})` : clientNameRaw;
+      const clientDisplay = clientNameRaw;
       const routeStr = safeText([trip.origin, trip.destination].filter(Boolean).join(' -> '));
       const dispatchDate = safeText(trip.pod_courier_date);
       const awbNo = safeText(trip.shiprocket_awb || trip.pod_courier_awb);
@@ -587,13 +587,14 @@ router.get('/label-pdf/:tripId', async (req, res) => {
 
       // Draw TRUCK NUMBER as a yellow Indian commercial HSRP number plate
       {
-        page.drawText('TRUCK NUMBER', { x: col1, y: row1Y + (isCompact ? 9.5 : 11.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+        const truckLblY = row1Y + (isCompact ? 7.5 : 9.2);
+        page.drawText('TRUCK NUMBER', { x: col1, y: truckLblY, size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
         const plateText = String(truckNo || '-').toUpperCase().slice(0, 16);
-        const pFontSize = isCompact ? 7.8 : 9.4;
+        const pFontSize = isCompact ? 7.4 : 8.8;
         const textW = fontBold.widthOfTextAtSize(plateText, pFontSize);
-        const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 72 : 90, textW + (isCompact ? 22 : 28)));
-        const plateH = isCompact ? 13 : 16;
-        const plateY = row1Y - (isCompact ? 3.5 : 4.2);
+        const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 70 : 88, textW + (isCompact ? 20 : 26)));
+        const plateH = isCompact ? 12 : 14.5;
+        const plateY = truckLblY - plateH - 1.5;
         page.drawRectangle({
           x: col1,
           y: plateY,
@@ -636,7 +637,7 @@ router.get('/label-pdf/:tripId', async (req, res) => {
       drawField(col2, row2Y, 'CLIENT REF / #', clientRefNo, 20);
       drawField(col3, row2Y, 'DISPATCH DATE', dispatchDate, 18);
 
-      drawField(col1, row3Y, 'CLIENT & PHONE', clientDisplay, 56, col3 - col1 - 10);
+      drawField(col1, row3Y, 'CLIENT', clientDisplay, 56, col3 - col1 - 10);
       drawField(col3, row3Y, 'POD PENDING BAL', pendingDisplay, 18);
 
       drawField(col1, row4Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 64);
