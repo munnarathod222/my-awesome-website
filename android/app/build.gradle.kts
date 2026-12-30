@@ -85,4 +85,9 @@ dependencies {
   // Icons
   implementation("androidx.compose.material:material-icons-core")
   implementation("androidx.compose.material:material-icons-extended")
+
+  // Networking, Serialization & Location
+  implementation(libs.okhttp)
+  implementation(libs.kotlinx.serialization.json)
+  implementation(libs.play.services.location)
 }
