@@ -205,13 +205,20 @@ export async function bookPodShipment({
   let shipmentId = existingShipmentId ? String(existingShipmentId).trim() : '';
 
   if (!shipmentId) {
-    const fullName = String(recipient.attention_to || recipient.contact_person || recipient.company_name || 'Billing Desk').trim();
+    const companyName = String(recipient.company_name || tripSummary.clientName || '').trim();
+    const attnName = String(recipient.attention_to || recipient.contact_person || '').trim();
+    // Always show the client/company name in Ship To (and include attention/desk line in address_2 if different)
+    const fullName = companyName || attnName || 'Billing Desk';
     const nameParts = fullName.split(/\s+/);
     const firstName = nameParts[0] || 'Billing';
-    const lastName = nameParts.slice(1).join(' ') || 'Desk';
+    const lastName = nameParts.slice(1).join(' ') || '';
 
-    const addrLine1 = String(recipient.address_line1 || recipient.address || `${recipient.company_name || 'Client'} Office`).trim();
+    const addrLine1 = String(recipient.address_line1 || recipient.address || `${companyName || 'Client'} Office`).trim();
     const safeAddr = addrLine1.length < 5 ? `${addrLine1}, Billing Desk` : addrLine1;
+    const rawAddr2 = String(recipient.address_line2 || '').trim();
+    const addrLine2 = attnName && attnName.toLowerCase() !== companyName.toLowerCase() && !addrLine1.toLowerCase().includes(attnName.toLowerCase())
+      ? [attnName, rawAddr2].filter(Boolean).join(', ')
+      : rawAddr2;
 
     const cleanPending = Number(podPendingBalance || 0);
     // Keep parcel declared value nominal (₹1) for paper POD packets so Shiprocket never auto-charges
@@ -248,7 +255,7 @@ export async function bookPodShipment({
       billing_customer_name: firstName,
       billing_last_name: lastName,
       billing_address: safeAddr,
-      billing_address_2: String(recipient.address_line2 || '').trim(),
+      billing_address_2: addrLine2,
       billing_city: String(recipient.city || 'Hyderabad').trim(),
       billing_pincode: String(recipient.pincode || '').replace(/\D/g, '').slice(0, 6),
       billing_state: String(recipient.state || 'Telangana').trim(),
