@@ -382,15 +382,13 @@ async function buildStampedLabelBytesForTrip(tripId) {
       page.drawText(txt, { x, y, size: fSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
     };
 
-    // Yellow Indian Commercial HSRP Number Plate
-    const truckLblY = row1Y + (isCompact ? 7.5 : 9.2);
-    page.drawText('TRUCK NUMBER', { x: col1, y: truckLblY, size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+    // Yellow Indian Commercial HSRP Number Plate (centered cleanly — no redundant label above)
     const plateText = String(truckNo || '-').toUpperCase().slice(0, 16);
-    const pFontSize = isCompact ? 7.4 : 8.8;
+    const pFontSize = isCompact ? 7.8 : 9.4;
     const textW = fontBold.widthOfTextAtSize(plateText, pFontSize);
-    const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 70 : 88, textW + (isCompact ? 20 : 26)));
-    const plateH = isCompact ? 12 : 14.5;
-    const plateY = truckLblY - plateH - 1.5;
+    const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 72 : 92, textW + (isCompact ? 22 : 28)));
+    const plateH = isCompact ? 14 : 16.5;
+    const plateY = row1Y - (isCompact ? 3.5 : 4.2);
     page.drawRectangle({ x: col1, y: plateY, width: plateW, height: plateH, color: rgb(1.0, 0.78, 0.03), borderColor: rgb(0.07, 0.09, 0.13), borderWidth: 1.1 });
     const holoSize = isCompact ? 3.5 : 4.2;
     page.drawRectangle({ x: col1 + 2.8, y: plateY + plateH - holoSize - 2.3, width: holoSize, height: holoSize, color: rgb(0.84, 0.88, 0.93), borderColor: rgb(0.55, 0.62, 0.7), borderWidth: 0.4 });
@@ -585,16 +583,14 @@ router.get('/label-pdf/:tripId', async (req, res) => {
         page.drawText(txt, { x, y, size: fSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
       };
 
-      // Draw TRUCK NUMBER as a yellow Indian commercial HSRP number plate
+      // Draw yellow Indian commercial HSRP number plate cleanly (no redundant label above)
       {
-        const truckLblY = row1Y + (isCompact ? 7.5 : 9.2);
-        page.drawText('TRUCK NUMBER', { x: col1, y: truckLblY, size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
         const plateText = String(truckNo || '-').toUpperCase().slice(0, 16);
-        const pFontSize = isCompact ? 7.4 : 8.8;
+        const pFontSize = isCompact ? 7.8 : 9.4;
         const textW = fontBold.widthOfTextAtSize(plateText, pFontSize);
-        const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 70 : 88, textW + (isCompact ? 20 : 26)));
-        const plateH = isCompact ? 12 : 14.5;
-        const plateY = truckLblY - plateH - 1.5;
+        const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 72 : 92, textW + (isCompact ? 22 : 28)));
+        const plateH = isCompact ? 14 : 16.5;
+        const plateY = row1Y - (isCompact ? 3.5 : 4.2);
         page.drawRectangle({
           x: col1,
           y: plateY,
