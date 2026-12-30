@@ -138,11 +138,13 @@ export async function checkServiceability({ pickupPostcode, deliveryPostcode, we
     throw new Error('Valid 6-digit delivery pincode is required to check Shiprocket rates.');
   }
 
+  const podDeclaredValue = Math.max(1, Number(process.env.SHIPROCKET_POD_DECLARED_VALUE) || 1);
   const qs = new URLSearchParams({
     pickup_postcode: pickup,
     delivery_postcode: delivery,
     weight: String(Math.max(0.1, Number(weight) || 0.25)),
-    cod: '0'
+    cod: '0',
+    declared_value: String(podDeclaredValue)
   });
 
   const data = await shiprocketRequest(`/courier/serviceability/?${qs.toString()}`);
@@ -212,7 +214,10 @@ export async function bookPodShipment({
     const safeAddr = addrLine1.length < 5 ? `${addrLine1}, Billing Desk` : addrLine1;
 
     const cleanPending = Number(podPendingBalance || 0);
-    const declaredValue = cleanPending > 0 ? Math.round(cleanPending * 100) / 100 : 1;
+    // Keep parcel declared value nominal (₹1) for paper POD packets so Shiprocket never auto-charges
+    // shipment insurance / FOV risk surcharge. Pending balance stays strictly in comment for reference.
+    const declaredValue = Math.max(1, Number(process.env.SHIPROCKET_POD_DECLARED_VALUE) || 1);
+    const pendingRefAmt = cleanPending > 0 ? Math.round(cleanPending * 100) / 100 : 0;
 
     const itemNameParts = [
       tripSummary.tripRef ? `POD ${tripSummary.tripRef}` : 'Original POD',
@@ -228,7 +233,7 @@ export async function bookPodShipment({
       tripSummary.tripDate ? `Trip Dt: ${tripSummary.tripDate}` : '',
       tripSummary.lrNumber ? `LR: ${tripSummary.lrNumber}` : '',
       tripSummary.clientRef ? `Client#: ${tripSummary.clientRef}` : '',
-      cleanPending > 0 ? `Pending Bal: Rs.${declaredValue}` : 'Settled',
+      pendingRefAmt > 0 ? `Pending Bal: Rs.${pendingRefAmt}` : 'Settled',
       tripSummary.route ? `Route: ${tripSummary.route}` : '',
       tripSummary.clientName ? `Client: ${tripSummary.clientName}` : '',
       notes ? String(notes).trim() : ''
@@ -264,6 +269,7 @@ export async function bookPodShipment({
       ],
       payment_method: 'Prepaid',
       sub_total: declaredValue,
+      declared_value: declaredValue,
       length: Number(length) || 25,
       breadth: Number(breadth) || 18,
       height: Number(height) || 2,
@@ -353,7 +359,8 @@ export async function bookPodShipment({
     courier_company_id: assignedCourierId,
     label_url: labelUrl,
     pickup_scheduled: pickupScheduled,
-    pickup_warning: pickupWarning
+    pickup_warning: pickupWarning,
+    actual_declared_value: Math.max(1, Number(process.env.SHIPROCKET_POD_DECLARED_VALUE) || 1)
   };
 }
 
