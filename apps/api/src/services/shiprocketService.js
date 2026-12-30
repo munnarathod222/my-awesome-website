@@ -481,13 +481,19 @@ export async function getWalletStatement({ from = '', to = '' } = {}) {
       description: desc || rawType || 'Shiprocket Wallet Transaction',
       awb: String(row.awb || row.awb_code || (awbMatch ? awbMatch[1] : '') || '').trim(),
       order_id: String(row.channel_order_id || row.order_id || row.sr_order_id || '').trim(),
+      sub_category: String(row.sub_category || row.category || '').trim(),
       reference: String(row.reference_id || row.ref_no || row.utr || row.transaction_id || '').trim()
     };
   });
 
+  const totalCredits = transactions.reduce((s, t) => s + (Number(t.credit) || 0), 0);
+  const totalDebits = transactions.reduce((s, t) => s + (Number(t.debit) || 0), 0);
+
   return {
     transactions,
     total: transactions.length,
+    total_credits: Math.round(totalCredits * 100) / 100,
+    total_debits: Math.round(totalDebits * 100) / 100,
     raw: data?.data || data || {}
   };
 }

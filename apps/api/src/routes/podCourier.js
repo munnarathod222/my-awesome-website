@@ -297,6 +297,154 @@ router.post('/book', async (req, res) => {
 });
 
 // GET /api/pod-courier/label-pdf/:tripId  (Official Shiprocket PDF + JBC Truck/Trip/LR stamp)
+async function buildStampedLabelBytesForTrip(tripId) {
+  const trip = await pb.collection('trip_logs').getOne(tripId, {
+    expand: 'client_id',
+    $autoCancel: false
+  }).catch(() => null);
+  if (!trip) return null;
+
+  let labelUrl = trip.shiprocket_label_url || '';
+  if (!labelUrl && trip.shiprocket_shipment_id) {
+    labelUrl = await generateLabelByShipmentId(trip.shiprocket_shipment_id);
+    await pb.collection('trip_logs').update(trip.id, { shiprocket_label_url: labelUrl }, { $autoCancel: false }).catch(() => {});
+  }
+  if (!labelUrl) return null;
+
+  const pdfResp = await fetch(labelUrl);
+  if (!pdfResp.ok) throw new Error(`Failed to fetch label PDF (HTTP ${pdfResp.status})`);
+  const origBytes = new Uint8Array(await pdfResp.arrayBuffer());
+  const pdfDoc = await PDFDocument.load(origBytes);
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  const clientObj = trip.expand?.client_id || {};
+  const truckNo = String(trip.truck_number || '-').trim();
+  const tripRef = String(trip.trip_id || trip.id || '-').trim();
+  const lrNo = String(trip.lr_number || trip.waybill_no || '-').trim();
+  const clientRefNo = String(trip.client_trip_id || '-').trim();
+  const tripDate = trip.date ? String(trip.date).split('T')[0].split(' ')[0] : '-';
+  const dispatchDate = trip.pod_courier_date ? String(trip.pod_courier_date).split('T')[0].split(' ')[0] : '-';
+  const routeStr = [trip.origin, trip.destination].filter(Boolean).join(' -> ') || '-';
+  const clientName = String(clientObj.company_name || clientObj.client_name || trip.client_name || '-').trim();
+  const clientPhone = String(clientObj.phone || clientObj.contact_number || '').trim();
+  const clientDisplay = clientPhone ? `${clientName} (${clientPhone})` : clientName;
+  const courierName = String(trip.shiprocket_courier_name || trip.pod_courier_partner || 'Shiprocket').trim();
+  const awbNo = String(trip.shiprocket_awb || trip.pod_courier_awb || '-').trim();
+  const pendingBal = await computePodPendingBalance([trip.id]);
+  const pendingDisplay = pendingBal > 0 ? `Rs.${pendingBal}` : 'Settled (Rs.0)';
+
+  const pages = pdfDoc.getPages();
+  for (const page of pages) {
+    const { width } = page.getSize();
+    const isCompact = width < 380;
+    const boxW = width - (isCompact ? 16 : 24);
+    const boxH = isCompact ? 104 : 126;
+    const boxX = isCompact ? 8 : 12;
+    const boxY = isCompact ? 8 : 12;
+    const hdrSize = isCompact ? 7.2 : 9.2;
+    const lblSize = isCompact ? 5.6 : 6.8;
+    const valSize = isCompact ? 7.0 : 8.6;
+
+    page.drawRectangle({ x: boxX, y: boxY, width: boxW, height: boxH, color: rgb(1, 1, 1), borderColor: rgb(0.08, 0.08, 0.08), borderWidth: 1.4 });
+    const hdrH = isCompact ? 15 : 19;
+    page.drawRectangle({ x: boxX, y: boxY + boxH - hdrH, width: boxW, height: hdrH, color: rgb(0.07, 0.09, 0.15) });
+
+    const leftHdr = 'JAI BHAVANI CARGO - POD DETAILS';
+    const rightHdr = `${courierName} | AWB: ${awbNo}`;
+    const maxRightW = boxW * 0.46;
+    let rSize = hdrSize - 1.2;
+    while (rSize > 4.8 && fontBold.widthOfTextAtSize(rightHdr, rSize) > maxRightW) rSize -= 0.25;
+    const rightW = fontBold.widthOfTextAtSize(rightHdr, rSize);
+    const rightX = boxX + boxW - rightW - 8;
+    const maxLeftW = Math.max(70, rightX - (boxX + 8) - 10);
+    let lSize = hdrSize - 0.5;
+    while (lSize > 5.0 && fontBold.widthOfTextAtSize(leftHdr, lSize) > maxLeftW) lSize -= 0.25;
+    const finalLeft = fontBold.widthOfTextAtSize(leftHdr, lSize) > maxLeftW ? 'JBC - POD DETAILS' : leftHdr;
+    page.drawText(finalLeft, { x: boxX + 8, y: boxY + boxH - hdrH + (isCompact ? 4.8 : 5.8), size: lSize, font: fontBold, color: rgb(1, 1, 1) });
+    page.drawText(rightHdr, { x: rightX, y: boxY + boxH - hdrH + (isCompact ? 4.8 : 5.8), size: rSize, font: fontBold, color: rgb(0.85, 0.92, 1) });
+
+    const col1 = boxX + 8;
+    const col2 = boxX + Math.round(boxW * 0.35);
+    const col3 = boxX + Math.round(boxW * 0.68);
+    const stepY = isCompact ? 20 : 25;
+    const row1Y = boxY + boxH - hdrH - (isCompact ? 14 : 17);
+    const row2Y = row1Y - stepY;
+    const row3Y = row2Y - stepY;
+    const row4Y = row3Y - stepY;
+
+    const drawField = (x, y, label, value, maxChars = 26, maxWidth = 0) => {
+      page.drawText(label, { x, y: y + (isCompact ? 7.5 : 9.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+      const txt = String(value).slice(0, maxChars);
+      let fSize = valSize;
+      if (maxWidth > 0) {
+        while (fSize > 5.2 && fontBold.widthOfTextAtSize(txt, fSize) > maxWidth) fSize -= 0.25;
+      }
+      page.drawText(txt, { x, y, size: fSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
+    };
+
+    // Yellow Indian Commercial HSRP Number Plate
+    page.drawText('TRUCK NUMBER', { x: col1, y: row1Y + (isCompact ? 9.5 : 11.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+    const plateText = String(truckNo || '-').toUpperCase().slice(0, 16);
+    const pFontSize = isCompact ? 7.8 : 9.4;
+    const textW = fontBold.widthOfTextAtSize(plateText, pFontSize);
+    const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 72 : 90, textW + (isCompact ? 22 : 28)));
+    const plateH = isCompact ? 13 : 16;
+    const plateY = row1Y - (isCompact ? 3.5 : 4.2);
+    page.drawRectangle({ x: col1, y: plateY, width: plateW, height: plateH, color: rgb(1.0, 0.78, 0.03), borderColor: rgb(0.07, 0.09, 0.13), borderWidth: 1.1 });
+    const holoSize = isCompact ? 3.5 : 4.2;
+    page.drawRectangle({ x: col1 + 2.8, y: plateY + plateH - holoSize - 2.3, width: holoSize, height: holoSize, color: rgb(0.84, 0.88, 0.93), borderColor: rgb(0.55, 0.62, 0.7), borderWidth: 0.4 });
+    page.drawText('IND', { x: col1 + 1.8, y: plateY + 1.8, size: isCompact ? 3.2 : 3.8, font: fontBold, color: rgb(0.11, 0.22, 0.54) });
+    page.drawText(plateText, { x: col1 + (isCompact ? 12 : 15), y: plateY + (plateH - pFontSize) / 2 + 0.8, size: pFontSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
+
+    drawField(col2, row1Y, 'TRIP ID', tripRef, 20);
+    drawField(col3, row1Y, 'TRIP DATE', tripDate, 18);
+    drawField(col1, row2Y, 'LR / BILTY #', lrNo, 20);
+    drawField(col2, row2Y, 'CLIENT REF / #', clientRefNo, 20);
+    drawField(col3, row2Y, 'DISPATCH DATE', dispatchDate, 18);
+    drawField(col1, row3Y, 'CLIENT & PHONE', clientDisplay, 56, col3 - col1 - 10);
+    drawField(col3, row3Y, 'POD PENDING BAL', pendingDisplay, 18);
+    drawField(col1, row4Y, 'ROUTE (ORIGIN -> DESTINATION)', routeStr, 64);
+  }
+
+  return await pdfDoc.save();
+}
+
+// POST /api/pod-courier/labels-bulk-pdf  (Merge multiple stamped labels into ONE printable PDF)
+router.post('/labels-bulk-pdf', async (req, res) => {
+  try {
+    const tripIds = Array.from(new Set((Array.isArray(req.body?.tripIds) ? req.body.tripIds : []).filter(Boolean))).slice(0, 50);
+    if (tripIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'Please select at least one order.' });
+    }
+    const mergedDoc = await PDFDocument.create();
+    let count = 0;
+    for (const tid of tripIds) {
+      try {
+        const bytes = await buildStampedLabelBytesForTrip(tid);
+        if (!bytes) continue;
+        const single = await PDFDocument.load(bytes);
+        const copied = await mergedDoc.copyPages(single, single.getPageIndices());
+        copied.forEach(p => mergedDoc.addPage(p));
+        count++;
+      } catch (itemErr) {
+        logger.warn(`[POD Courier] Bulk label skipped ${tid}: ${itemErr.message}`);
+      }
+    }
+    if (count === 0) {
+      return res.status(404).json({ success: false, error: 'No printable Shiprocket labels found for the selected orders.' });
+    }
+    const outBytes = await mergedDoc.save();
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="JBC-POD-Bulk-Labels-${count}.pdf"`);
+    return res.send(Buffer.from(outBytes));
+  } catch (err) {
+    logger.error('[POD Courier] Bulk labels PDF error:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/pod-courier/label-pdf/:tripId  (Official Shiprocket PDF + JBC Truck/Trip/LR stamp)
 router.get('/label-pdf/:tripId', async (req, res) => {
   try {
     const { tripId } = req.params;

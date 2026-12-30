@@ -1,3 +1,132 @@
+function __jbcOpenWalletPassbook(){
+  const old=document.getElementById("jbc-sr-passbook-root");
+  if(old)old.remove();
+  const root=document.createElement("div");
+  root.id="jbc-sr-passbook-root";
+  root.style.cssText="position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,0.9);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif;";
+  const card=document.createElement("div");
+  card.style.cssText="width:100%;max-width:980px;max-height:88vh;background:#0f172a;border:1px solid #334155;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 25px 60px rgba(0,0,0,0.7);";
+  card.onclick=ev=>ev.stopPropagation();
+
+  const hdr=document.createElement("div");
+  hdr.style.cssText="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:#020617;border-bottom:1px solid #1e293b;gap:10px;flex-wrap:wrap;";
+  const ttl=document.createElement("div");
+  ttl.textContent="💳 Shiprocket Wallet Transactions (Passbook)";
+  ttl.style.cssText="color:#fff;font-weight:800;font-size:15px;";
+  const hBtns=document.createElement("div");
+  hBtns.style.cssText="display:flex;align-items:center;gap:8px;";
+  const csvBtn=document.createElement("button");
+  csvBtn.type="button";csvBtn.textContent="↓ CSV";
+  csvBtn.style.cssText="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;";
+  const refBtn=document.createElement("button");
+  refBtn.type="button";refBtn.textContent="↻ Refresh";
+  refBtn.style.cssText="background:#0284c7;color:#fff;border:none;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;";
+  const clsBtn=document.createElement("button");
+  clsBtn.type="button";clsBtn.textContent="Close";
+  clsBtn.style.cssText="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;";
+  clsBtn.onclick=()=>root.remove();
+  hBtns.appendChild(csvBtn);hBtns.appendChild(refBtn);hBtns.appendChild(clsBtn);
+  hdr.appendChild(ttl);hdr.appendChild(hBtns);
+  card.appendChild(hdr);
+
+  const stats=document.createElement("div");
+  stats.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:12px 18px;border-bottom:1px solid #1e293b;background:#0b1220;";
+  card.appendChild(stats);
+
+  const fBar=document.createElement("div");
+  fBar.style.cssText="display:flex;flex-wrap:wrap;gap:8px;padding:10px 18px;border-bottom:1px solid #1e293b;align-items:center;";
+  const sInp=document.createElement("input");
+  sInp.type="text";sInp.placeholder="Search AWB, Order ID, description...";
+  sInp.style.cssText="flex:1;min-width:190px;background:#020617;border:1px solid #334155;border-radius:8px;color:#fff;padding:7px 10px;font-size:12px;";
+  const tSel=document.createElement("select");
+  tSel.style.cssText="background:#020617;border:1px solid #334155;border-radius:8px;color:#fff;padding:7px 10px;font-size:12px;";
+  [["all","All Types"],["Debit","Debits (Freight / VAS)"],["Credit","Credits / Recharges"]].forEach(([v,l])=>{const o=document.createElement("option");o.value=v;o.textContent=l;tSel.appendChild(o);});
+  fBar.appendChild(sInp);fBar.appendChild(tSel);
+  card.appendChild(fBar);
+
+  const body=document.createElement("div");
+  body.style.cssText="flex:1;overflow:auto;padding:0;";
+  card.appendChild(body);
+  root.appendChild(card);
+  root.onclick=()=>{root.remove();};
+  document.body.appendChild(root);
+
+  let allTx=[];
+  let bal=0;
+  const render=()=>{
+    const q=sInp.value.trim().toLowerCase();
+    const tp=tSel.value;
+    const rows=allTx.filter(t=>{
+      if(tp!=="all"&&t.type!==tp)return!1;
+      if(!q)return!0;
+      return [t.awb,t.order_id,t.description,t.sub_category,t.reference].some(x=>String(x||"").toLowerCase().includes(q));
+    });
+    const totCr=rows.reduce((a,b)=>a+(Number(b.credit)||0),0);
+    const totDr=rows.reduce((a,b)=>a+(Number(b.debit)||0),0);
+    stats.innerHTML=
+      '<div style="padding:10px;border-radius:10px;background:#020617;border:1px solid #1e293b;"><div style="font-size:10px;color:#94a3b8;font-weight:700;">CURRENT BALANCE</div><div style="font-size:18px;font-weight:900;color:#34d399;margin-top:2px;">₹'+bal.toLocaleString("en-IN")+'</div></div>'+
+      '<div style="padding:10px;border-radius:10px;background:#020617;border:1px solid #1e293b;"><div style="font-size:10px;color:#94a3b8;font-weight:700;">TOTAL CREDITS</div><div style="font-size:16px;font-weight:800;color:#6ee7b7;margin-top:2px;">+₹'+totCr.toLocaleString("en-IN",{maximumFractionDigits:2})+'</div></div>'+
+      '<div style="padding:10px;border-radius:10px;background:#020617;border:1px solid #1e293b;"><div style="font-size:10px;color:#94a3b8;font-weight:700;">TOTAL DEBITS</div><div style="font-size:16px;font-weight:800;color:#fda4af;margin-top:2px;">-₹'+totDr.toLocaleString("en-IN",{maximumFractionDigits:2})+'</div></div>'+
+      '<div style="padding:10px;border-radius:10px;background:#020617;border:1px solid #1e293b;"><div style="font-size:10px;color:#94a3b8;font-weight:700;">TRANSACTIONS</div><div style="font-size:16px;font-weight:800;color:#e2e8f0;margin-top:2px;">'+rows.length+'</div></div>';
+    if(rows.length===0){
+      body.innerHTML='<div style="text-align:center;padding:36px;color:#94a3b8;font-size:13px;">No wallet transactions found.</div>';
+      return;
+    }
+    let html='<table style="width:100%;border-collapse:collapse;font-size:12px;color:#e2e8f0;"><thead style="position:sticky;top:0;background:#020617;color:#94a3b8;text-align:left;font-size:10px;text-transform:uppercase;"><tr><th style="padding:10px 14px;">Date</th><th style="padding:10px;">Order ID</th><th style="padding:10px;">AWB</th><th style="padding:10px;">Type</th><th style="padding:10px;">Description</th><th style="padding:10px;text-align:right;">Amount</th><th style="padding:10px 14px;text-align:right;">Balance</th></tr></thead><tbody>';
+    rows.forEach(t=>{
+      const isCr=t.type==="Credit";
+      const amtStr=(isCr?"+₹":"-₹")+Number(t.amount||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+      const amtClr=isCr?"#34d399":"#fb7185";
+      html+='<tr style="border-top:1px solid #1e293b;">'+
+        '<td style="padding:9px 14px;white-space:nowrap;color:#cbd5e1;">'+(t.date||"—")+'</td>'+
+        '<td style="padding:9px 10px;font-family:monospace;font-size:11px;color:#94a3b8;">'+(t.order_id||"—")+'</td>'+
+        '<td style="padding:9px 10px;font-family:monospace;font-size:11px;color:#38bdf8;">'+(t.awb||"—")+'</td>'+
+        '<td style="padding:9px 10px;"><span style="padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;background:'+(isCr?"rgba(16,185,129,0.15)":"rgba(244,63,94,0.15)")+';color:'+amtClr+';">'+(t.type||"Debit")+'</span></td>'+
+        '<td style="padding:9px 10px;color:#e2e8f0;max-width:260px;">'+(t.description||"—")+'</td>'+
+        '<td style="padding:9px 10px;text-align:right;font-family:monospace;font-weight:800;color:'+amtClr+';">'+amtStr+'</td>'+
+        '<td style="padding:9px 14px;text-align:right;font-family:monospace;color:#cbd5e1;">'+(t.closing_balance!==null?"₹"+Number(t.closing_balance).toLocaleString("en-IN",{maximumFractionDigits:2}):"—")+'</td>'+
+      '</tr>';
+    });
+    html+='</tbody></table>';
+    body.innerHTML=html;
+  };
+  sInp.oninput=render;
+  tSel.onchange=render;
+  csvBtn.onclick=()=>{
+    const lines=[["Date","Order ID","AWB","Type","Description","Amount","Balance"].join(",")];
+    allTx.forEach(t=>{lines.push([t.date,t.order_id,t.awb,t.type,String(t.description||"").replace(/,/g," "),t.type==="Credit"?t.amount:-t.amount,t.closing_balance??""].join(","));});
+    const blob=new Blob([lines.join("\n")],{type:"text/csv"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="shiprocket-wallet-passbook.csv";a.click();
+  };
+  const load=async()=>{
+    body.innerHTML='<div style="text-align:center;padding:36px;color:#94a3b8;font-size:13px;">Loading Shiprocket wallet transactions...</div>';
+    try{
+      const [wRes,sRes]=await Promise.all([fetch("/api/pod-courier/wallet").then(r=>r.json()).catch(()=>({})),fetch("/api/pod-courier/wallet-statement").then(r=>r.json())]);
+      bal=Number(wRes?.balance||0);
+      allTx=Array.isArray(sRes?.transactions)?sRes.transactions:[];
+      render();
+    }catch(err){
+      body.innerHTML='<div style="text-align:center;padding:36px;color:#fb7185;font-size:13px;">Failed to load wallet statement: '+(err?.message||"Error")+'</div>';
+    }
+  };
+  refBtn.onclick=load;
+  load();
+}
+function __jbcPrintBulkLabels(tripIds,btn){
+  if(!Array.isArray(tripIds)||tripIds.length===0){alert("Select at least one order first.");return;}
+  if(btn){btn.disabled=!0;btn.textContent="Generating "+tripIds.length+" labels...";}
+  fetch("/api/pod-courier/labels-bulk-pdf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tripIds})})
+    .then(async res=>{
+      if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.error||("HTTP "+res.status));}
+      return res.blob();
+    })
+    .then(blob=>{
+      const url=URL.createObjectURL(blob);
+      window.open(url,"_blank","noopener,noreferrer");
+    })
+    .catch(err=>alert("Bulk label error: "+(err?.message||err)))
+    .finally(()=>{if(btn){btn.disabled=!1;btn.textContent="🖨️ Print Selected Labels ("+tripIds.length+")";}});
+}
 import {
   r as React,
   bs as Helmet,
@@ -123,6 +252,7 @@ function LorryReceiptsPodHubPage() {
   const [srStatement, setSrStatement] = useState({ open: false, loading: false, transactions: [], error: "", search: "" });
   const [srExpenseMap, setSrExpenseMap] = useState({});
   const [srHubSearch, setSrHubSearch] = useState("");
+  const [srSelectedIds, setSrSelectedIds] = useState([]);
   const [srHubFilter, setSrHubFilter] = useState("all");
   const [srSyncingAll, setSrSyncingAll] = useState(false);
   const [srSyncingTripId, setSrSyncingTripId] = useState(null);
@@ -2012,7 +2142,7 @@ function LorryReceiptsPodHubPage() {
             }, /* @__PURE__ */ React.createElement(RefreshIcon, { className: "w-3.5 h-3.5 " + (srWallet.loading ? "animate-spin" : "") }), "Refresh"),
             /* @__PURE__ */ React.createElement("button", {
               type: "button",
-              onClick: () => srStatement.open ? setSrStatement(prev => ({ ...prev, open: false })) : fetchShiprocketStatement(),
+              onClick: () => __jbcOpenWalletPassbook(),
               className: "px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
             }, srStatement.open ? "Hide Statement" : "Statement")
           )
@@ -2132,6 +2262,7 @@ function LorryReceiptsPodHubPage() {
     ),
 
     /* Shiprocket Shipments Table (Desktop) + Cards (Mobile) */
+    (srSelectedIds.length > 0 ? /* @__PURE__ */ React.createElement("div", { className: "mb-3 p-2.5 px-4 rounded-xl bg-sky-950/60 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-bold text-sky-300" }, srSelectedIds.length, " order(s) selected"), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("button", { type: "button", onClick: (ev) => __jbcPrintBulkLabels(srSelectedIds, ev.currentTarget), className: "px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer" }, "🖨️ Print Selected Labels (", srSelectedIds.length, ")"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setSrSelectedIds([]), className: "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer" }, "Clear"))) : null),
     srFiltered.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-14 text-center text-slate-400 border border-slate-800/60 rounded-2xl" }, "No couriered POD shipments match your current filter.") :
     /* @__PURE__ */ React.createElement(React.Fragment, null,
       /* @__PURE__ */ React.createElement("div", { className: "block md:hidden space-y-3" }, srFiltered.map(trip => {
@@ -2232,7 +2363,7 @@ function LorryReceiptsPodHubPage() {
       /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs border-collapse" },
         /* @__PURE__ */ React.createElement("thead", null,
           /* @__PURE__ */ React.createElement("tr", { className: "bg-slate-950/90 text-slate-400 uppercase font-bold text-[10px] border-b border-slate-800" },
-            /* @__PURE__ */ React.createElement("th", { className: "p-3 pl-4" }, "Trip & LR / Bilty"),
+            /* @__PURE__ */ React.createElement("th", { className: "p-3 pl-3 w-8" }, /* @__PURE__ */ React.createElement("input", { id: "jbc-sr-sel-all", type: "checkbox", className: "w-4 h-4 accent-sky-500 cursor-pointer", checked: srFiltered.length > 0 && srSelectedIds.length === srFiltered.length, onChange: (ev) => setSrSelectedIds(ev.target.checked ? srFiltered.map(x => x.id) : []) })), React.createElement("th", { className: "p-3 pl-4" }, "Trip & LR / Bilty"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Client & Route"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "POD Pending Bal"),
             /* @__PURE__ */ React.createElement("th", { className: "p-3" }, "Courier & AWB"),
@@ -2254,7 +2385,7 @@ function LorryReceiptsPodHubPage() {
           const pendingBal = getFreightCharges(trip).balance;
 
           return /* @__PURE__ */ React.createElement("tr", { key: trip.id, className: "hover:bg-slate-900/50" },
-            /* @__PURE__ */ React.createElement("td", { className: "p-3 pl-4 align-top" },
+            /* @__PURE__ */ React.createElement("td", { className: "p-3 pl-3 align-top w-8" }, /* @__PURE__ */ React.createElement("input", { className: "jbc-sr-row-chk w-4 h-4 accent-sky-500 cursor-pointer", type: "checkbox", checked: srSelectedIds.includes(trip.id), onChange: (ev) => setSrSelectedIds(prev => ev.target.checked ? Array.from(new Set([...prev, trip.id])) : prev.filter(x => x !== trip.id)) })), React.createElement("td", { className: "p-3 pl-4 align-top" },
               /* @__PURE__ */ React.createElement("div", { className: "font-bold text-amber-400 font-mono" }, lrNum),
               /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-slate-300 font-semibold" }, trip.trip_id || trip.id.slice(0, 8)),
               trip.client_trip_id && /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-cyan-300 font-mono" }, "Ref: ", trip.client_trip_id),
@@ -2926,7 +3057,7 @@ function LorryReceiptsPodHubPage() {
           /* @__PURE__ */ React.createElement("div", { style: { padding: "8px 10px", borderRight: "1px solid #cbd5e1", backgroundColor: "#ffffff" } },
             /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 900, textTransform: "uppercase", color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "3px", margin: "0 0 6px", fontSize: "8.5px", letterSpacing: "0.4px" } }, "VEHICLE & DRIVER DETAILS"),
             /* @__PURE__ */ React.createElement("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", marginBottom: "5px" } },
-              /* @__PURE__ */ React.createElement("span", { style: { backgroundColor: "#f1f5f9", border: "1.5px solid #0f172a", color: "#0f172a", fontWeight: 900, fontFamily: "monospace", fontSize: "11px", padding: "1px 6px", borderRadius: "2px" } }, vehicle.truckNo),
+              /* @__PURE__ */ React.createElement("span", { style: { display: "inline-flex", alignItems: "center", gap: "7px", background: "linear-gradient(180deg, #FFD400 0%, #FFC107 100%)", border: "2px solid #111827", borderRadius: "5px", padding: "4px 10px 4px 6px", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.45), 0 1px 2px rgba(0,0,0,0.22)", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" } }, /* @__PURE__ */ React.createElement("span", { style: { display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1px", paddingRight: "3px" } }, /* @__PURE__ */ React.createElement("span", { style: { width: "10px", height: "10px", borderRadius: "2px", background: "radial-gradient(circle, #334155 18%, #cbd5e1 45%, #f8fafc 100%)", border: "0.5px solid #64748b", display: "block" } }), /* @__PURE__ */ React.createElement("span", { style: { fontSize: "6.5px", fontWeight: 900, color: "#1e3a8a", letterSpacing: "0.4px", lineHeight: 1 } }, "IND")), /* @__PURE__ */ React.createElement("span", { style: { color: "#0f172a", fontWeight: 900, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "16px", letterSpacing: "1px", lineHeight: 1, whiteSpace: "nowrap" } }, String(vehicle.truckNo || "").toUpperCase())),
               vehicle.truckSize ? /* @__PURE__ */ React.createElement("span", { style: { fontSize: "8.5px", color: "#475569", fontWeight: 600 } }, vehicle.truckSize) : null
             ),
             /* @__PURE__ */ React.createElement("div", { style: { marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #e2e8f0", lineHeight: 1.4 } },
