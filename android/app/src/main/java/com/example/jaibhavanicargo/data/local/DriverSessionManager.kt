@@ -20,6 +20,8 @@ class DriverSessionManager(context: Context) {
         private const val KEY_DRIVER_CONTACT = "driver_contact"
         private const val KEY_DRIVER_POSITION = "driver_position"
         private const val KEY_ASSIGNED_TRUCK = "assigned_truck"
+        private const val KEY_AVATAR_URL = "avatar_url"
+        private const val KEY_LICENSE_NUMBER = "license_number"
         private const val KEY_CACHED_ACTIVE_TRIP = "cached_active_trip"
         private const val KEY_DUTY_STATUS = "duty_status"
     }
@@ -34,8 +36,14 @@ class DriverSessionManager(context: Context) {
             putString(KEY_DRIVER_CONTACT, driver.contact)
             putString(KEY_DRIVER_POSITION, driver.position)
             putString(KEY_ASSIGNED_TRUCK, driver.assigned_truck)
+            putString(KEY_AVATAR_URL, driver.avatar_url)
+            putString(KEY_LICENSE_NUMBER, driver.license_number)
             apply()
         }
+    }
+
+    fun updateAvatarUrl(url: String) {
+        if (url.isNotBlank()) prefs.edit().putString(KEY_AVATAR_URL, url).apply()
     }
 
     fun getAuthToken(): String = prefs.getString(KEY_AUTH_TOKEN, "") ?: ""
@@ -62,7 +70,9 @@ class DriverSessionManager(context: Context) {
             name = prefs.getString(KEY_DRIVER_NAME, "") ?: "",
             contact = prefs.getString(KEY_DRIVER_CONTACT, "") ?: "",
             position = prefs.getString(KEY_DRIVER_POSITION, "Heavy Commercial Driver") ?: "Heavy Commercial Driver",
-            assigned_truck = prefs.getString(KEY_ASSIGNED_TRUCK, "") ?: ""
+            assigned_truck = prefs.getString(KEY_ASSIGNED_TRUCK, "") ?: "",
+            license_number = prefs.getString(KEY_LICENSE_NUMBER, "") ?: "",
+            avatar_url = prefs.getString(KEY_AVATAR_URL, "") ?: ""
         )
     }
 

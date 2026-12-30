@@ -850,6 +850,8 @@ router.post('/login', async (req, res) => {
     }
 
     const sessionToken = signDriverToken(matchedDriver.id, cleanPhone);
+    const rawPhoto = matchedDriver.driver_photo || matchedDriver.photo || matchedDriver.avatar || '';
+    const avatarUrl = rawPhoto ? (buildFileUrls(matchedDriver.collectionId || 'employees', matchedDriver.id, rawPhoto)[0] || '') : '';
 
     return res.status(200).json({
       success: true,
@@ -864,7 +866,12 @@ router.post('/login', async (req, res) => {
         active_status: matchedDriver.active_status || 'active',
         assigned_truck: resolvedTruckNumber,
         license_number: matchedDriver.license_number || '',
-        employee_code: matchedDriver.employee_code || ''
+        employee_code: matchedDriver.employee_code || '',
+        avatar_url: avatarUrl,
+        salary_amount: Number(matchedDriver.salary_amount || 0),
+        payroll_cycle_start_day: Number(matchedDriver.payroll_cycle_start_day || 1),
+        payroll_cycle_end_day: Number(matchedDriver.payroll_cycle_end_day || 30),
+        salary_disbursement_day: Number(matchedDriver.salary_disbursement_day || 10)
       }
     });
   } catch (err) {
@@ -1001,22 +1008,57 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
     }).catch(() => []);
     const completedTripsCount = completedTrips.length;
 
-    // 2. Real salary projection from employee record + approved advances
-    const configuredSalary = Number(driver.salary_amount || 0);
-    const basePay = configuredSalary > 0 ? configuredSalary : 0;
-    const extraTripsPay = 0;
+    // 2. Real website payroll + salary cycle & pay date sync
+    const cycleStartDay = Number(driver.payroll_cycle_start_day || 1);
+    const cycleEndDay = Number(driver.payroll_cycle_end_day || 30);
+    const payDay = Number(driver.salary_disbursement_day || 10);
+    const cycleLabel = `Day ${cycleStartDay}–${cycleEndDay} (Pay on ${payDay}${payDay === 1 ? 'st' : payDay === 2 ? 'nd' : payDay === 3 ? 'rd' : 'th'})`;
+
+    let basePay = Number(driver.salary_amount || 0);
+    let extraTripsPay = 0;
     let advancesDeducted = 0;
+    let netPayable = 0;
+    let payrollSynced = false;
+
     try {
-      const advs = await pb.collection('advances').getFullList({
-        filter: `employee_id = "${safeId}" && date >= "${startOfMonth}"`,
+      const payrollRecs = await pb.collection('payroll').getList(1, 1, {
+        filter: `employee_id = "${safeId}" || employee_id_relation = "${safeId}"`,
+        sort: '-created',
         $autoCancel: false
-      }).catch(() => []);
-      advancesDeducted = advs
-        .filter(a => ['approved', 'disbursed', 'paid'].includes(String(a.status || '').toLowerCase()))
-        .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+      }).then(r => r.items || []).catch(() => []);
+
+      if (payrollRecs.length > 0) {
+        const p = payrollRecs[0];
+        basePay = Number(p.base_salary || p.basic_salary || p.salary_amount || basePay || 0);
+        extraTripsPay = Number(p.incentives || p.bonus || p.allowances || p.extra_trips_pay || 0);
+        advancesDeducted = Number(p.advances_deducted || p.advance_deduction || p.deductions || 0);
+        netPayable = Number(p.net_salary || p.net_pay || p.net_payable || Math.max(0, basePay + extraTripsPay - advancesDeducted));
+        payrollSynced = true;
+      }
     } catch (e) {}
+
+    if (!payrollSynced) {
+      try {
+        const advs = await pb.collection('advances').getFullList({
+          filter: `employee_id = "${safeId}"`,
+          $autoCancel: false
+        }).catch(() => []);
+        advancesDeducted = advs
+          .filter(a => {
+            const st = String(a.status || '').toLowerCase();
+            const dStr = String(a.date || a.created || '');
+            return ['approved', 'disbursed', 'paid'].includes(st) && dStr >= `${year}-${month}-01`;
+          })
+          .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+      } catch (e) {}
+      netPayable = Math.max(0, basePay + extraTripsPay - advancesDeducted);
+    }
     const projectedSalary = basePay + extraTripsPay;
-    const netPayable = Math.max(0, projectedSalary - advancesDeducted);
+
+    // Resolve driver avatar URL from employee record
+    const rawPhoto = driver.driver_photo || driver.photo || driver.avatar || '';
+    const avatarUrls = rawPhoto ? buildFileUrls(driver.collectionId || 'employees', driver.id, rawPhoto) : [];
+    const avatarUrl = avatarUrls[0] || '';
 
     // 3. Fetch assigned truck details
     let truckDetails = null;
@@ -1122,12 +1164,18 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
       success: true,
       metrics: {
         completed_trips_count: completedTripsCount,
+        avatar_url: avatarUrl,
         salary_projection: {
           base_pay: basePay,
           extra_trips_pay: extraTripsPay,
           gross_projected: projectedSalary,
           advances_deducted: advancesDeducted,
-          net_payable: netPayable
+          net_payable: netPayable,
+          cycle_start_day: cycleStartDay,
+          cycle_end_day: cycleEndDay,
+          pay_day: payDay,
+          cycle_label: cycleLabel,
+          payroll_synced: payrollSynced
         },
         assigned_truck: truckDetails,
         active_trip: activeTrip,
@@ -1349,18 +1397,88 @@ router.post('/trips/:id/status', resolveDriver, async (req, res) => {
  */
 router.post('/trips/:id/seal', resolveDriver, async (req, res) => {
   const tripId = req.params.id;
+  const driver = req.driverRecord;
   const sealNumber = String(req.body?.seal_number || '').trim();
-  if (!sealNumber) {
-    return res.status(400).json({ success: false, error: 'Seal number is required.' });
+  const base64Photo = String(req.body?.base64_photo || '').trim();
+  if (!sealNumber && !base64Photo) {
+    return res.status(400).json({ success: false, error: 'Seal number or photo is required.' });
   }
   try {
-    const updated = await pb.collection('trip_logs').update(tripId, {
-      seal_number: sealNumber
-    }, { $autoCancel: false });
-    return res.status(200).json({ success: true, message: 'Seal number saved!', seal_number: updated.seal_number || sealNumber });
+    const patch = {};
+    if (sealNumber) patch.seal_number = sealNumber;
+    if (base64Photo) {
+      const cleanB64 = base64Photo.replace(/^data:image\/\w+;base64,/, '');
+      const buffer = Buffer.from(cleanB64, 'base64');
+      const formData = new FormData();
+      formData.append('file', new Blob([buffer], { type: 'image/jpeg' }), `seal_${tripId}_${Date.now()}.jpg`);
+      formData.append('document_type', 'SEAL');
+      formData.append('document_name', `Container Seal - Trip ${tripId}${sealNumber ? ` (${sealNumber})` : ''}`);
+      formData.append('trip_id', tripId);
+      formData.append('driver_id', driver.id);
+      formData.append('truck_id', driver.assigned_truck || '');
+      formData.append('uploaded_at', new Date().toISOString());
+      await pb.collection('pod_documents').create(formData, { $autoCancel: false }).catch(() => null);
+      patch.seal_photo_uploaded = true;
+    }
+    const updated = await pb.collection('trip_logs').update(tripId, patch, { $autoCancel: false }).catch(() => ({ seal_number: sealNumber }));
+    return res.status(200).json({
+      success: true,
+      message: base64Photo ? 'Seal number & photo saved!' : 'Seal number saved!',
+      seal_number: updated?.seal_number || sealNumber
+    });
   } catch (err) {
-    logger.error(`Failed to update seal number: ${err.message}`);
-    return res.status(500).json({ success: false, error: 'Failed to save seal number.' });
+    logger.error(`Failed to update seal: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Failed to save seal.' });
+  }
+});
+
+/**
+ * POST /api/driver/trips/:id/lr
+ * Upload LR / Bilty copy photos and optional LR number straight from the driver app.
+ */
+router.post('/trips/:id/lr', resolveDriver, uploadDocFiles.array('lr_photos', 5), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const driver = req.driverRecord;
+    const trip = await pb.collection('trip_logs').getOne(id, { $autoCancel: false });
+    if (!trip) return res.status(404).json({ success: false, error: 'Trip not found.' });
+
+    const lrNumber = String(req.body?.lr_number || '').trim();
+    const base64Photos = req.body?.base64_photos
+      ? (Array.isArray(req.body.base64_photos) ? req.body.base64_photos : [req.body.base64_photos])
+      : [];
+    const nowISO = new Date().toISOString();
+    let uploaded = 0;
+
+    for (let i = 0; i < base64Photos.length; i++) {
+      try {
+        const cleanB64 = String(base64Photos[i]).replace(/^data:image\/\w+;base64,/, '');
+        const buffer = Buffer.from(cleanB64, 'base64');
+        const formData = new FormData();
+        formData.append('file', new Blob([buffer], { type: 'image/jpeg' }), `lr_${trip.trip_id || id}_${i + 1}.jpg`);
+        formData.append('document_type', 'LR');
+        formData.append('document_name', `LR - Trip ${trip.trip_id || id}${lrNumber ? ` (${lrNumber})` : ''}`);
+        formData.append('trip_id', trip.id);
+        formData.append('driver_id', driver.id);
+        formData.append('truck_id', driver.assigned_truck || '');
+        formData.append('uploaded_at', nowISO);
+        await pb.collection('pod_documents').create(formData, { $autoCancel: false }).catch(() => null);
+        uploaded++;
+      } catch (e) {}
+    }
+
+    const patch = { lr_uploaded: true, lr_uploaded_at: nowISO };
+    if (lrNumber) patch.lr_number = lrNumber;
+    await pb.collection('trip_logs').update(id, patch, { $autoCancel: false }).catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      message: 'LR / Bilty uploaded and synced to website!',
+      documents_count: uploaded
+    });
+  } catch (err) {
+    logger.error(`LR upload error: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Failed to upload LR copy.' });
   }
 });
 
@@ -1409,15 +1527,38 @@ router.post('/trips/:id/pod', resolveDriver, uploadDocFiles.array('pod_photos', 
       }
     }
 
-    // 2. Update trip status if required
+    // 2. Upload base64 POD photos if provided by Android HD camera
+    for (let i = 0; i < base64Photos.length; i++) {
+      try {
+        const cleanB64 = String(base64Photos[i]).replace(/^data:image\/\w+;base64,/, '');
+        const buffer = Buffer.from(cleanB64, 'base64');
+        const formData = new FormData();
+        formData.append('file', new Blob([buffer], { type: 'image/jpeg' }), `pod_${trip.trip_id || id}_${i + 1}.jpg`);
+        formData.append('document_type', 'POD');
+        formData.append('document_name', `POD - Trip ${trip.trip_id || id}`);
+        formData.append('trip_id', trip.id);
+        formData.append('driver_id', driver.id);
+        formData.append('truck_id', driver.assigned_truck || '');
+        formData.append('uploaded_at', nowISO);
+        const docRecord = await pb.collection('pod_documents').create(formData, { $autoCancel: false }).catch(() => null);
+        if (docRecord) uploadedDocIds.push(docRecord.id);
+      } catch (bErr) {
+        logger.warn(`POD base64 upload notice: ${bErr.message}`);
+      }
+    }
+
+    // 3. Auto-close trip and mark Delivered upon POD upload
     await pb.collection('trip_logs').update(id, {
       pod_uploaded: true,
-      pod_uploaded_at: nowISO
+      pod_uploaded_at: nowISO,
+      trip_status: 'Delivered',
+      completed_at: nowISO
     }, { $autoCancel: false }).catch(() => {});
 
     return res.status(200).json({
       success: true,
-      message: 'Proof of delivery successfully uploaded and registered.',
+      message: 'POD uploaded! Trip marked Delivered & closed.',
+      trip_status: 'Delivered',
       documents_count: files.length + base64Photos.length,
       doc_ids: uploadedDocIds
     });
@@ -1771,8 +1912,8 @@ router.post('/maintenance-problems', resolveDriver, async (req, res) => {
 
 /**
  * GET /api/driver/fuel-logs
- * Returns BOTH fuel_tracker records AND Fuel expenses logged via the website Expense form
- * for this driver's assigned truck (deduplicated).
+ * Returns CURRENT MONTH ONLY fuel logs merged from BOTH fuel_tracker AND expenses (Fuel/Diesel)
+ * using normalized truck matching so spacing/casing differences never hide entries.
  */
 router.get('/fuel-logs', resolveDriver, async (req, res) => {
   const driver = req.driverRecord;
@@ -1788,40 +1929,57 @@ router.get('/fuel-logs', resolveDriver, async (req, res) => {
         if (truck?.truck_number) truckNumber = truck.truck_number;
       } catch (e) {}
     }
-    const safeTruckNo = sanitize(truckNumber);
-    const cleanTruckNo = safeTruckNo.replace(/\s+/g, '');
+    const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const targetNormId = norm(safeTruckId);
+    const targetNormNo = norm(truckNumber);
 
-    const [trackerRes, expenseRes] = await Promise.all([
-      pb.collection('fuel_tracker').getList(1, 50, {
-        filter: `truck_id = "${safeTruckId}" || truck_number = "${safeTruckNo}"`,
-        sort: '-date,-created',
-        $autoCancel: false
-      }).then(r => r.items || []).catch(() => []),
-      pb.collection('expenses').getList(1, 50, {
-        filter: `(subcategory = "Fuel" || subcategory = "Diesel" || category = "Fuel") && (truck_id = "${safeTruckId}" || truck_id = "${safeTruckNo}" || truck_id = "${cleanTruckNo}")`,
-        sort: '-date,-created',
-        $autoCancel: false
-      }).then(r => r.items || []).catch(() => [])
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const [trackerAll, expenseAll] = await Promise.all([
+      pb.collection('fuel_tracker').getList(1, 200, { sort: '-date,-created', $autoCancel: false })
+        .then(r => r.items || []).catch(() => []),
+      pb.collection('expenses').getList(1, 300, { sort: '-date,-created', $autoCancel: false })
+        .then(r => r.items || []).catch(() => [])
     ]);
 
-    const seenTrackerIds = new Set(trackerRes.map(t => t.id));
-    const merged = trackerRes.map(t => ({
-      id: t.id,
-      date: t.date || t.created || '',
-      truck_number: t.truck_number || truckNumber,
-      distance_driven: Number(t.distance_driven || t.kms || 0),
-      liters: Number(t.liters || 0),
-      total_cost: Number(t.total_cost || t.amount || 0),
-      payment_method: t.payment_method || 'Cash',
-      notes: t.notes || '',
-      source: 'fuel_tracker'
-    }));
+    const matchesTruck = (val) => {
+      const n = norm(val);
+      return Boolean(n) && (n === targetNormId || n === targetNormNo);
+    };
+    const isCurrentMonth = (d) => String(d || '').startsWith(monthPrefix);
 
-    for (const e of expenseRes) {
+    const seenTrackerIds = new Set();
+    const merged = [];
+
+    for (const t of trackerAll) {
+      const dt = t.date || t.created || '';
+      if (!isCurrentMonth(dt)) continue;
+      if (!matchesTruck(t.truck_id) && !matchesTruck(t.truck_number)) continue;
+      seenTrackerIds.add(t.id);
+      merged.push({
+        id: t.id,
+        date: dt,
+        truck_number: t.truck_number || truckNumber,
+        distance_driven: Number(t.distance_driven || t.kms || 0),
+        liters: Number(t.liters || 0),
+        total_cost: Number(t.total_cost || t.amount || 0),
+        payment_method: t.payment_method || 'Cash',
+        notes: t.notes || '',
+        source: 'fuel_tracker'
+      });
+    }
+
+    for (const e of expenseAll) {
+      const dt = e.date || e.created || '';
+      if (!isCurrentMonth(dt)) continue;
       if (e.fuel_tracker_id && seenTrackerIds.has(e.fuel_tracker_id)) continue;
+      const catText = `${e.category || ''} ${e.subcategory || ''} ${e.description || ''}`.toLowerCase();
+      if (!catText.includes('fuel') && !catText.includes('diesel')) continue;
+      if (!matchesTruck(e.truck_id) && !matchesTruck(e.truck_number)) continue;
       merged.push({
         id: `exp_${e.id}`,
-        date: e.date || e.created || '',
+        date: dt,
         truck_number: truckNumber,
         distance_driven: Number(e.kms || e.odometer_km || 0),
         liters: Number(e.liters || 0),
@@ -1833,7 +1991,7 @@ router.get('/fuel-logs', resolveDriver, async (req, res) => {
     }
 
     merged.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    return res.status(200).json({ success: true, logs: merged.slice(0, 50) });
+    return res.status(200).json({ success: true, month: monthPrefix, logs: merged });
   } catch (err) {
     logger.error(`Failed to fetch driver fuel logs: ${err.message}`);
     return res.status(500).json({ success: false, error: 'Failed to load fuel logs.' });

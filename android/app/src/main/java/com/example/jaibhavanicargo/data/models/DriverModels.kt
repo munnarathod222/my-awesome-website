@@ -189,12 +189,18 @@ data class SalaryProjection(
     val extra_trips_pay: Double = 0.0,
     val gross_projected: Double = 0.0,
     val advances_deducted: Double = 0.0,
-    val net_payable: Double = 0.0
+    val net_payable: Double = 0.0,
+    val cycle_start_day: Int = 1,
+    val cycle_end_day: Int = 30,
+    val pay_day: Int = 10,
+    val cycle_label: String = "",
+    val payroll_synced: Boolean = false
 )
 
 @Serializable
 data class DashboardMetrics(
     val completed_trips_count: Int = 0,
+    val avatar_url: String = "",
     val salary_projection: SalaryProjection = SalaryProjection(),
     val assigned_truck: AssignedTruck? = null,
     val active_trip: TripDetail? = null,

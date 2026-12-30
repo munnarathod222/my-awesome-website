@@ -136,6 +136,37 @@ fun FuelLogScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)
                     ) {
+                        item {
+                            val totalSpent = logs.sumOf { it.total_cost }
+                            val totalLiters = logs.sumOf { it.liters }
+                            val totalKms = logs.sumOf { it.distance_driven }
+                            val avgKmL = if (totalLiters > 0 && totalKms > 0) String.format(Locale.US, "%.2f", totalKms / totalLiters) else "—"
+                            val monthName = java.text.SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(java.util.Date()).uppercase()
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = CargoSurface),
+                                border = BorderStroke(1.dp, CargoEmerald.copy(alpha = 0.4f))
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("$monthName FUEL SUMMARY (${logs.size} ENTRIES)", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = CargoEmerald)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column {
+                                            Text("Total Spend", fontSize = 10.sp, color = CargoTextMuted)
+                                            Text("₹${String.format(Locale.US, "%,.0f", totalSpent)}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = CargoTextPrimary)
+                                        }
+                                        Column {
+                                            Text("Litres", fontSize = 10.sp, color = CargoTextMuted)
+                                            Text(String.format(Locale.US, "%.1f L", totalLiters), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = CargoAmber)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("Avg Mileage", fontSize = 10.sp, color = CargoTextMuted)
+                                            Text("$avgKmL km/L", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = CargoEmerald)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         items(logs, key = { it.id }) { log ->
                             val mileage = if (log.liters > 0 && log.distance_driven > 0) {
                                 String.format(Locale.US, "%.2f km/L", log.distance_driven / log.liters)

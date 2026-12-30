@@ -35,6 +35,7 @@ import com.example.jaibhavanicargo.data.local.AppLanguage
 import com.example.jaibhavanicargo.data.local.DriverSessionManager
 import com.example.jaibhavanicargo.data.local.LocalAppStrings
 import com.example.jaibhavanicargo.theme.*
+import com.example.jaibhavanicargo.ui.components.DriverAvatar
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,18 +80,13 @@ fun DriverProfileScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(CargoPrimary),
-                contentAlignment = Alignment.Center
-            ) {
-                val initials = profile.name.trim().split(" ")
-                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-                    .take(2).joinToString("").ifBlank { "DR" }
-                Text(initials, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
-            }
+            DriverAvatar(
+                name = profile.name,
+                avatarUrl = profile.avatar_url,
+                size = 82.dp,
+                fontSize = 28.sp,
+                borderColor = CargoPrimaryLight
+            )
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(profile.name.ifBlank { "Driver" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = CargoTextPrimary)

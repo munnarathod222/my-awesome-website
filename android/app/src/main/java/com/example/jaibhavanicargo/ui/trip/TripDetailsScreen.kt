@@ -211,6 +211,9 @@ fun TripDetailsScreen(
             item {
                 var sealInput by remember(currentTrip.seal_number) { mutableStateOf(currentTrip.seal_number) }
                 var savingSeal by remember { mutableStateOf(false) }
+                var showSealPhotoModal by remember { mutableStateOf(false) }
+                var showLrUploadModal by remember { mutableStateOf(false) }
+                var lrNumberInput by remember(currentTrip.lr_number) { mutableStateOf(currentTrip.lr_number) }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
@@ -306,6 +309,70 @@ fun TripDetailsScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Signature", color = CargoPrimaryLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showSealPhotoModal = true },
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CargoAmber.copy(alpha = 0.6f))
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = CargoAmber, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Seal Photo", color = CargoAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { showLrUploadModal = true },
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CargoPrimaryLight.copy(alpha = 0.6f))
+                            ) {
+                                Icon(Icons.Default.Description, contentDescription = null, tint = CargoPrimaryLight, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Upload LR", color = CargoPrimaryLight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+
+                        if (showSealPhotoModal) {
+                            PodUploadModal(
+                                tripId = currentTrip.id,
+                                onDismiss = { showSealPhotoModal = false },
+                                onUploadSuccess = { base64List ->
+                                    showSealPhotoModal = false
+                                    scope.launch {
+                                        apiClient.updateTripSeal(currentTrip.id, sealInput, base64List.firstOrNull())
+                                            .onSuccess { msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            }
+                                            .onFailure { err ->
+                                                Toast.makeText(context, err.message ?: "Failed to save seal photo", Toast.LENGTH_LONG).show()
+                                            }
+                                    }
+                                }
+                            )
+                        }
+
+                        if (showLrUploadModal) {
+                            PodUploadModal(
+                                tripId = currentTrip.id,
+                                onDismiss = { showLrUploadModal = false },
+                                onUploadSuccess = { base64List ->
+                                    showLrUploadModal = false
+                                    scope.launch {
+                                        apiClient.uploadLrCopy(currentTrip.id, lrNumberInput, base64List)
+                                            .onSuccess { msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            }
+                                            .onFailure { err ->
+                                                Toast.makeText(context, err.message ?: "Failed to upload LR copy", Toast.LENGTH_LONG).show()
+                                            }
+                                    }
+                                }
+                            )
                         }
                     }
                 }

@@ -36,6 +36,8 @@ import com.example.jaibhavanicargo.service.LocationTrackingService
 import com.example.jaibhavanicargo.service.NotificationHelper
 import com.example.jaibhavanicargo.theme.*
 import com.example.jaibhavanicargo.ui.components.CountdownTimerWidget
+import com.example.jaibhavanicargo.ui.components.DriverAvatar
+import com.example.jaibhavanicargo.ui.components.PodUploadModal
 import com.example.jaibhavanicargo.ui.components.SupervisorContactModal
 import kotlinx.coroutines.launch
 
@@ -70,6 +72,7 @@ fun DriverHomeScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var showSupervisorModal by remember { mutableStateOf(false) }
     var showChangePinDialog by remember { mutableStateOf(false) }
+    var homePodTrip by remember { mutableStateOf<TripDetail?>(null) }
     var pinIsDefault by remember { mutableStateOf(sessionManager.isPinDefault()) }
     var unreadNotifCount by remember { mutableStateOf(0) }
     var pendingSyncCount by remember { mutableStateOf(syncQueue.getPendingCount()) }
@@ -130,20 +133,13 @@ fun DriverHomeScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(CargoPrimary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = driverProfile.name.take(2).uppercase(),
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                    }
+                    DriverAvatar(
+                        name = driverProfile.name,
+                        avatarUrl = driverProfile.avatar_url,
+                        size = 54.dp,
+                        fontSize = 20.sp,
+                        borderColor = CargoPrimaryLight
+                    )
                     Column {
                         Text(
                             text = driverProfile.name,
@@ -483,6 +479,7 @@ fun DriverHomeScreen(
                             ActiveTripHeroCard(
                                 trip = activeTrip,
                                 onOpenTrip = { onNavigateToTripDetails(activeTrip) },
+                                onUploadPod = { homePodTrip = activeTrip },
                                 onContactSupervisor = { showSupervisorModal = true }
                             )
                         } else {
@@ -627,6 +624,27 @@ fun DriverHomeScreen(
         )
     }
 
+    homePodTrip?.let { tripForPod ->
+        PodUploadModal(
+            tripId = tripForPod.id,
+            onDismiss = { homePodTrip = null },
+            onUploadSuccess = { base64List ->
+                homePodTrip = null
+                scope.launch {
+                    apiClient.uploadPodPhotos(tripForPod.id, base64List)
+                        .onSuccess {
+                            LocationTrackingService.stopTracking(context)
+                            Toast.makeText(context, "POD uploaded! Trip marked Delivered & closed.", Toast.LENGTH_LONG).show()
+                            refreshDashboard()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Failed to upload POD", Toast.LENGTH_LONG).show()
+                        }
+                }
+            }
+        )
+    }
+
     if (showChangePinDialog) {
         var currentPinInput by remember { mutableStateOf("") }
         var newPinInput by remember { mutableStateOf("") }
@@ -700,17 +718,18 @@ fun DriverHomeScreen(
 fun ActiveTripHeroCard(
     trip: TripDetail,
     onOpenTrip: () -> Unit,
+    onUploadPod: () -> Unit = {},
     onContactSupervisor: () -> Unit
 ) {
-    val displayTruckNumber = if (trip.truck_number.isNotBlank() && !trip.truck_number.startsWith("gw8rd")) trip.truck_number else "TG12U2637"
+    val displayTruckNumber = trip.truck_number.ifBlank { "Assigned Truck" }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpenTrip() },
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CargoPrimary.copy(alpha = 0.4f))
+        colors = CardDefaults.cardColors(containerColor = CargoCard),
+        border = BorderStroke(1.dp, CargoPrimary.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -802,17 +821,31 @@ fun ActiveTripHeroCard(
                 }
             }
 
-            Button(
-                onClick = onOpenTrip,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = CargoPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("VIEW TRIP DETAILS & UPDATE STATUS", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(Icons.Default.ChevronRight, contentDescription = "Go", modifier = Modifier.size(18.dp))
+                Button(
+                    onClick = onUploadPod,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CargoEmerald)
+                ) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("UPLOAD POD", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                }
+
+                Button(
+                    onClick = onOpenTrip,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CargoPrimary)
+                ) {
+                    Text("OPEN TRIP", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Go", modifier = Modifier.size(18.dp))
+                }
             }
         }
     }

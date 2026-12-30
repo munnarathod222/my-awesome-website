@@ -96,7 +96,8 @@ class DriverApiClient(private val context: Context) {
                     position = driverObj.optString("position", "Heavy Commercial Driver"),
                     active_status = driverObj.optString("active_status", "active"),
                     assigned_truck = driverObj.optString("assigned_truck", ""),
-                    license_number = driverObj.optString("license_number", "")
+                    license_number = driverObj.optString("license_number", ""),
+                    avatar_url = driverObj.optString("avatar_url", "")
                 )
                 sessionManager.saveSession(profile, token = token, pinIsDefault = pinIsDefault)
                 Result.success(profile)
@@ -177,8 +178,16 @@ class DriverApiClient(private val context: Context) {
                     extra_trips_pay = extraPay,
                     gross_projected = gross,
                     advances_deducted = advDed,
-                    net_payable = netPay
+                    net_payable = netPay,
+                    cycle_start_day = salaryObj?.optInt("cycle_start_day", 1) ?: 1,
+                    cycle_end_day = salaryObj?.optInt("cycle_end_day", 30) ?: 30,
+                    pay_day = salaryObj?.optInt("pay_day", 10) ?: 10,
+                    cycle_label = salaryObj?.optString("cycle_label", "") ?: "",
+                    payroll_synced = salaryObj?.optBoolean("payroll_synced", false) ?: false
                 )
+
+                val avatarUrl = metricsObj.optString("avatar_url", "")
+                if (avatarUrl.isNotBlank()) sessionManager.updateAvatarUrl(avatarUrl)
 
                 val truckObj = metricsObj.optJSONObject("assigned_truck")
                 val assignedTruck = if (truckObj != null && truckObj.length() > 0) {
@@ -896,20 +905,64 @@ class DriverApiClient(private val context: Context) {
         }
     }
 
-    suspend fun updateTripSeal(tripId: String, sealNumber: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun updateTripSeal(tripId: String, sealNumber: String, base64Photo: String? = null): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val json = JSONObject().apply { put("seal_number", sealNumber.trim()) }
+            val json = JSONObject().apply {
+                put("seal_number", sealNumber.trim())
+                if (!base64Photo.isNullOrBlank()) put("base64_photo", base64Photo)
+            }
             val request = buildRequest(BASE_URL + "/trips/$tripId/seal", "POST", json.toString().toRequestBody(jsonMediaType))
             val response = client.newCall(request).execute()
             val raw = response.body?.string() ?: "{}"
             val jObj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
             if (response.isSuccessful && jObj.optBoolean("success", false)) {
-                Result.success(jObj.optString("seal_number", sealNumber.trim()))
+                Result.success(jObj.optString("message", "Seal saved!"))
             } else {
-                Result.failure(Exception(jObj.optString("error", "Could not save seal number.")))
+                Result.failure(Exception(jObj.optString("error", "Could not save seal.")))
             }
         } catch (e: Exception) {
-            Result.failure(Exception("Network error saving seal number."))
+            Result.failure(Exception("Network error saving seal."))
+        }
+    }
+
+    suspend fun uploadPodPhotos(tripId: String, base64Photos: List<String>): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val arr = JSONArray()
+            base64Photos.forEach { arr.put(it) }
+            val json = JSONObject().apply { put("base64_photos", arr) }
+            val request = buildRequest(BASE_URL + "/trips/$tripId/pod", "POST", json.toString().toRequestBody(jsonMediaType))
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: "{}"
+            val jObj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+            if (response.isSuccessful && jObj.optBoolean("success", false)) {
+                Result.success(jObj.optString("message", "POD uploaded! Trip marked Delivered & closed."))
+            } else {
+                Result.failure(Exception(jObj.optString("error", "Could not upload POD.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception("Network error uploading POD."))
+        }
+    }
+
+    suspend fun uploadLrCopy(tripId: String, lrNumber: String, base64Photos: List<String>): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val arr = JSONArray()
+            base64Photos.forEach { arr.put(it) }
+            val json = JSONObject().apply {
+                put("lr_number", lrNumber.trim())
+                put("base64_photos", arr)
+            }
+            val request = buildRequest(BASE_URL + "/trips/$tripId/lr", "POST", json.toString().toRequestBody(jsonMediaType))
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: "{}"
+            val jObj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+            if (response.isSuccessful && jObj.optBoolean("success", false)) {
+                Result.success(jObj.optString("message", "LR uploaded!"))
+            } else {
+                Result.failure(Exception(jObj.optString("error", "Could not upload LR copy.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception("Network error uploading LR copy."))
         }
     }
 
@@ -920,7 +973,7 @@ class DriverApiClient(private val context: Context) {
             val raw = response.body?.string() ?: "{}"
             if (!response.isSuccessful) return@withContext Result.failure(Exception("Failed to load driver docs"))
             val root = JSONObject(raw)
-            val result = mutableListOf<EmployeeDocItem>()
+            val rawItems = mutableListOf<EmployeeDocItem>()
 
             val normalizeUrls = { arr: JSONArray? ->
                 val list = mutableListOf<String>()
@@ -936,45 +989,19 @@ class DriverApiClient(private val context: Context) {
                 list
             }
 
-            // 1. Personal KYC fields stored directly on employee record (only if uploaded!)
-            val profileDocs = root.optJSONObject("profile_docs")
-            if (profileDocs != null) {
-                profileDocs.optJSONObject("license")?.let { lic ->
-                    val urls = normalizeUrls(lic.optJSONArray("photo_urls"))
-                    val num = lic.optString("number", "").takeIf { it != "null" } ?: ""
-                    if (urls.isNotEmpty() || num.isNotBlank()) {
-                        result.add(EmployeeDocItem("profile_license", "Driving License", "Driving License", num, file_urls = urls))
-                    }
-                }
-                profileDocs.optJSONObject("aadhaar")?.let { aad ->
-                    val urls = normalizeUrls(aad.optJSONArray("photo_urls"))
-                    val num = aad.optString("number", "").takeIf { it != "null" } ?: ""
-                    if (urls.isNotEmpty() || num.isNotBlank()) {
-                        result.add(EmployeeDocItem("profile_aadhaar", "Aadhaar Card", "Aadhaar Card", num, file_urls = urls))
-                    }
-                }
-                profileDocs.optJSONObject("pan")?.let { pan ->
-                    val urls = normalizeUrls(pan.optJSONArray("photo_urls"))
-                    val num = pan.optString("number", "").takeIf { it != "null" } ?: ""
-                    if (urls.isNotEmpty() || num.isNotBlank()) {
-                        result.add(EmployeeDocItem("profile_pan", "PAN Card", "PAN Card", num, file_urls = urls))
-                    }
-                }
-            }
-
-            // 2. Real uploaded records from employee_documents table ONLY
+            // 1. Structured employee_documents FIRST (these have real front+back uploaded scans!)
             val structured = root.optJSONArray("structured_docs")
             if (structured != null) {
                 for (i in 0 until structured.length()) {
                     val d = structured.optJSONObject(i) ?: continue
                     val type = d.optString("document_type", "Document")
                     val urls = normalizeUrls(d.optJSONArray("file_urls"))
-                    result.add(
+                    rawItems.add(
                         EmployeeDocItem(
                             id = d.optString("id", "doc_$i"),
                             title = type,
                             document_type = type,
-                            document_number = d.optString("document_number", ""),
+                            document_number = d.optString("document_number", "").takeIf { it != "N/A" } ?: "",
                             issue_date = d.optString("issue_date", "").takeIf { it != "null" } ?: "",
                             expiry_date = d.optString("expiry_date", "").takeIf { it != "null" } ?: "",
                             status = d.optString("status", "Active"),
@@ -984,7 +1011,39 @@ class DriverApiClient(private val context: Context) {
                     )
                 }
             }
-            Result.success(result)
+
+            // 2. Profile KYC entries ONLY if not already covered by a structured record with the same number or type
+            val existingNormNumbers = rawItems.map { it.document_number.replace(Regex("[^A-Z0-9]"), "").uppercase() }.filter { it.length >= 4 }.toSet()
+            val profileDocs = root.optJSONObject("profile_docs")
+            if (profileDocs != null) {
+                fun maybeAdd(id: String, label: String, obj: JSONObject?) {
+                    obj ?: return
+                    val urls = normalizeUrls(obj.optJSONArray("photo_urls"))
+                    val num = obj.optString("number", "").takeIf { it != "null" } ?: ""
+                    val normNum = num.replace(Regex("[^A-Z0-9]"), "").uppercase()
+                    // Skip duplicate stub if structured_docs already has this exact document number!
+                    if (normNum.length >= 4 && normNum in existingNormNumbers && urls.isEmpty()) return
+                    if (urls.isNotEmpty() || num.isNotBlank()) {
+                        rawItems.add(EmployeeDocItem(id, label, label, num, file_urls = urls))
+                    }
+                }
+                maybeAdd("profile_license", "Driving License", profileDocs.optJSONObject("license"))
+                maybeAdd("profile_aadhaar", "Aadhaar Card", profileDocs.optJSONObject("aadhaar"))
+                maybeAdd("profile_pan", "PAN Card", profileDocs.optJSONObject("pan"))
+            }
+
+            // 3. Final dedupe by normalized doc number keeping whichever has more files
+            val deduped = LinkedHashMap<String, EmployeeDocItem>()
+            for (item in rawItems) {
+                val key = item.document_number.replace(Regex("[^A-Z0-9]"), "").uppercase()
+                    .ifBlank { item.document_type.lowercase().trim() }
+                val existing = deduped[key]
+                if (existing == null || item.file_urls.size > existing.file_urls.size) {
+                    val mergedUrls = (existing?.file_urls.orEmpty() + item.file_urls).distinct()
+                    deduped[key] = item.copy(file_urls = mergedUrls)
+                }
+            }
+            Result.success(deduped.values.toList())
         } catch (e: Exception) {
             Result.failure(e)
         }
