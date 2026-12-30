@@ -171,7 +171,12 @@ h1{font-size:20px;margin:0 0 8px;color:#fff}p{font-size:14px;color:#94a3b8;margi
     .doc-btn:hover { background: #2563eb; }
     .print-btn { padding: 9px 14px; border-radius: 10px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-size: 13px; font-weight: 600; cursor: pointer; }
     .ftr { padding: 14px 24px; border-top: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #64748b; }
-    @media print { body { background: #fff; color: #000; } .wrap { border: 1px solid #ccc; box-shadow: none; background: #fff; } .cell { background: #f8fafc; border-color: #cbd5e1; } .val, .brand { color: #000; } .print-btn { display: none; } }
+    .jbc-plate { display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(180deg, #ffd400 0%, #ffc107 100%); border: 2px solid #111827; border-radius: 5px; padding: 4px 10px 4px 6px; margin-top: 4px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 1px 3px rgba(0,0,0,0.28); -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .jbc-plate-left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding-right: 4px; }
+    .jbc-plate-holo { width: 10px; height: 10px; border-radius: 2px; background: radial-gradient(circle, #334155 18%, #cbd5e1 42%, #f1f5f9 100%); border: 0.5px solid #94a3b8; }
+    .jbc-plate-ind { font-size: 7px; font-weight: 900; color: #1e3a8a; letter-spacing: 0.4px; line-height: 1; }
+    .jbc-plate-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; font-weight: 900; color: #0f172a; letter-spacing: 1px; line-height: 1; white-space: nowrap; }
+    @media print { body { background: #fff; color: #000; } .wrap { border: 1px solid #ccc; box-shadow: none; background: #fff; } .cell { background: #f8fafc; border-color: #cbd5e1; } .val, .brand { color: #000; } .print-btn { display: none; } .jbc-plate { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }
   </style>
 </head>
 <body>
@@ -190,7 +195,7 @@ h1{font-size:20px;margin:0 0 8px;color:#fff}p{font-size:14px;color:#94a3b8;margi
       <div class="cell"><div class="lbl">Dispatch Date</div><div class="val">${formatDate(trip.date)}</div></div>
       <div class="cell"><div class="lbl">Client</div><div class="val">${escHtml(clientName)}</div></div>
       <div class="cell"><div class="lbl">Route</div><div class="val">${escHtml(route)}</div></div>
-      <div class="cell"><div class="lbl">Vehicle Number</div><div class="val">${escHtml(truck)}</div></div>
+      <div class="cell"><div class="lbl">Vehicle Number</div><div class="jbc-plate"><span class="jbc-plate-left"><span class="jbc-plate-holo"></span><span class="jbc-plate-ind">IND</span></span><span class="jbc-plate-num">${escHtml(truck)}</span></div></div>
       <div class="cell"><div class="lbl">Driver</div><div class="val">${escHtml(driver)}</div></div>
       <div class="cell"><div class="lbl">Trip Status</div><div class="val">${escHtml(trip.trip_status || 'Completed')}</div></div>
       ${trip.consignor_name ? `<div class="cell"><div class="lbl">Consignor</div><div class="val">${escHtml(trip.consignor_name)}</div></div>` : ''}

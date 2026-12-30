@@ -437,7 +437,50 @@ router.get('/label-pdf/:tripId', async (req, res) => {
         page.drawText(txt, { x, y, size: fSize, font: fontBold, color: rgb(0.05, 0.07, 0.12) });
       };
 
-      drawField(col1, row1Y, 'TRUCK NUMBER', truckNo, 20);
+      // Draw TRUCK NUMBER as a yellow Indian commercial HSRP number plate
+      {
+        page.drawText('TRUCK NUMBER', { x: col1, y: row1Y + (isCompact ? 9.5 : 11.5), size: lblSize, font: fontReg, color: rgb(0.4, 0.45, 0.52) });
+        const plateText = String(truckNo || '-').toUpperCase().slice(0, 16);
+        const pFontSize = isCompact ? 7.8 : 9.4;
+        const textW = fontBold.widthOfTextAtSize(plateText, pFontSize);
+        const plateW = Math.min(col2 - col1 - 8, Math.max(isCompact ? 72 : 90, textW + (isCompact ? 22 : 28)));
+        const plateH = isCompact ? 13 : 16;
+        const plateY = row1Y - (isCompact ? 3.5 : 4.2);
+        page.drawRectangle({
+          x: col1,
+          y: plateY,
+          width: plateW,
+          height: plateH,
+          color: rgb(1.0, 0.78, 0.03),
+          borderColor: rgb(0.07, 0.09, 0.13),
+          borderWidth: 1.1
+        });
+        // Hologram dot + IND label on left
+        const holoSize = isCompact ? 3.5 : 4.2;
+        page.drawRectangle({
+          x: col1 + 2.8,
+          y: plateY + plateH - holoSize - 2.3,
+          width: holoSize,
+          height: holoSize,
+          color: rgb(0.84, 0.88, 0.93),
+          borderColor: rgb(0.55, 0.62, 0.7),
+          borderWidth: 0.4
+        });
+        page.drawText('IND', {
+          x: col1 + 1.8,
+          y: plateY + 1.8,
+          size: isCompact ? 3.2 : 3.8,
+          font: fontBold,
+          color: rgb(0.11, 0.22, 0.54)
+        });
+        page.drawText(plateText, {
+          x: col1 + (isCompact ? 12 : 15),
+          y: plateY + (plateH - pFontSize) / 2 + 0.8,
+          size: pFontSize,
+          font: fontBold,
+          color: rgb(0.05, 0.07, 0.12)
+        });
+      }
       drawField(col2, row1Y, 'TRIP ID', tripRef, 20);
       drawField(col3, row1Y, 'TRIP DATE', tripDate, 18);
 
