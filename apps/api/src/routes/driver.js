@@ -1077,16 +1077,34 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
       }
     }
 
-    // 4. Fetch latest active/ongoing trip (ALL live statuses!)
+    // 4. Fetch latest active/ongoing trip (SAFE JS match — never fails on missing schema fields!)
     let activeTrip = null;
     try {
-      const activeTrips = await pb.collection('trip_logs').getList(1, 1, {
-        filter: `${driverFilterExpr} && (trip_status = "Dispatched" || trip_status = "dispatched" || trip_status = "In Transit" || trip_status = "in_transit" || trip_status = "Assigned" || trip_status = "assigned" || trip_status = "Loading" || trip_status = "Started" || trip_status = "Active" || trip_status = "active")`,
+      const normKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const targetTruckNorm = normKey(assignedTruckNumber || driver.assigned_truck);
+      const targetNameLow = String(driver.name || '').trim().toLowerCase();
+
+      const recentTrips = await pb.collection('trip_logs').getList(1, 80, {
         sort: '-date,-created',
         $autoCancel: false
+      }).then(r => r.items || []).catch(() => []);
+
+      const closedStatuses = new Set(['completed', 'delivered', 'cancelled', 'canceled', 'closed']);
+      const matchedTrip = recentTrips.find(t => {
+        const st = String(t.trip_status || t.status || '').trim().toLowerCase();
+        if (closedStatuses.has(st)) return false;
+        const tTruckNorm = normKey(t.truck_number || t.vehicle_number);
+        const tDriverLow = String(t.driver_name || '').trim().toLowerCase();
+        const tUserId = String(t.user_id || '').trim();
+        return (
+          (targetTruckNorm && tTruckNorm && tTruckNorm === targetTruckNorm) ||
+          (targetNameLow && tDriverLow && (tDriverLow === targetNameLow || tDriverLow.includes(targetNameLow) || targetNameLow.includes(tDriverLow))) ||
+          (safeId && tUserId && tUserId === safeId)
+        );
       });
-      if (activeTrips.items.length > 0) {
-        const trip = activeTrips.items[0];
+
+      if (matchedTrip) {
+        const trip = matchedTrip;
         
         let mapLink = "";
         let startMapLink = "";
@@ -1129,7 +1147,10 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
           trip_id: trip.trip_id || trip.id,
           lr_number: trip.lr_number || trip.bilty_number || '',
           shipment_number: trip.shipment_number || trip.reference_number || '',
-          seal_number: trip.seal_number || trip.container_seal || '',
+          seal_number: String(
+            trip.seal_number || trip.container_seal || trip.container_seal_number ||
+            trip.seal_no || trip.seal || trip.seal_details || ''
+          ).trim(),
           pickup_time: trip.pickup_time || trip.reporting_time || '',
           target_eta: trip.target_eta || trip.expected_delivery_time || '',
           loading_hours: trip.loading_hours || '09:00 - 19:00',
@@ -1977,12 +1998,18 @@ router.get('/fuel-logs', resolveDriver, async (req, res) => {
       const catText = `${e.category || ''} ${e.subcategory || ''} ${e.description || ''}`.toLowerCase();
       if (!catText.includes('fuel') && !catText.includes('diesel')) continue;
       if (!matchesTruck(e.truck_id) && !matchesTruck(e.truck_number)) continue;
+      let extractedLiters = Number(e.liters || e.fuel_liters || e.quantity || 0);
+      if (!extractedLiters) {
+        const descText = `${e.description || ''} ${e.notes || ''}`;
+        const m = descText.match(/(\d+(?:\.\d+)?)\s*(?:l|ltr|ltrs|liter|liters|litre|litres)\b/i);
+        if (m) extractedLiters = Number(m[1]) || 0;
+      }
       merged.push({
         id: `exp_${e.id}`,
         date: dt,
         truck_number: truckNumber,
         distance_driven: Number(e.kms || e.odometer_km || 0),
-        liters: Number(e.liters || 0),
+        liters: extractedLiters,
         total_cost: Number(e.amount || 0),
         payment_method: e.payment_method || 'Cash',
         notes: e.description || e.notes || 'Logged from Expenses',
@@ -2017,6 +2044,128 @@ router.get('/maintenance-problems', resolveDriver, async (req, res) => {
   } catch (err) {
     logger.error(`Failed to fetch maintenance problems: ${err.message}`);
     return res.status(500).json({ success: false, error: 'Failed to load complaints.' });
+  }
+});
+
+/**
+ * GET /api/driver/referrals
+ * Returns the driver's unique referral code, share URL, wallet balance, referral list, and redemptions.
+ */
+const REFERRAL_STORE_PATH = path.resolve(process.cwd(), 'apps/pocketbase/pb_data/driver_wallet_store.json');
+const readWalletStore = () => {
+  try {
+    if (fs.existsSync(REFERRAL_STORE_PATH)) {
+      return JSON.parse(fs.readFileSync(REFERRAL_STORE_PATH, 'utf8'));
+    }
+  } catch (e) {}
+  return { redemptions: [] };
+};
+const writeWalletStore = (store) => {
+  try {
+    fs.mkdirSync(path.dirname(REFERRAL_STORE_PATH), { recursive: true });
+    fs.writeFileSync(REFERRAL_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+  } catch (e) {}
+};
+
+router.get('/referrals', resolveDriver, async (req, res) => {
+  const driver = req.driverRecord;
+  try {
+    let bonusPerReferral = 1000;
+    try {
+      const comp = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false }).catch(() => null);
+      if (comp?.referral_bonus_amount) bonusPerReferral = Number(comp.referral_bonus_amount) || 1000;
+    } catch (e) {}
+
+    const codeSuffix = String(driver.employee_code || driver.id || 'DRV').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-6);
+    const referralCode = `JBC-${codeSuffix}`;
+    const shareUrl = `https://www.jaibhavanicargo.com/driver-apply?ref=${encodeURIComponent(referralCode)}`;
+
+    // Match any driver applications that used this referral code
+    let apps = [];
+    try {
+      apps = await pb.collection('driver_applications').getFullList({ sort: '-created', $autoCancel: false }).catch(() => []);
+    } catch (e) {}
+
+    const matchedReferrals = apps
+      .filter(a => {
+        const ref = String(a.referral_code || a.referred_by || '').toUpperCase().trim();
+        return ref === referralCode || (driver.id && ref === String(driver.id).toUpperCase());
+      })
+      .map(a => {
+        const st = String(a.status || 'Applied').toLowerCase();
+        const isCredited = st.includes('hired') || st.includes('active') || st.includes('credited') || st.includes('joined');
+        return {
+          id: a.id,
+          name: a.full_name || a.name || 'Referred Driver',
+          phone: a.phone || a.mobile || '',
+          date: String(a.created || '').slice(0, 10),
+          status: isCredited ? 'Bonus Credited' : 'Pending Verification',
+          reward_amount: bonusPerReferral,
+          credited: isCredited
+        };
+      });
+
+    const totalEarned = matchedReferrals.filter(r => r.credited).reduce((s, r) => s + r.reward_amount, 0);
+    const pendingBonus = matchedReferrals.filter(r => !r.credited).reduce((s, r) => s + r.reward_amount, 0);
+
+    const store = readWalletStore();
+    const myRedemptions = (store.redemptions || []).filter(r => r.driver_id === driver.id);
+    const redeemedTotal = myRedemptions
+      .filter(r => String(r.status || '').toLowerCase() !== 'rejected')
+      .reduce((s, r) => s + Number(r.amount || 0), 0);
+    const available = Math.max(0, totalEarned - redeemedTotal);
+
+    return res.status(200).json({
+      success: true,
+      referral_code: referralCode,
+      share_url: shareUrl,
+      bonus_per_referral: bonusPerReferral,
+      wallet: {
+        available,
+        pending: pendingBonus,
+        redeemed: redeemedTotal,
+        total_earned: totalEarned
+      },
+      referrals: matchedReferrals,
+      redemptions: myRedemptions
+    });
+  } catch (err) {
+    logger.error(`Referrals fetch error: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Failed to load referrals & wallet.' });
+  }
+});
+
+/**
+ * POST /api/driver/wallet/redeem
+ * Requests redeeming available referral wallet balance into the driver's next salary cycle.
+ */
+router.post('/wallet/redeem', resolveDriver, async (req, res) => {
+  const driver = req.driverRecord;
+  const amount = Number(req.body?.amount || 0);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ success: false, error: 'Enter a valid amount to redeem.' });
+  }
+  try {
+    const store = readWalletStore();
+    const entry = {
+      id: `red_${Date.now()}`,
+      driver_id: driver.id,
+      driver_name: driver.name || '',
+      amount,
+      status: 'Pending Salary Payout',
+      requested_at: new Date().toISOString().slice(0, 10)
+    };
+    store.redemptions = [entry, ...(store.redemptions || [])];
+    writeWalletStore(store);
+
+    return res.status(201).json({
+      success: true,
+      message: `₹${amount} redemption requested for your next salary payout!`,
+      redemption: entry
+    });
+  } catch (err) {
+    logger.error(`Wallet redeem error: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Failed to submit redemption request.' });
   }
 });
 

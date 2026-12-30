@@ -56,6 +56,7 @@ fun DriverHomeScreen(
     onNavigateToSchedule: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToFuelLog: () -> Unit = {},
+    onNavigateToReferrals: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -606,6 +607,36 @@ fun DriverHomeScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = { showSupervisorModal = true }
                             )
+                        }
+                    }
+
+                    // Row 5: Refer & Earn Wallet Banner
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigateToReferrals() },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A2A20)),
+                            border = BorderStroke(1.dp, CargoEmerald.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(44.dp).background(CargoEmerald.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = CargoEmerald, modifier = Modifier.size(22.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Refer a Driver & Earn", color = CargoTextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                    Text("Share on WhatsApp • Redeem bonus in salary", color = CargoEmerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = CargoEmerald)
+                            }
                         }
                     }
 

@@ -30,6 +30,7 @@ import com.example.jaibhavanicargo.ui.history.TripHistoryScreen
 import com.example.jaibhavanicargo.ui.inspection.VehicleInspectionScreen
 import com.example.jaibhavanicargo.ui.notifications.NotificationCenterScreen
 import com.example.jaibhavanicargo.ui.profile.DriverProfileScreen
+import com.example.jaibhavanicargo.ui.referral.ReferralWalletScreen
 import com.example.jaibhavanicargo.ui.schedule.DriverScheduleScreen
 import com.example.jaibhavanicargo.ui.trip.TripDetailsScreen
 import com.example.jaibhavanicargo.ui.vehicle.VehicleDetailsScreen
@@ -46,7 +47,8 @@ enum class AppScreen {
     INSPECTION_COMPLAINTS,
     SCHEDULE,
     NOTIFICATIONS,
-    FUEL_LOG
+    FUEL_LOG,
+    REFERRAL_WALLET
 }
 
 private data class BottomTab(
@@ -163,6 +165,7 @@ fun MainNavigation() {
                                 onNavigateToSchedule = { currentScreen = AppScreen.SCHEDULE },
                                 onNavigateToNotifications = { currentScreen = AppScreen.NOTIFICATIONS },
                                 onNavigateToFuelLog = { currentScreen = AppScreen.FUEL_LOG },
+                                onNavigateToReferrals = { currentScreen = AppScreen.REFERRAL_WALLET },
                                 onLogout = { currentScreen = AppScreen.LOGIN }
                             )
                         }
@@ -227,6 +230,11 @@ fun MainNavigation() {
                         }
                         AppScreen.FUEL_LOG -> {
                             FuelLogScreen(
+                                onBack = { currentScreen = AppScreen.DASHBOARD }
+                            )
+                        }
+                        AppScreen.REFERRAL_WALLET -> {
+                            ReferralWalletScreen(
                                 onBack = { currentScreen = AppScreen.DASHBOARD }
                             )
                         }

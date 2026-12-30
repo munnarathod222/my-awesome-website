@@ -251,6 +251,29 @@ fun TripDetailsScreen(
                             }
                         }
 
+                        if (sealInput.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = CargoEmerald.copy(alpha = 0.14f),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CargoEmerald.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "ACTIVE SEAL: $sealInput",
+                                        color = CargoEmerald,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.sp
+                                    )
+                                    Text("VERIFIED ✓", color = CargoEmerald, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,30 +308,15 @@ fun TripDetailsScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Button(
+                            onClick = { showPodUploadModal = true },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CargoEmerald)
                         ) {
-                            Button(
-                                onClick = { showPodUploadModal = true },
-                                modifier = Modifier.weight(1f).height(46.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = CargoEmerald)
-                            ) {
-                                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Upload e-POD", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { showSignatureDialog = true },
-                                modifier = Modifier.weight(1f).height(46.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, CargoPrimaryLight)
-                            ) {
-                                Icon(Icons.Default.Draw, contentDescription = null, tint = CargoPrimaryLight, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Signature", color = CargoPrimaryLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            }
+                            Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Upload e-POD", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
 
                         Row(

@@ -227,3 +227,35 @@ data class LocationTelemetry(
     val recorded_at: String = "",
     val trip_id: String = ""
 )
+
+@Serializable
+data class ReferralRecord(
+    val id: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val date: String = "",
+    val status: String = "Pending Verification",
+    val reward_amount: Double = 1000.0,
+    val credited: Boolean = false
+)
+
+@Serializable
+data class WalletRedemption(
+    val id: String = "",
+    val amount: Double = 0.0,
+    val status: String = "Pending Salary Payout",
+    val requested_at: String = ""
+)
+
+@Serializable
+data class ReferralWalletSummary(
+    val referral_code: String = "",
+    val share_url: String = "",
+    val bonus_per_referral: Double = 1000.0,
+    val available: Double = 0.0,
+    val pending: Double = 0.0,
+    val redeemed: Double = 0.0,
+    val total_earned: Double = 0.0,
+    val referrals: List<ReferralRecord> = emptyList(),
+    val redemptions: List<WalletRedemption> = emptyList()
+)

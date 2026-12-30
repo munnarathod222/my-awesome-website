@@ -95,9 +95,9 @@ private suspend fun renderPdfPages(
                 val count = renderer.pageCount.coerceAtMost(8)
                 for (i in 0 until count) {
                     renderer.openPage(i).use { page ->
-                        val scale = 2.0f
-                        val w = (page.width * scale).toInt().coerceAtMost(1400)
-                        val h = (page.height * scale).toInt().coerceAtMost(2000)
+                        val scale = minOf(2.0f, 1400f / page.width.toFloat(), 2000f / page.height.toFloat())
+                        val w = (page.width * scale).toInt().coerceAtLeast(1)
+                        val h = (page.height * scale).toInt().coerceAtLeast(1)
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(android.graphics.Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -289,8 +289,9 @@ fun DocumentPreviewModal(
                                                         contentDescription = "${doc.title} page ${idx + 1}",
                                                         modifier = Modifier
                                                             .fillMaxWidth()
+                                                            .aspectRatio(bmp.width.toFloat() / bmp.height.toFloat())
                                                             .clip(RoundedCornerShape(8.dp)),
-                                                        contentScale = ContentScale.FillWidth
+                                                        contentScale = ContentScale.Fit
                                                     )
                                                 }
                                             }
@@ -321,9 +322,12 @@ fun DocumentPreviewModal(
                                 }
                             }
                             else -> {
+                                val thumbUrl = if (activeUrl.contains("/api/files/") && !activeUrl.contains("thumb=")) {
+                                    activeUrl + (if (activeUrl.contains("?")) "&" else "?") + "thumb=700x0"
+                                } else activeUrl
                                 SubcomposeAsyncImage(
                                     model = ImageRequest.Builder(context)
-                                        .data(activeUrl)
+                                        .data(thumbUrl)
                                         .crossfade(true)
                                         .build(),
                                     contentDescription = doc.title,

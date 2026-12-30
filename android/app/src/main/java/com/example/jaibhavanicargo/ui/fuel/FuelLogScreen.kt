@@ -179,13 +179,15 @@ fun FuelLogScreen(
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        val amountText = "₹${String.format(Locale.US, "%,.0f", log.total_cost)}"
+                                        val litersText = if (log.liters > 0.0) " • ${String.format(Locale.US, "%.1f L", log.liters)}" else ""
                                         Text(
-                                            text = "₹${String.format(Locale.US, "%.0f", log.total_cost)} • ${log.liters} L",
+                                            text = amountText + litersText,
                                             color = CargoTextPrimary,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 15.sp
                                         )
-                                        Text(log.date, color = CargoTextMuted, fontSize = 11.sp)
+                                        Text(log.date.take(10), color = CargoTextMuted, fontSize = 11.sp)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Distance: ${log.distance_driven.toInt()} km", color = CargoTextSecondary, fontSize = 12.sp)

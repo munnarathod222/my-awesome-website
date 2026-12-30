@@ -1048,4 +1048,81 @@ class DriverApiClient(private val context: Context) {
             Result.failure(e)
         }
     }
+
+    suspend fun getReferrals(): Result<ReferralWalletSummary> = withContext(Dispatchers.IO) {
+        try {
+            val request = buildRequest(BASE_URL + "/referrals")
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: "{}"
+            if (!response.isSuccessful) return@withContext Result.failure(Exception("Failed to load referral wallet"))
+            val root = JSONObject(raw)
+            val wallet = root.optJSONObject("wallet") ?: JSONObject()
+
+            val refs = mutableListOf<ReferralRecord>()
+            root.optJSONArray("referrals")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    refs.add(
+                        ReferralRecord(
+                            id = o.optString("id", "ref_$i"),
+                            name = o.optString("name", "Referred Driver"),
+                            phone = o.optString("phone", ""),
+                            date = o.optString("date", ""),
+                            status = o.optString("status", "Pending Verification"),
+                            reward_amount = o.optDouble("reward_amount", 1000.0),
+                            credited = o.optBoolean("credited", false)
+                        )
+                    )
+                }
+            }
+
+            val reds = mutableListOf<WalletRedemption>()
+            root.optJSONArray("redemptions")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    reds.add(
+                        WalletRedemption(
+                            id = o.optString("id", "red_$i"),
+                            amount = o.optDouble("amount", 0.0),
+                            status = o.optString("status", "Pending Salary Payout"),
+                            requested_at = o.optString("requested_at", "")
+                        )
+                    )
+                }
+            }
+
+            Result.success(
+                ReferralWalletSummary(
+                    referral_code = root.optString("referral_code", ""),
+                    share_url = root.optString("share_url", ""),
+                    bonus_per_referral = root.optDouble("bonus_per_referral", 1000.0),
+                    available = wallet.optDouble("available", 0.0),
+                    pending = wallet.optDouble("pending", 0.0),
+                    redeemed = wallet.optDouble("redeemed", 0.0),
+                    total_earned = wallet.optDouble("total_earned", 0.0),
+                    referrals = refs,
+                    redemptions = reds
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun redeemWalletToSalary(amount: Double): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val json = JSONObject().apply { put("amount", amount) }
+            val request = buildRequest(BASE_URL + "/wallet/redeem", "POST", json.toString().toRequestBody(jsonMediaType))
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: "{}"
+            val jObj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+            if (response.isSuccessful && jObj.optBoolean("success", false)) {
+                Result.success(jObj.optString("message", "Redemption requested for next salary!"))
+            } else {
+                Result.failure(Exception(jObj.optString("error", "Could not redeem wallet balance.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception("Network error submitting redemption."))
+        }
+    }
 }
