@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Allow: /track-shipment
+Allow: /public-quote
+Allow: /apply
+Disallow: /api/
+Disallow: /hcgi/
+Disallow: /assets/docs/
+Disallow: /dashboard
+Disallow: /trip-logs
+Disallow: /expenses
+Disallow: /cashbook
+Disallow: /payment-requests
+Disallow: /employees
+Disallow: /payroll
+Disallow: /company-vault
+Disallow: /admin
+
+Sitemap: https://www.jaibhavanicargo.com/sitemap.xml
