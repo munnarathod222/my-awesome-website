@@ -7,8 +7,11 @@ import {
 } from '../services/reportsService.js';
 import logger from '../utils/logger.js';
 import pb from '../utils/pocketbaseClient.js';
+import { createTtlCache } from '../utils/ttlCache.js';
 import { buildDailyOwnerBriefing } from '../cron/dailyOwnerBriefingCron.js';
 import { buildOverdueRemindersPreview } from '../cron/overdueReminderCron.js';
+
+export const reportsTtlCache = createTtlCache({ maxEntries: 25, defaultTtlMs: 30000 });
 
 const router = express.Router();
 
@@ -78,6 +81,12 @@ router.get('/truck-pnl', async (req, res) => {
   try {
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
+    const cacheKey = `truck-pnl:${from}:${to}`;
+    const cached = reportsTtlCache.get(cacheKey);
+    if (cached) {
+      res.setHeader('X-JBC-Cache', 'HIT');
+      return res.json(cached);
+    }
 
     const inRange = (rawDate) => {
       const d = String(rawDate || '').slice(0, 10);
@@ -190,7 +199,10 @@ router.get('/truck-pnl', async (req, res) => {
       return acc;
     }, { tripsCount: 0, totalKms: 0, revenue: 0, totalExpense: 0, netProfit: 0, liters: 0 });
 
-    return res.json({ success: true, from: from || null, to: to || null, totals, trucks: rows });
+    const payload = { success: true, from: from || null, to: to || null, totals, trucks: rows };
+    reportsTtlCache.set(cacheKey, payload, 30000);
+    res.setHeader('X-JBC-Cache', 'MISS');
+    return res.json(payload);
   } catch (err) {
     logger.error('[Reports] Truck P&L error:', err.message);
     return res.status(500).json({ success: false, error: err.message });

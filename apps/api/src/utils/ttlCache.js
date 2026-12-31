@@ -1,36 +1,41 @@
 /**
- * Lightweight in-memory TTL cache for read-heavy aggregation endpoints.
- * Automatically expires entries after ttlMs and supports prefix invalidation on writes.
+ * Lightweight bounded in-memory TTL cache to protect Render's 256 MB Node heap
+ * on heavy getFullList() aggregate routes (truck-pnl, tax/summary, analytics).
  */
-const store = new Map();
-const inflight = new Map();
+export function createTtlCache({ maxEntries = 30, defaultTtlMs = 30000 } = {}) {
+  const store = new Map();
+  let hits = 0;
+  let misses = 0;
 
-export async function withTtlCache(key, ttlMs, loader) {
-  const now = Date.now();
-  const hit = store.get(key);
-  if (hit && now - hit.ts < ttlMs) {
-    return hit.value;
-  }
-  if (inflight.has(key)) {
-    return inflight.get(key);
-  }
-  const p = Promise.resolve()
-    .then(() => loader())
-    .then((val) => {
-      store.set(key, { ts: Date.now(), value: val });
-      inflight.delete(key);
-      return val;
-    })
-    .catch((err) => {
-      inflight.delete(key);
-      throw err;
-    });
-  inflight.set(key, p);
-  return p;
+  return {
+    get(key) {
+      const entry = store.get(key);
+      if (!entry) {
+        misses++;
+        return undefined;
+      }
+      if (Date.now() >= entry.exp) {
+        store.delete(key);
+        misses++;
+        return undefined;
+      }
+      hits++;
+      return entry.val;
+    },
+    set(key, val, ttlMs = defaultTtlMs) {
+      store.set(key, { val, exp: Date.now() + ttlMs });
+      if (store.size > maxEntries) {
+        const oldest = store.keys().next().value;
+        if (oldest !== undefined) store.delete(oldest);
+      }
+    },
+    clear() {
+      store.clear();
+    },
+    stats() {
+      return { size: store.size, maxEntries, hits, misses };
+    },
+  };
 }
 
-export function invalidateTtlPrefix(prefix) {
-  for (const k of store.keys()) {
-    if (k.startsWith(prefix)) store.delete(k);
-  }
-}
+export default createTtlCache;

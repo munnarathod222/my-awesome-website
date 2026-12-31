@@ -1,12 +1,20 @@
 import { Router } from 'express';
 import * as XLSX from 'xlsx';
 import pocketbaseClient from '../utils/pocketbaseClient.js';
+import { createTtlCache } from '../utils/ttlCache.js';
+
+export const taxTtlCache = createTtlCache({ maxEntries: 15, defaultTtlMs: 45000 });
 
 const router = Router();
 
 // GET /api/tax/summary
 router.get('/summary', async (req, res) => {
   try {
+    const cached = taxTtlCache.get('tax:summary');
+    if (cached) {
+      res.setHeader('X-JBC-Cache', 'HIT');
+      return res.json(cached);
+    }
     const pb = typeof pocketbaseClient.getClient === 'function' ? pocketbaseClient.getClient() : pocketbaseClient;
     
     // Fetch all trips, employees, and expenses to compute tax metrics
@@ -50,7 +58,7 @@ router.get('/summary', async (req, res) => {
 
     const netPlatformMargin = totalClientRevenue - totalVendorPayout - totalExpenses;
 
-    res.json({
+    const payload = {
       success: true,
       data: {
         totalTdsReceivable: Number(totalTdsReceivable.toFixed(2)),
@@ -60,7 +68,10 @@ router.get('/summary', async (req, res) => {
         totalVendorPayout,
         totalExpenses
       }
-    });
+    };
+    taxTtlCache.set('tax:summary', payload, 45000);
+    res.setHeader('X-JBC-Cache', 'MISS');
+    res.json(payload);
   } catch (error) {
     console.error('Error generating tax summary:', error);
     res.status(500).json({ success: false, error: error.message });
