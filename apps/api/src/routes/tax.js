@@ -7,7 +7,7 @@ const router = Router();
 // GET /api/tax/summary
 router.get('/summary', async (req, res) => {
   try {
-    const pb = pocketbaseClient.getClient();
+    const pb = typeof pocketbaseClient.getClient === 'function' ? pocketbaseClient.getClient() : pocketbaseClient;
     
     // Fetch all trips, employees, and expenses to compute tax metrics
     const [trips, employees, expenses] = await Promise.all([
@@ -70,7 +70,7 @@ router.get('/summary', async (req, res) => {
 // GET /api/tax/export-csv
 router.get('/export-csv', async (req, res) => {
   try {
-    const pb = pocketbaseClient.getClient();
+    const pb = typeof pocketbaseClient.getClient === 'function' ? pocketbaseClient.getClient() : pocketbaseClient;
     
     const [trips, employees] = await Promise.all([
       pb.collection('trip_logs').getFullList({ expand: 'client_id', $autoCancel: false }),
@@ -162,7 +162,7 @@ router.get('/gstr1-export', async (req, res) => {
   try {
     const month = String(req.query.month || '').trim(); // e.g. 2026-12
     const fmt = String(req.query.format || 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
-    const pb = pocketbaseClient.getClient();
+    const pb = typeof pocketbaseClient.getClient === 'function' ? pocketbaseClient.getClient() : pocketbaseClient;
 
     const [trips, clients, expenses] = await Promise.all([
       pb.collection('trip_logs').getFullList({ expand: 'client_id', $autoCancel: false }).catch(() => []),

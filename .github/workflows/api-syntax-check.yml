@@ -1,0 +1,33 @@
+name: API Syntax & Smoke Guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check syntax of all API JS files
+        run: |
+          FAILED=0
+          while IFS= read -r file; do
+            if ! node --check "$file"; then
+              echo "SYNTAX ERROR: $file"
+              FAILED=1
+            fi
+          done < <(find apps/api/src -type f \( -name "*.js" -o -name "*.mjs" \) | sort)
+          exit $FAILED
+      - name: Check syntax of standalone web UX scripts
+        run: |
+          for f in apps/web/dist/jbc-*.js apps/web/dist/sw.js scripts/smoke-check.mjs scripts/audit-assets.mjs; do
+            if [ -f "$f" ]; then
+              node --check "$f"
+            fi
+          done
