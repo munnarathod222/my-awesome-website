@@ -140,7 +140,10 @@
             '</tr></thead><tbody>' + (rowsHtml || '<tr><td colspan="15" style="text-align:center;color:#64748b;padding:24px;">No trips/expenses in selected period.</td></tr>') + '</tbody></table>' +
           '</div>';
         body.querySelector('#ot-pnl-go').onclick = function () {
-          loadPnL(body.querySelector('#ot-pnl-from').value, body.querySelector('#ot-pnl-to').value);
+          var f = body.querySelector('#ot-pnl-from').value;
+          var tVal = body.querySelector('#ot-pnl-to').value;
+          try { sessionStorage.setItem('jbc_ot_from', f); sessionStorage.setItem('jbc_ot_to', tVal); } catch (_) {}
+          loadPnL(f, tVal);
         };
         body.querySelector('#ot-pnl-month').onclick = function () {
           var ym = thisMonth();
@@ -278,13 +281,47 @@
       });
   }
 
+  function loadHealth() {
+    var body = modal && modal.querySelector('#jbc-ot-content');
+    if (!body) return;
+    body.innerHTML = '<div style="padding:32px;text-align:center;color:#94a3b8;">Loading live system metrics…</div>';
+    fetch('/api/health/metrics', { headers: getAuthHeaders() })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status + ' (sign in required)'); return r.json(); })
+      .then(function (d) {
+        var mem = d.memoryMB || {};
+        var au = d.authAudit || {};
+        var rc = (d.caches && d.caches.reports) || {};
+        var tc = (d.caches && d.caches.tax) || {};
+        var auRows = (au.routes || []).slice(0, 20).map(function (r) {
+          return '<tr><td style="text-align:left;font-family:ui-monospace,monospace;">' + esc(r.route) + '</td><td>' + esc(r.count) + '</td><td>' + esc(String(r.lastSeen || '').slice(0, 19).replace('T', ' ')) + '</td></tr>';
+        }).join('');
+        body.innerHTML =
+          '<div class="jbc-ot-kpis">' +
+            '<div class="jbc-ot-kpi"><div class="jbc-ot-kpi-lbl">Node RSS / Heap</div><div class="jbc-ot-kpi-val">' + esc(mem.rss || 0) + ' / ' + esc(mem.heapUsed || 0) + ' MB</div></div>' +
+            '<div class="jbc-ot-kpi"><div class="jbc-ot-kpi-lbl">Uptime</div><div class="jbc-ot-kpi-val">' + Math.floor((d.uptimeSec || 0) / 60) + 'm</div></div>' +
+            '<div class="jbc-ot-kpi"><div class="jbc-ot-kpi-lbl">Cache Hits / Miss</div><div class="jbc-ot-kpi-val">' + esc((rc.hits || 0) + (tc.hits || 0)) + ' / ' + esc((rc.misses || 0) + (tc.misses || 0)) + '</div></div>' +
+            '<div class="jbc-ot-kpi"><div class="jbc-ot-kpi-lbl">Auth Audit Mode</div><div class="jbc-ot-kpi-val" style="color:#fde047;">' + esc(au.mode || 'LOG_ONLY') + '</div></div>' +
+          '</div>' +
+          '<div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">Unauthenticated mutating routes observed since last restart (' + esc(au.trackedRoutes || 0) + '):</div>' +
+          '<div style="overflow-x:auto;border:1px solid rgba(148,163,184,.18);border-radius:12px;">' +
+            '<table class="jbc-ot-tbl" style="min-width:480px;"><thead><tr><th>Route</th><th>Hits</th><th>Last Seen (UTC)</th></tr></thead><tbody>' +
+            (auRows || '<tr><td colspan="3" style="text-align:center;color:#34d399;padding:18px;">✓ Clean — zero unauthenticated mutation hits recorded.</td></tr>') +
+            '</tbody></table>' +
+          '</div>';
+      })
+      .catch(function (err) {
+        body.innerHTML = '<div style="padding:24px;color:#fda4af;">' + esc(err.message) + '</div>';
+      });
+  }
+
   function renderTab(tab) {
     activeTab = tab;
     setActiveTabUI();
-    if (tab === 'pnl') loadPnL('', '');
+    if (tab === 'pnl') loadPnL(sessionStorage.getItem('jbc_ot_from') || '', sessionStorage.getItem('jbc_ot_to') || '');
     else if (tab === 'gst') loadGst();
     else if (tab === 'briefing') loadBriefing();
     else if (tab === 'reminders') loadReminders(true);
+    else if (tab === 'health') loadHealth();
   }
 
   function open(tab) {
@@ -310,6 +347,7 @@
           '<button type="button" class="jbc-ot-tab" data-tab="gst">📑 GSTR-1 &amp; Tax</button>' +
           '<button type="button" class="jbc-ot-tab" data-tab="briefing">☀️ Daily Briefing</button>' +
           '<button type="button" class="jbc-ot-tab" data-tab="reminders">🔔 Overdue Reminders</button>' +
+          '<button type="button" class="jbc-ot-tab" data-tab="health">🩺 Health</button>' +
         '</div>' +
         '<div class="jbc-ot-body" id="jbc-ot-content"></div>' +
       '</div>';

@@ -1,0 +1,48 @@
+/* Jai Bhavani Cargo — Unified Clean Print Stylesheet (Wave 12) */
+@media print {
+  aside,
+  nav,
+  header .sticky,
+  #jbc-cmd-hint-btn,
+  #jbc-cmd-backdrop,
+  #jbc-ot-pill,
+  #jbc-ot-backdrop,
+  .jbc-tl-more-btn,
+  .jbc-tl-menu,
+  [data-no-print="true"] {
+    display: none !important;
+  }
+  html, body, #root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+    font-size: 11px !important;
+  }
+  table th, table td {
+    color: #0f172a !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    padding: 6px 8px !important;
+  }
+  table th {
+    background: #f1f5f9 !important;
+    font-weight: 800 !important;
+  }
+  .jbc-hsrp-plate,
+  .jbc-plate,
+  .jbc-ot-plate,
+  .jbc-cmd-plate {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+}

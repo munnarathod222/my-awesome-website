@@ -96,6 +96,22 @@
         var menu = document.createElement('div');
         menu.className = 'jbc-tl-menu';
         menu._owner = moreBtn;
+        var copyItem = document.createElement('button');
+        copyItem.type = 'button';
+        copyItem.className = 'jbc-tl-menu-item';
+        copyItem.textContent = '📋 Copy Trip Summary';
+        copyItem.addEventListener('click', function (mev) {
+          mev.stopPropagation();
+          closeMenu();
+          var summary = Array.prototype.slice.call(tr.querySelectorAll('td'), 0, -1)
+            .map(function (td) { return (td.innerText || '').replace(/\s+/g, ' ').trim(); })
+            .filter(Boolean)
+            .join(' | ');
+          if (navigator.clipboard && summary) {
+            navigator.clipboard.writeText('Jai Bhavani Cargo — ' + summary).catch(function () {});
+          }
+        });
+        menu.appendChild(copyItem);
         secondary.forEach(function (orig, idx) {
           var lbl = getBtnLabel(orig, idx);
           var item = document.createElement('button');

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as XLSX from 'xlsx';
 import pocketbaseClient from '../utils/pocketbaseClient.js';
+import logger from '../utils/logger.js';
 import { createTtlCache } from '../utils/ttlCache.js';
 
 export const taxTtlCache = createTtlCache({ maxEntries: 15, defaultTtlMs: 45000 });
@@ -73,7 +74,7 @@ router.get('/summary', async (req, res) => {
     res.setHeader('X-JBC-Cache', 'MISS');
     res.json(payload);
   } catch (error) {
-    console.error('Error generating tax summary:', error);
+    logger.error('[TaxAPI] Error generating tax summary:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -163,7 +164,7 @@ router.get('/export-csv', async (req, res) => {
     res.status(200).send(csvRows.join('\n'));
 
   } catch (error) {
-    console.error('Error exporting tax ledger:', error);
+    logger.error('[TaxAPI] Error exporting tax ledger:', error.message);
     res.status(500).send('Failed to generate export file.');
   }
 });
@@ -272,7 +273,7 @@ router.get('/gstr1-export', async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="JBC_GSTR1_ITC_${tag}.xlsx"`);
     return res.send(buf);
   } catch (error) {
-    console.error('Error generating GSTR-1 export:', error);
+    logger.error('[TaxAPI] Error generating GSTR-1 export:', error.message);
     return res.status(500).json({ success: false, error: error.message });
   }
 });
