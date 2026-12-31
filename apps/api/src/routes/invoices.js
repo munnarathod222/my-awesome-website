@@ -223,9 +223,37 @@ function generateInvoicePDF(invoice) {
   doc.text('INVOICE', 20, 20);
   doc.setFontSize(10);
   doc.text(`Invoice #${invoice.id}`, 20, 30);
-  doc.text(`Date: ${new Date(invoice.created).toLocaleDateString()}`, 20, 37);
+  doc.text(`Date: ${new Date(invoice.created).toLocaleDateString('en-IN')}`, 20, 37);
   if (invoice.dueDate) {
-    doc.text(`Due Date: ${new Date(invoice.dueDate).toLocaleDateString()}`, 20, 44);
+    doc.text(`Due Date: ${new Date(invoice.dueDate).toLocaleDateString('en-IN')}`, 20, 44);
+  }
+
+  // Commercial Yellow HSRP Truck Plate (if invoice carries a vehicle/truck number)
+  const plateNum = String(invoice.truck_number || invoice.truckNumber || invoice.vehicle_number || invoice.vehicleNumber || '').trim().toUpperCase();
+  if (plateNum) {
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text('ASSIGNED VEHICLE', 132, 18);
+    doc.setFillColor(255, 212, 0);
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.7);
+    doc.roundedRect(132, 20, 58, 13, 1.5, 1.5, 'FD');
+    // Silver hologram box + IND label
+    doc.setFillColor(203, 213, 225);
+    doc.rect(134.2, 22.1, 3.8, 3.8, 'F');
+    doc.setFillColor(51, 65, 85);
+    doc.circle(136.1, 24.0, 0.7, 'F');
+    doc.setTextColor(30, 58, 138);
+    doc.setFontSize(5.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('IND', 134, 30.8);
+    // Registration number
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(11);
+    doc.setFont(undefined, 'bold');
+    doc.text(plateNum, 165, 28.6, { align: 'center', maxWidth: 46 });
+    doc.setFont(undefined, 'normal');
+    doc.setTextColor(0, 0, 0);
   }
 
   // Customer Details
@@ -305,13 +333,14 @@ function generateInvoicePDF(invoice) {
 }
 
 /**
- * Format number as currency (USD)
+ * Format number as currency (INR by default for Jai Bhavani Cargo)
  */
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-US', {
+function formatCurrency(amount, currency = 'INR') {
+  return new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-IN', {
     style: 'currency',
-    currency: 'USD',
-  }).format(amount);
+    currency,
+    maximumFractionDigits: 2,
+  }).format(Number(amount) || 0);
 }
 
 export default router;
