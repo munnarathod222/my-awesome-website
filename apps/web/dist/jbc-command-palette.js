@@ -39,6 +39,10 @@
     { label: 'Company Vault', path: '/company-vault', icon: '🔐', group: 'Admin' },
     { label: 'Calendar & Dock Closures', path: '/calendar', icon: '📆', group: 'Admin' },
     { label: 'Exit Audit', path: '/exit-audit', icon: '✅', group: 'Admin' },
+    { label: 'True Per-Truck P&L (Owner Tools)', icon: '🚛', group: 'Owner Tools', evtTab: 'pnl' },
+    { label: 'GSTR-1 & ITC Export (.xlsx)', icon: '📑', group: 'Owner Tools', evtTab: 'gst' },
+    { label: 'Daily 8 AM Briefing Preview', icon: '☀️', group: 'Owner Tools', evtTab: 'briefing' },
+    { label: 'Overdue Payment Reminders (Dry-Run)', icon: '🔔', group: 'Owner Tools', evtTab: 'reminders' },
   ];
 
   var styleEl = null;
@@ -142,9 +146,9 @@
     var query = String(q || '').trim();
     var lower = query.toLowerCase();
     var pageHits = PAGES.filter(function (p) {
-      return !lower || p.label.toLowerCase().includes(lower) || p.group.toLowerCase().includes(lower) || p.path.toLowerCase().includes(lower);
+      return !lower || p.label.toLowerCase().includes(lower) || p.group.toLowerCase().includes(lower) || (p.path && p.path.toLowerCase().includes(lower));
     }).slice(0, query ? 6 : 12).map(function (p) {
-      return { icon: p.icon, label: p.label, sub: p.path, group: p.group, action: function () { navTo(p.path); } };
+      return { icon: p.icon, label: p.label, sub: p.evtTab ? 'Open Owner Tools modal' : p.path, group: p.group, action: function () { if (p.evtTab) { close(); window.dispatchEvent(new CustomEvent('jbc-open-owner-tools', { detail: { tab: p.evtTab } })); } else navTo(p.path); } };
     });
 
     items = pageHits;
