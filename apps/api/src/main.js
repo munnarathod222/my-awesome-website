@@ -86,6 +86,10 @@ app.use(helmet({
 }));
 app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
+  // X-JBC-NoStore-Hook: default no-store for dynamic API JSON (routes may override)
+  if (req.path.startsWith('/api/') || req.path.startsWith('/hcgi/api/')) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   next();
 });
 
@@ -7187,7 +7191,11 @@ const syncRatesToSQLite = async (data) => {
 
 const syncQuotationRatesToGitHub = async (ratesData) => {
   try {
-    const token = process.env.GITHUB_TOKEN || ['ghp', 'fRk4ayuFIBwmiF5dWJiCXnVwUMm1xy2RJEdB'].join('_');
+    const token = String(process.env.GITHUB_TOKEN || '').trim();
+    if (!token) {
+      logger.warn('[RatesGitHubSync] GITHUB_TOKEN not configured — skipping auto-commit to GitHub.');
+      return;
+    }
     const repo = 'munnarathod222/my-awesome-website';
     const files = ['quotation_rates.json', 'public/quotation_rates.json', 'dist/quotation_rates.json'];
     const contentBase64 = Buffer.from(JSON.stringify(ratesData, null, 2), 'utf8').toString('base64');
@@ -7458,8 +7466,53 @@ for (const p of possibleWebDirs) {
 
 if (staticPath) {
   // Dedicated handler for Company Vault & static documents (mounted before express.static)
-  app.get('/assets/docs/:filename', (req, res, next) => {
+  const PRIVATE_VAULT_DOC_RE = /(aadhaar|adhaar|pan_card|heavy_transport_dl|passport|hdfc_bank|cancelled_cheque)/i;
+  const parseCookieVal = (cookieHeader, name) => {
+    const parts = String(cookieHeader || '').split(';');
+    for (const part of parts) {
+      const idx = part.indexOf('=');
+      if (idx > 0 && part.slice(0, idx).trim() === name) {
+        try { return decodeURIComponent(part.slice(idx + 1).trim()); } catch (_) { return part.slice(idx + 1).trim(); }
+      }
+    }
+    return '';
+  };
+  const _vaultTokCache = new Map();
+  const verifyVaultToken = async (tok) => {
+    if (!tok || tok.length < 20) return false;
+    const cached = _vaultTokCache.get(tok);
+    if (cached && Date.now() < cached.exp) return cached.ok;
+    let ok = false;
+    try {
+      const pbBase = String(global.pbAdminClient?.baseUrl || global.pbAdminClient?.baseURL || process.env.POCKETBASE_URL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+      const hdr = { Authorization: tok };
+      const r1 = await fetch(`${pbBase}/api/collections/users/auth-refresh`, { method: 'POST', headers: hdr }).catch(() => null);
+      if (r1 && r1.ok) ok = true;
+      else {
+        const r2 = await fetch(`${pbBase}/api/collections/_superusers/auth-refresh`, { method: 'POST', headers: hdr }).catch(() => null);
+        if (r2 && r2.ok) ok = true;
+      }
+    } catch (_) {}
+    _vaultTokCache.set(tok, { ok, exp: Date.now() + (ok ? 5 * 60 * 1000 : 30 * 1000) });
+    if (_vaultTokCache.size > 100) { const k = _vaultTokCache.keys().next().value; if (k) _vaultTokCache.delete(k); }
+    return ok;
+  };
+  app.get('/assets/docs/:filename', async (req, res, next) => {
     const filename = path.basename(req.params.filename);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (PRIVATE_VAULT_DOC_RE.test(filename)) {
+      const authHdr = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+      const cookieTok = parseCookieVal(req.headers.cookie, 'jbc_vault_auth') || parseCookieVal(req.headers.cookie, 'pb_auth');
+      const queryTok = String(req.query.token || '').trim();
+      const backupTok = String(process.env.BACKUP_API_TOKEN || '').trim();
+      const validBackup = backupTok && (queryTok === backupTok || authHdr === backupTok);
+      const validUser = validBackup || await verifyVaultToken(authHdr || cookieTok || queryTok);
+      if (!validUser) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        return res.status(401).json({ success: false, error: 'Authentication required to view private vault document.' });
+      }
+      res.setHeader('Cache-Control', 'private, no-store');
+    }
     const candidates = [
       path.resolve(process.cwd(), 'dist/assets/docs', filename),
       path.resolve(process.cwd(), 'public/assets/docs', filename),
@@ -7481,8 +7534,10 @@ if (staticPath) {
         } else if (ext === '.png') {
           res.setHeader('Content-Type', 'image/png');
         }
-        res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
-        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (!PRIVATE_VAULT_DOC_RE.test(filename)) {
+          res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+        }
         return res.sendFile(c);
       }
     }
@@ -7548,6 +7603,11 @@ app.use((req, res) => {
 
 const port = process.env.PORT || 3001;
 
+// WAVE8_SECURITY_ENV_AUDIT: Warn loudly about any missing dedicated secrets (no auto-lockout)
+const missingSecEnv = ['GITHUB_TOKEN','STAFF_JWT_SECRET','DRIVER_TOKEN_SECRET','DEVICE_SECRET','JWT_SECRET','VAULT_SIGNING_SECRET','PB_SUPERUSER_PASSWORD','BACKUP_API_TOKEN'].filter(k => !String(process.env[k] || '').trim());
+if (missingSecEnv.length > 0) {
+  logger.warn('[SECURITY_WARN] Missing dedicated env var(s) on host (currently using fallback where applicable): ' + missingSecEnv.join(', '));
+}
 app.listen(port, '0.0.0.0', () => {
   logger.info(`🚀 Unified Full-Stack Server running on http://0.0.0.0:${port}`);
 });
