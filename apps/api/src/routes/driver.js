@@ -1038,20 +1038,45 @@ router.get('/dashboard', resolveDriver, async (req, res) => {
     } catch (e) {}
 
     if (!payrollSynced) {
+      // Calculate pro-rated attendance salary matching website Payroll logic
+      let presentDays = 0;
+      try {
+        const attRecords = await pb.collection('attendance').getFullList({
+          filter: `(staff_member = "${safeId}" || user_id = "${safeId}") && date >= "${year}-${month}-01"`,
+          $autoCancel: false
+        }).catch(() => []);
+        presentDays = attRecords.filter(r => {
+          const st = String(r.status || 'present').toLowerCase();
+          return st === 'present' || st === 'half_day' || st === 'p';
+        }).length;
+      } catch (e) {}
+
+      let pendingAdvances = 0;
       try {
         const advs = await pb.collection('advances').getFullList({
           filter: `employee_id = "${safeId}"`,
           $autoCancel: false
         }).catch(() => []);
-        advancesDeducted = advs
-          .filter(a => {
-            const st = String(a.status || '').toLowerCase();
-            const dStr = String(a.date || a.created || '');
-            return ['approved', 'disbursed', 'paid'].includes(st) && dStr >= `${year}-${month}-01`;
-          })
-          .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+        for (const a of advs) {
+          const st = String(a.status || '').toLowerCase();
+          const dStr = String(a.date || a.created || '');
+          if (dStr < `${year}-${month}-01`) continue;
+          const amt = Number(a.amount) || 0;
+          if (['approved', 'disbursed', 'paid'].includes(st)) {
+            advancesDeducted += amt;
+          } else if (st === 'pending') {
+            pendingAdvances += amt;
+          }
+        }
       } catch (e) {}
-      netPayable = Math.max(0, basePay + extraTripsPay - advancesDeducted);
+
+      const perDayRate = basePay > 0 ? basePay / 30 : 0;
+      const earnedSoFar = presentDays > 0 ? Math.round(perDayRate * presentDays) : basePay;
+      netPayable = Math.max(0, earnedSoFar + extraTripsPay - advancesDeducted);
+      // Expose earnedSoFar as basePay for live attendance display so Estimated Net Payout is accurate
+      if (presentDays > 0) basePay = earnedSoFar;
+      global._lastPendingAdv = pendingAdvances;
+      global._lastPresentDays = presentDays;
     }
     const projectedSalary = basePay + extraTripsPay;
 

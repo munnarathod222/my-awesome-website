@@ -79,7 +79,7 @@ fun DriverHomeScreen(
     var pendingSyncCount by remember { mutableStateOf(syncQueue.getPendingCount()) }
     var supervisorsList by remember { mutableStateOf<List<SupervisorContact>>(emptyList()) }
 
-    var lastNotifiedTripId by remember { mutableStateOf("") }
+    var lastNotifiedTripId by remember { mutableStateOf(sessionManager.getLastNotifiedTripId()) }
 
     fun refreshDashboard() {
         scope.launch {
@@ -91,9 +91,10 @@ fun DriverHomeScreen(
                 if (data.active_trip != null) {
                     LocationTrackingService.startTracking(context, data.active_trip.trip_id)
 
-                    // Fire push notification if a new trip was assigned on the website
+                    // Fire push notification ONCE per newly assigned trip ID (persisted across restarts)
                     if (data.active_trip.trip_id != lastNotifiedTripId && data.active_trip.trip_id.isNotBlank()) {
                         lastNotifiedTripId = data.active_trip.trip_id
+                        sessionManager.setLastNotifiedTripId(data.active_trip.trip_id)
                         NotificationHelper.showTripAssignedNotification(context, data.active_trip.trip_id, data.active_trip.route)
                     }
                 } else {

@@ -133,19 +133,31 @@ fun VehicleInspectionScreen(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     item {
+                        val passedCount = inspectionItems.count { it.isPassed }
+                        val totalCount = inspectionItems.size.coerceAtLeast(1)
+                        val progress = passedCount.toFloat() / totalCount.toFloat()
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = CargoCard),
-                            border = BorderStroke(1.dp, CargoEmerald.copy(alpha = 0.35f))
+                            border = BorderStroke(1.dp, CargoEmerald.copy(alpha = 0.4f))
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("PRE-TRIP VEHICLE SAFETY CHECK", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = CargoEmerald)
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("2026 PRE-TRIP DVIR WALKAROUND", fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, color = CargoEmerald, letterSpacing = 0.6.sp)
+                                    Text("$passedCount / $totalCount OK", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = if (passedCount == totalCount) CargoEmerald else CargoAmber)
+                                }
                                 Text(
-                                    text = "Vehicle: $truckNumber • ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())}",
+                                    text = "$truckNumber • ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())}",
                                     color = CargoTextPrimary,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
+                                )
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                    color = if (passedCount == totalCount) CargoEmerald else CargoAmber,
+                                    trackColor = CargoBorder
                                 )
                             }
                         }
@@ -154,33 +166,39 @@ fun VehicleInspectionScreen(
                     itemsIndexed(inspectionItems) { index, item ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = CargoCard),
-                            border = BorderStroke(1.dp, if (item.isPassed) CargoBorder else CargoRose.copy(alpha = 0.5f))
+                            border = BorderStroke(1.dp, if (item.isPassed) CargoBorder else CargoRose.copy(alpha = 0.6f))
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(item.category.uppercase(), color = CargoTextMuted, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
                                     Text(item.title, fontWeight = FontWeight.Bold, color = CargoTextPrimary, fontSize = 13.sp)
-                                    Text(
-                                        text = if (item.isPassed) "${item.category} • OK" else "${item.category} • Needs attention",
-                                        color = if (item.isPassed) CargoTextMuted else CargoRose,
-                                        fontSize = 11.sp
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(
+                                        selected = item.isPassed,
+                                        onClick = { inspectionItems[index] = item.copy(isPassed = true) },
+                                        label = { Text("PASS", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CargoEmerald.copy(alpha = 0.22f),
+                                            selectedLabelColor = CargoEmerald
+                                        )
+                                    )
+                                    FilterChip(
+                                        selected = !item.isPassed,
+                                        onClick = { inspectionItems[index] = item.copy(isPassed = false) },
+                                        label = { Text("DEFECT", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = CargoRose.copy(alpha = 0.22f),
+                                            selectedLabelColor = CargoRose
+                                        )
                                     )
                                 }
-                                Switch(
-                                    checked = item.isPassed,
-                                    onCheckedChange = { checked ->
-                                        inspectionItems[index] = item.copy(isPassed = checked)
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = CargoEmerald,
-                                        checkedTrackColor = CargoEmerald.copy(alpha = 0.3f)
-                                    )
-                                )
                             }
                         }
                     }

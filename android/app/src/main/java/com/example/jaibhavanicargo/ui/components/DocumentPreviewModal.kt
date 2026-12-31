@@ -70,20 +70,26 @@ private fun normalizeDocUrl(raw: String?): String {
     }
 }
 
+// Shared OkHttpClient for fast connection reuse across document previews
+private val sharedDocHttpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+}
+
 private suspend fun renderPdfPages(
     cacheDir: File,
-    url: String
+    url: String,
+    onFirstPageReady: (Bitmap) -> Unit = {}
 ): Result<List<Bitmap>> = withContext(Dispatchers.IO) {
     try {
         val safeName = "doc_${url.hashCode()}.pdf"
         val file = File(cacheDir, safeName)
         if (!file.exists() || file.length() == 0L) {
-            val client = OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
-                .build()
             val req = Request.Builder().url(url).build()
-            client.newCall(req).execute().use { resp ->
+            sharedDocHttpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext Result.failure(Exception("HTTP ${resp.code}"))
                 val bytes = resp.body?.bytes() ?: return@withContext Result.failure(Exception("Empty PDF"))
                 file.writeBytes(bytes)
@@ -92,16 +98,19 @@ private suspend fun renderPdfPages(
         val bitmaps = mutableListOf<Bitmap>()
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
             PdfRenderer(pfd).use { renderer ->
-                val count = renderer.pageCount.coerceAtMost(8)
+                val count = renderer.pageCount.coerceAtMost(6)
                 for (i in 0 until count) {
                     renderer.openPage(i).use { page ->
-                        val scale = minOf(2.0f, 1400f / page.width.toFloat(), 2000f / page.height.toFloat())
+                        val scale = minOf(1.5f, 1100f / page.width.toFloat(), 1600f / page.height.toFloat())
                         val w = (page.width * scale).toInt().coerceAtLeast(1)
                         val h = (page.height * scale).toInt().coerceAtLeast(1)
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(android.graphics.Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         bitmaps.add(bmp)
+                        if (i == 0) {
+                            withContext(Dispatchers.Main) { onFirstPageReady(bmp) }
+                        }
                     }
                 }
             }
@@ -139,7 +148,10 @@ fun DocumentPreviewModal(
         if (isPdf && activeUrl.isNotBlank()) {
             pdfLoading = true
             pdfError = null
-            renderPdfPages(context.cacheDir, activeUrl)
+            renderPdfPages(context.cacheDir, activeUrl) { firstPage ->
+                pdfPages = listOf(firstPage)
+                pdfLoading = false
+            }
                 .onSuccess { pdfPages = it }
                 .onFailure { pdfError = it.message ?: "Could not render PDF" }
             pdfLoading = false
@@ -323,7 +335,7 @@ fun DocumentPreviewModal(
                             }
                             else -> {
                                 val thumbUrl = if (activeUrl.contains("/api/files/") && !activeUrl.contains("thumb=")) {
-                                    activeUrl + (if (activeUrl.contains("?")) "&" else "?") + "thumb=700x0"
+                                    activeUrl + (if (activeUrl.contains("?")) "&" else "?") + "thumb=500x0"
                                 } else activeUrl
                                 SubcomposeAsyncImage(
                                     model = ImageRequest.Builder(context)

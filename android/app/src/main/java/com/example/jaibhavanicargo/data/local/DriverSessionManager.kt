@@ -23,7 +23,14 @@ class DriverSessionManager(context: Context) {
         private const val KEY_AVATAR_URL = "avatar_url"
         private const val KEY_LICENSE_NUMBER = "license_number"
         private const val KEY_CACHED_ACTIVE_TRIP = "cached_active_trip"
+        private const val KEY_LAST_NOTIFIED_TRIP_ID = "last_notified_trip_id"
         private const val KEY_DUTY_STATUS = "duty_status"
+    }
+
+    fun getLastNotifiedTripId(): String = prefs.getString(KEY_LAST_NOTIFIED_TRIP_ID, "") ?: ""
+
+    fun setLastNotifiedTripId(tripId: String) {
+        prefs.edit().putString(KEY_LAST_NOTIFIED_TRIP_ID, tripId).apply()
     }
 
     fun saveSession(driver: DriverProfile, token: String = "", pinIsDefault: Boolean = false) {
