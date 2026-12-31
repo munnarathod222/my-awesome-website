@@ -40,11 +40,21 @@ import bankReconciliationRouter from './bankReconciliation.js';
 import mapsRouter from './maps.js';
 import routesRouter from './routes.js';
 import podCourierRouter from './podCourier.js';
+import { authAuditMiddleware, getAuthAuditStats } from '../middleware/authAudit.js';
 
 const router = Router();
 
 export default () => {
     router.get('/health', healthCheck);
+    router.get('/health/auth-audit', (req, res) => {
+        const auth = String(req.headers?.authorization || '').trim();
+        const backup = String(req.headers?.['x-backup-token'] || '').trim();
+        const validBackup = backup && process.env.BACKUP_API_TOKEN && backup === process.env.BACKUP_API_TOKEN;
+        if (!validBackup && auth.length < 20) return res.status(401).json({ success: false, error: 'Authentication required' });
+        return res.json({ success: true, ...getAuthAuditStats() });
+    });
+    // Wave 3A: Log-first auth audit middleware (AUTH_ENFORCE=false by default; never blocks in LOG_ONLY mode)
+    router.use(authAuditMiddleware);
     router.use('/corridors', corridorsRouter);
     router.use('/api/corridors', corridorsRouter);
     router.use('/marketplace', marketplaceRouter);
