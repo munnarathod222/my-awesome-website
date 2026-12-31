@@ -2126,11 +2126,14 @@ function LorryReceiptsPodHubPage() {
   return /* @__PURE__ */ React.createElement("div", { className: "p-4 sm:p-5 space-y-5" },
     /* Wallet & Sync Header */
     /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" },
-      /* @__PURE__ */ React.createElement("div", { className: "lg:col-span-5 bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 border border-emerald-500/30 rounded-2xl p-4 flex flex-col justify-between gap-3" },
+      /* @__PURE__ */ React.createElement("div", { className: "lg:col-span-5 bg-gradient-to-br " + (srWallet.balance !== null && Number(srWallet.balance) < 200 ? "from-rose-950/60 via-slate-900 to-slate-950 border border-rose-500/50" : srWallet.balance !== null && Number(srWallet.balance) < 500 ? "from-amber-950/50 via-slate-900 to-slate-950 border border-amber-500/50" : "from-emerald-950/50 via-slate-900 to-slate-950 border border-emerald-500/30") + " rounded-2xl p-4 flex flex-col justify-between gap-3" },
         /* @__PURE__ */ React.createElement("div", { className: "flex items-start justify-between gap-3" },
           /* @__PURE__ */ React.createElement("div", null,
-            /* @__PURE__ */ React.createElement("p", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-400" }, "Shiprocket Wallet Balance"),
-            /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black text-white font-mono mt-1" }, srWallet.loading ? "..." : srWallet.balance !== null ? "\u20B9" + Number(srWallet.balance).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "\u2014"),
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" },
+              /* @__PURE__ */ React.createElement("p", { className: "text-[11px] font-bold uppercase tracking-wider " + (srWallet.balance !== null && Number(srWallet.balance) < 200 ? "text-rose-400" : srWallet.balance !== null && Number(srWallet.balance) < 500 ? "text-amber-400" : "text-emerald-400") }, "Shiprocket Wallet Balance"),
+              srWallet.balance !== null && Number(srWallet.balance) < 500 && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border " + (Number(srWallet.balance) < 200 ? "bg-rose-500/20 text-rose-300 border-rose-500/40" : "bg-amber-500/20 text-amber-300 border-amber-500/40") }, Number(srWallet.balance) < 200 ? "Critical Low" : "Low Balance (< \u20B9500)")
+            ),
+            /* @__PURE__ */ React.createElement("p", { className: "text-2xl sm:text-3xl font-black font-mono mt-1 " + (srWallet.balance !== null && Number(srWallet.balance) < 200 ? "text-rose-200" : srWallet.balance !== null && Number(srWallet.balance) < 500 ? "text-amber-200" : "text-white") }, srWallet.loading ? "..." : srWallet.balance !== null ? "\u20B9" + Number(srWallet.balance).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "\u2014"),
             srWallet.error && /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-rose-400 mt-1" }, srWallet.error)
           ),
           /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" },

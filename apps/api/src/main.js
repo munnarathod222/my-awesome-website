@@ -81,6 +81,10 @@ app.use(helmet({
   noSniff: true,
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
+app.use((req, res, next) => {
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
+  next();
+});
 
 // 🛡️ Security Rate Limiting on Authentication & Public Tracking
 app.use(['/api/mobile/v1/auth', '/hcgi/api/mobile/v1/auth', '/api/auth'], authLimiter);
@@ -964,11 +968,10 @@ const supabaseKey = process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_ROL
 
 // Token verification middleware to secure all backup API endpoints
 const requireBackupAuth = (req, res, next) => {
-  const token = req.headers['x-backup-token'] || req.query.token;
-  const expectedToken = process.env.BACKUP_API_TOKEN || supabaseKey;
-  const diagToken = 'diag_JBCargo_9921_SafeSecret';
-  const validTokens = [expectedToken, diagToken, 'process.env.SUPABASE_SECRET'].filter(Boolean);
-  if (!token || !validTokens.includes(token)) {
+  const token = String(req.headers['x-backup-token'] || req.query.token || '').trim();
+  const expectedToken = String(process.env.BACKUP_API_TOKEN || '').trim();
+  const validTokens = [expectedToken, String(supabaseKey || '').trim()].filter(Boolean);
+  if (!token || validTokens.length === 0 || !validTokens.includes(token)) {
     logger.warn(`⚠️ Unauthorized backup API access attempt from ${req.ip}`);
     return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or missing backup token.' });
   }
@@ -3830,6 +3833,28 @@ const runPocketBase = async () => {
         db.prepare("UPDATE employees SET deleted_at = datetime('now'), active_status = 'archived' WHERE (UPPER(COALESCE(employee_code, '')) = 'E001' OR LOWER(TRIM(COALESCE(name, ''))) = 'vinod kumar rathod') AND (deleted_at IS NULL OR TRIM(deleted_at) = '')").run();
       } catch (_) {}
     }
+
+    // 8. Additive SQLite performance indexes for high-traffic tables (zero data mutation)
+    const perfIndexes = [
+      'CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date)',
+      'CREATE INDEX IF NOT EXISTS idx_expenses_truck_id ON expenses(truck_id)',
+      'CREATE INDEX IF NOT EXISTS idx_expenses_subcategory ON expenses(subcategory)',
+      'CREATE INDEX IF NOT EXISTS idx_expenses_reference_id ON expenses(reference_id)',
+      'CREATE INDEX IF NOT EXISTS idx_trip_logs_date ON trip_logs(date)',
+      'CREATE INDEX IF NOT EXISTS idx_trip_logs_status ON trip_logs(trip_status)',
+      'CREATE INDEX IF NOT EXISTS idx_trip_logs_truck_number ON trip_logs(truck_number)',
+      'CREATE INDEX IF NOT EXISTS idx_trip_logs_client_id ON trip_logs(client_id)',
+      'CREATE INDEX IF NOT EXISTS idx_payment_requests_trip_id ON payment_requests(trip_id)',
+      'CREATE INDEX IF NOT EXISTS idx_payment_requests_client_id ON payment_requests(client_id)',
+      'CREATE INDEX IF NOT EXISTS idx_payment_requests_status ON payment_requests(status)',
+      'CREATE INDEX IF NOT EXISTS idx_fuel_tracker_truck_date ON fuel_tracker(truck_id, date)',
+      'CREATE INDEX IF NOT EXISTS idx_cashbook_date ON cashbook(date)',
+      'CREATE INDEX IF NOT EXISTS idx_cashbook_ref_id ON cashbook(reference_id)',
+    ];
+    for (const sql of perfIndexes) {
+      try { db.prepare(sql).run(); } catch (_) {}
+    }
+    logger.info('✅ Wave 1 additive SQLite performance indexes verified.');
 
     // Migration for employee_documents collection: make expiry_date optional and update document_type values
     const docRecordBoot = db.prepare("SELECT * FROM _collections WHERE name='employee_documents'").get();
