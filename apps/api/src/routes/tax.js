@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import * as XLSX from 'xlsx';
 import pocketbaseClient from '../utils/pocketbaseClient.js';
 
 const router = Router();
@@ -153,6 +154,115 @@ router.get('/export-csv', async (req, res) => {
   } catch (error) {
     console.error('Error exporting tax ledger:', error);
     res.status(500).send('Failed to generate export file.');
+  }
+});
+
+// ── Wave 6: One-Click CA-Ready GSTR-1 & ITC Export (.xlsx or .csv) ──────────
+router.get('/gstr1-export', async (req, res) => {
+  try {
+    const month = String(req.query.month || '').trim(); // e.g. 2026-12
+    const fmt = String(req.query.format || 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const pb = pocketbaseClient.getClient();
+
+    const [trips, clients, expenses] = await Promise.all([
+      pb.collection('trip_logs').getFullList({ expand: 'client_id', $autoCancel: false }).catch(() => []),
+      pb.collection('clients').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('expenses').getFullList({ $autoCancel: false }).catch(() => []),
+    ]);
+
+    const matchMonth = (raw) => !month || String(raw || '').slice(0, 7) === month;
+    const clientById = new Map();
+    const clientByName = new Map();
+    for (const c of clients) {
+      if (c.id) clientById.set(String(c.id), c);
+      if (c.company_name) clientByName.set(String(c.company_name).toLowerCase().trim(), c);
+      if (c.name) clientByName.set(String(c.name).toLowerCase().trim(), c);
+    }
+
+    const salesRows = trips.filter((t) => matchMonth(t.date)).map((t) => {
+      const cname = t.client_name || t.expand?.client_id?.company_name || t.expand?.client_id?.name || 'N/A';
+      const cli = clientById.get(String(t.client_id || '')) || clientByName.get(String(cname).toLowerCase().trim());
+      const gstin = cli?.gstin || cli?.gst_number || '';
+      const rev = Number(t.revenue) || 0;
+      const isRcm = /amazon|flipkart|itc|delhivery|bajaj/i.test(cname);
+      const gstRate = isRcm ? 5 : 12;
+      const gstAmt = Number(((rev * gstRate) / 100).toFixed(2));
+      return {
+        'Invoice / Trip ID': t.trip_id || t.id,
+        'LR Number': t.lr_number || '',
+        Date: String(t.date || '').slice(0, 10),
+        'Recipient Name': cname,
+        'Recipient GSTIN': gstin || 'URP / Check',
+        'Vehicle No.': t.truck_number || '',
+        Route: t.route || '',
+        'Taxable Value (INR)': rev,
+        'Supply Type': isRcm ? 'RCM (5%)' : 'Forward Charge (12%)',
+        'GST Amount (INR)': gstAmt,
+        'Gross Total (INR)': Number((rev + (isRcm ? 0 : gstAmt)).toFixed(2)),
+        'Client TDS Deducted': Number(t.tds_deducted_receivable) || 0,
+      };
+    });
+
+    const itcRows = expenses
+      .filter((e) => matchMonth(e.date) && e.category !== 'Employee Advance')
+      .map((e) => {
+        const amt = Number(e.amount) || 0;
+        const text = `${e.category || ''} ${e.subcategory || ''} ${e.description || ''}`;
+        const eligible = /surcharge|maint|repair|tyre|battery|spare|office|rent|service|courier/i.test(text);
+        const estGst = eligible ? Number((amt - amt / 1.18).toFixed(2)) : 0;
+        return {
+          Date: String(e.date || '').slice(0, 10),
+          Category: e.category || '',
+          Subcategory: e.subcategory || '',
+          Description: e.description || '',
+          'Truck No.': e.truck_number || '',
+          'Payment Mode': e.payment_mode || '',
+          'Total Amount (INR)': amt,
+          'ITC Eligible': eligible ? 'Yes (18% Est.)' : 'No / Exempt',
+          'Est. Input GST (INR)': estGst,
+          Reference: e.reference_id || e.voucher_number || '',
+        };
+      });
+
+    const totalTaxable = salesRows.reduce((s, r) => s + r['Taxable Value (INR)'], 0);
+    const totalOutGst = salesRows.reduce((s, r) => s + r['GST Amount (INR)'], 0);
+    const totalExpenses = itcRows.reduce((s, r) => s + r['Total Amount (INR)'], 0);
+    const totalItc = itcRows.reduce((s, r) => s + r['Est. Input GST (INR)'], 0);
+
+    const summaryRows = [
+      { Metric: 'Period', Value: month || 'All Time' },
+      { Metric: 'Total B2B Freight Trips', Value: salesRows.length },
+      { Metric: 'Total Taxable Turnover (INR)', Value: Number(totalTaxable.toFixed(2)) },
+      { Metric: 'Output GST (incl. RCM note) (INR)', Value: Number(totalOutGst.toFixed(2)) },
+      { Metric: 'Total Expense Vouchers', Value: itcRows.length },
+      { Metric: 'Total Operational Expenses (INR)', Value: Number(totalExpenses.toFixed(2)) },
+      { Metric: 'Estimated Input Tax Credit (INR)', Value: Number(totalItc.toFixed(2)) },
+      { Metric: 'Note', Value: 'Verify GSTIN & final tax rates with CA before filing on GST Portal.' },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const wsSales = XLSX.utils.json_to_sheet(salesRows);
+    const wsItc = XLSX.utils.json_to_sheet(itcRows);
+    const wsSum = XLSX.utils.json_to_sheet(summaryRows);
+    XLSX.utils.book_append_sheet(wb, wsSum, 'Monthly Summary');
+    XLSX.utils.book_append_sheet(wb, wsSales, 'GSTR-1 Sales');
+    XLSX.utils.book_append_sheet(wb, wsItc, 'ITC Purchases');
+
+    const tag = month || 'ALL';
+    if (fmt === 'csv') {
+      const csv = XLSX.utils.sheet_to_csv(wsSales);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="JBC_GSTR1_${tag}.csv"`);
+      return res.send(csv);
+    }
+
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="JBC_GSTR1_ITC_${tag}.xlsx"`);
+    return res.send(buf);
+  } catch (error) {
+    console.error('Error generating GSTR-1 export:', error);
+    return res.status(500).json({ success: false, error: error.message });
   }
 });
 
