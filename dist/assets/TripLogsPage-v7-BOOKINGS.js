@@ -1,3 +1,12 @@
+(()=>{try{if(!document.getElementById("jbc-triplogs-polish")){const st=document.createElement("style");st.id="jbc-triplogs-polish";st.textContent=[
+    "table tbody tr{transition:background-color .15s ease;}",
+    "table tbody tr:hover{background-color:rgba(30,41,59,0.45)!important;}",
+    "table tbody td{vertical-align:middle!important;padding-top:10px!important;padding-bottom:10px!important;}",
+    "table thead th{font-size:10px!important;letter-spacing:0.06em!important;text-transform:uppercase!important;padding-top:10px!important;padding-bottom:10px!important;color:#94a3b8!important;}",
+    "table tbody td input[type='number']{height:26px!important;padding:2px 8px!important;border-radius:8px!important;font-size:12px!important;width:72px!important;text-align:center!important;}",
+    "table tbody td button{transition:transform .12s ease,background-color .12s ease,border-color .12s ease;}",
+    "table tbody td button:active{transform:scale(0.95);}",
+  ].join("");document.head.appendChild(st);}}catch(_){}})();
 function __jbcPodFileList(rec){
   if(!rec)return[];
   const out=[];
@@ -173,7 +182,7 @@ function _BookingRequestsBellButton({ ReactModule, jsx }) {
       const items = r1.reservations || r1.items || [];
       const recs = r2.recurring || r2.items || [];
       const p1 = items.filter(x => !x.status || x.status === "Pending" || x.status === "Pending Allocation").length;
-      const p2 = recs.filter(x => !x.status || x.status === "Pending" || x.status === "Active").length;
+      const p2 = recs.filter(x => x.status === "Pending").length;
       setCount(p1 + p2);
     } catch (err) {}
   }, []);
@@ -189,7 +198,7 @@ function _BookingRequestsBellButton({ ReactModule, jsx }) {
     type: "button",
     onClick: () => window.dispatchEvent(new CustomEvent("jbc-open-booking-inbox")),
     title: "Client Truck Booking Requests",
-    className: "h-9 px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer shadow-sm active:scale-95 " + (count > 0 ? "bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25 animate-pulse" : "bg-slate-900/90 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500"),
+    className: "h-9 px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer shadow-sm active:scale-95 " + (count > 0 ? "bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25" : "bg-slate-900/90 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500"),
     children: [
       jsx.jsx("span", { className: "text-sm leading-none", children: "📥" }),
       jsx.jsx("span", { className: "hidden sm:inline", children: "Bookings" }),

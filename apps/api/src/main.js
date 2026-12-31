@@ -3790,6 +3790,9 @@ const runPocketBase = async () => {
       { name: 'account_type', type: "TEXT DEFAULT 'Savings'", pbType: 'text' },
       { name: 'upi_id', type: "TEXT DEFAULT ''", pbType: 'text' },
       { name: 'passbook_doc_url', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'dl_verified', type: 'INTEGER DEFAULT 0', pbType: 'bool' },
+      { name: 'license_class', type: "TEXT DEFAULT ''", pbType: 'text' },
+      { name: 'sarathi_verified_date', type: "TEXT DEFAULT ''", pbType: 'text' },
       { name: 'deleted_at', type: "TEXT DEFAULT ''", pbType: 'text' }
     ];
         if (!empCols.includes('approval_limits')) {

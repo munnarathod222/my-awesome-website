@@ -751,9 +751,11 @@ router.get('/public-track/:ref', async (req, res) => {
     }
 
     const licenseClass = String(empRec?.license_class || empRec?.dl_class || '').trim().toUpperCase();
-    const hasValidCommercialClass = ['HMV', 'TRANS', 'HTV', 'HGV'].includes(licenseClass);
-    const dlVerified = Boolean(empRec?.dl_verified === true && (hasValidCommercialClass || !licenseClass)) ||
-      (empRec?.dl_verified !== false && hasValidCommercialClass);
+    const hasValidCommercialClass = ['HMV', 'TRANS', 'HTV', 'HGV', 'LMV-TR', 'TR'].includes(licenseClass);
+    const rawDlVerified = empRec?.dl_verified;
+    const isDlExplicitlyTrue = rawDlVerified === true || rawDlVerified === 1 || String(rawDlVerified).toLowerCase() === 'true' || String(rawDlVerified) === '1';
+    const isDlExplicitlyFalse = rawDlVerified === false || rawDlVerified === 0 || String(rawDlVerified).toLowerCase() === 'false' || String(rawDlVerified) === '0';
+    const dlVerified = isDlExplicitlyTrue || (!isDlExplicitlyFalse && hasValidCommercialClass);
 
     // Driver contact availability: Trip Created / Vehicle Assigned -> Delivered + 24 hours
     const statusLower = String(trip.trip_status || trip.status || '').toLowerCase();
