@@ -17,6 +17,7 @@ import mobileAuthRouter from './routes/mobileAuth.js';
 import * as employeeCodeService from './services/employeeCodeService.js';
 import * as driverAuthService from './services/driverAuthService.js';
 import { errorMiddleware } from './middleware/error.js';
+import { sendOpsAlert } from './services/opsAlert.js';
 import { globalRateLimit } from './middleware/global-rate-limit.js';
 import { authLimiter, trackingLimiter } from './middleware/securityRateLimits.js';
 import logger from './utils/logger.js';
@@ -6127,10 +6128,23 @@ app.use('/hcgi/platform', (req, res, next) => {
 // Process-wide handlers
 process.on('uncaughtException', (error) => {
   logger.error('Uncaught exception:', error);
+  sendOpsAlert({
+    key: `uncaught:${error?.name || 'Error'}`,
+    level: 'fatal',
+    title: 'Uncaught Exception',
+    message: error?.message || String(error),
+    meta: { stackTop: String(error?.stack || '').split('\n').slice(0, 3).join(' | ') },
+  }).catch(() => {});
 });
   
 process.on('unhandledRejection', (reason, promise) => {
   logger.error('Unhandled rejection at:', promise, 'reason:', reason);
+  sendOpsAlert({
+    key: `unhandledRejection:${String(reason?.message || reason).slice(0, 60)}`,
+    level: 'error',
+    title: 'Unhandled Promise Rejection',
+    message: reason?.message || String(reason),
+  }).catch(() => {});
 });
 
 // Note: SIGINT and SIGTERM are handled inside watchAndSyncDatabase()

@@ -276,7 +276,7 @@ router.put('/:id', async (req, res) => {
             const info = db.prepare(`UPDATE trip_logs SET ${setStr} WHERE id = ? OR trip_id = ?`).run(...values);
             if (info && info.changes > 0) directUpdated = true;
           }
-        } catch (_) {}
+        } catch (sqErr) { logger.warn(`[TripsPUT] SQLite fallback notice (${id}): ${sqErr.message}`); }
         finally {
           if (db) { try { db.close(); } catch(_) {} }
         }
@@ -379,9 +379,11 @@ router.post('/:id/schedule-times', async (req, res) => {
       patch.delivery_deadline = deadlineIso || '';
     }
     if (Object.keys(patch).length > 0) {
-      await pb.collection('trip_logs').update(id, patch, { $autoCancel: false }).catch(() => {});
+      await pb.collection('trip_logs').update(id, patch, { $autoCancel: false }).catch((pbErr) => {
+        logger.warn(`[schedule-times] PB sync notice (${id}): ${pbErr.message}`);
+      });
     }
-  } catch (_) {}
+  } catch (pbWrapErr) { logger.warn(`[schedule-times] PB wrapper notice (${id}): ${pbWrapErr.message}`); }
 
   logger.info(`[schedule-times] Trip ${id} updated (sqlite=${sqliteUpdated}): pickup=${pickupPb} eta=${etaPb}`);
   return res.json({
@@ -446,7 +448,7 @@ router.patch('/:id', async (req, res) => {
             const info = db.prepare(`UPDATE trip_logs SET ${setStr} WHERE id = ? OR trip_id = ?`).run(...values);
             if (info && info.changes > 0) directUpdated = true;
           }
-        } catch (_) {}
+        } catch (sqErr) { logger.warn(`[TripsPUT] SQLite fallback notice (${id}): ${sqErr.message}`); }
         finally {
           if (db) { try { db.close(); } catch(_) {} }
         }
@@ -482,7 +484,7 @@ router.delete('/:id', async (req, res) => {
         await pb.collection('trip_logs').delete(found.items[0].id, { $autoCancel: false });
         return res.json({ success: true, message: 'Trip deleted successfully' });
       }
-    } catch (e) {}
+    } catch (e) { logger.warn(`[TripsDelete] fallback lookup notice (${target}): ${e.message}`); }
     return res.status(500).json({ success: false, error: err.message });
   }
 });

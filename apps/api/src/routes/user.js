@@ -480,7 +480,7 @@ router.post('/security-settings', pocketbaseAuth, async (req, res) => {
         actorId: userId,
         ip: req.ip || req.socket.remoteAddress
       });
-    } catch (_) {}
+    } catch (audErr) { logger.warn(`[API/User] Audit notice: ${audErr.message}`); }
 
     return res.json({ success: true, message: 'Security preferences updated successfully' });
   } catch (err) {
@@ -503,7 +503,7 @@ router.post('/logout-other-sessions', pocketbaseAuth, async (req, res) => {
         actorId: userId,
         ip: req.ip || req.socket.remoteAddress
       });
-    } catch (_) {}
+    } catch (audErr) { logger.warn(`[API/User] Audit notice: ${audErr.message}`); }
 
     return res.json({
       success: true,
@@ -573,7 +573,7 @@ router.post('/2fa/verify-and-enable', pocketbaseAuth, async (req, res) => {
         actorId: userId,
         ip: req.ip || req.socket.remoteAddress
       });
-    } catch (_) {}
+    } catch (audErr) { logger.warn(`[API/User] Audit notice: ${audErr.message}`); }
 
     return res.json({
       success: true,
@@ -616,7 +616,7 @@ router.post('/2fa/disable', pocketbaseAuth, async (req, res) => {
         actorId: userId,
         ip: req.ip || req.socket.remoteAddress
       });
-    } catch (_) {}
+    } catch (audErr) { logger.warn(`[API/User] Audit notice: ${audErr.message}`); }
 
     return res.json({
       success: true,

@@ -80,7 +80,91 @@ function Router() {
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 const __driverRouteDir = path.dirname(fileURLToPath(import.meta.url));
+const NAV_LITE_CACHE_DIR = path.join(os.tmpdir(), 'jbc-nav-lite-cache');
+const NAV_LITE_CACHE_MAX_FILES = 40;
+let _sharpLoaderPromise = null;
+let _navLiteLock = Promise.resolve();
+
+async function getSharpSafe() {
+  if (!_sharpLoaderPromise) {
+    _sharpLoaderPromise = import('sharp')
+      .then((mod) => {
+        const s = mod.default || mod;
+        if (typeof s.cache === 'function') s.cache(false);
+        if (typeof s.concurrency === 'function') s.concurrency(1);
+        return s;
+      })
+      .catch((err) => {
+        logger.warn(`[DriverNavLite] sharp unavailable, serving original files: ${err.message}`);
+        return null;
+      });
+  }
+  return _sharpLoaderPromise;
+}
+
+function pruneNavLiteCache() {
+  try {
+    if (!fs.existsSync(NAV_LITE_CACHE_DIR)) return;
+    const files = fs.readdirSync(NAV_LITE_CACHE_DIR)
+      .filter((f) => f.endsWith('.webp'))
+      .map((f) => {
+        const p = path.join(NAV_LITE_CACHE_DIR, f);
+        return { p, mtime: fs.statSync(p).mtimeMs };
+      })
+      .sort((a, b) => a.mtime - b.mtime);
+    while (files.length > NAV_LITE_CACHE_MAX_FILES) {
+      const oldest = files.shift();
+      try { fs.unlinkSync(oldest.p); } catch (_) {}
+    }
+  } catch (err) {
+    logger.warn(`[DriverNavLite] cache prune notice: ${err.message}`);
+  }
+}
+
+async function optimizeNavImageLite(buf, cacheKey) {
+  const cachePath = path.join(NAV_LITE_CACHE_DIR, `${cacheKey}.webp`);
+  try {
+    if (fs.existsSync(cachePath)) {
+      const cached = fs.readFileSync(cachePath);
+      if (cached.length > 0) return { buf: cached, contentType: 'image/webp', mode: 'cache' };
+    }
+  } catch (_) {}
+
+  const sharp = await getSharpSafe();
+  if (!sharp) return { buf, contentType: null, mode: 'no-sharp' };
+
+  let release;
+  const prev = _navLiteLock;
+  _navLiteLock = new Promise((resolve) => { release = resolve; });
+  await prev;
+  try {
+    if (fs.existsSync(cachePath)) {
+      const cached = fs.readFileSync(cachePath);
+      if (cached.length > 0) return { buf: cached, contentType: 'image/webp', mode: 'cache' };
+    }
+    const liteBuf = await sharp(buf, { limitInputPixels: 120000000 })
+      .rotate()
+      .resize({ width: 1200, withoutEnlargement: true })
+      .webp({ quality: 76, effort: 3 })
+      .toBuffer();
+    if (liteBuf && liteBuf.length > 0 && liteBuf.length < buf.length) {
+      try {
+        fs.mkdirSync(NAV_LITE_CACHE_DIR, { recursive: true });
+        fs.writeFileSync(cachePath, liteBuf);
+        pruneNavLiteCache();
+      } catch (_) {}
+      return { buf: liteBuf, contentType: 'image/webp', mode: 'webp' };
+    }
+    return { buf, contentType: null, mode: 'orig-smaller' };
+  } catch (err) {
+    logger.warn(`[DriverNavLite] compress fallback (${cacheKey}): ${err.message}`);
+    return { buf, contentType: null, mode: 'fallback' };
+  } finally {
+    release();
+  }
+}
 
 async function deleteEmployeeRecord(target) {
   const targetStr = String(target).trim();
@@ -846,7 +930,7 @@ router.post('/login', async (req, res) => {
       try {
         const truck = await pb.collection('trucks').getOne(matchedDriver.assigned_truck, { $autoCancel: false });
         if (truck?.truck_number) resolvedTruckNumber = truck.truck_number;
-      } catch (tErr) {}
+      } catch (tErr) { logger.warn(`[DriverRoute] POST /login notice: ${tErr?.message || tErr}`); }
     } else if (matchedDriver.assigned_truck) {
       resolvedTruckNumber = String(matchedDriver.assigned_truck);
     }
@@ -1315,7 +1399,7 @@ router.post('/location', resolveDriver, async (req, res) => {
           recorded_at: timestamp
         }, { $autoCancel: false }).catch(() => {});
       }
-    } catch (locColErr) {}
+    } catch (locColErr) { logger.warn(`[DriverRoute] POST /location notice: ${locColErr?.message || locColErr}`); }
 
     // 2. Update live position on assigned truck if assigned
     if (driver.assigned_truck) {
@@ -1325,7 +1409,7 @@ router.post('/location', resolveDriver, async (req, res) => {
           last_lng: lng,
           last_location_time: timestamp
         }, { $autoCancel: false }).catch(() => {});
-      } catch (tErr) {}
+      } catch (tErr) { logger.warn(`[DriverRoute] POST /location notice: ${tErr?.message || tErr}`); }
     }
 
     // 3. Update driver record's last active location
@@ -1335,7 +1419,7 @@ router.post('/location', resolveDriver, async (req, res) => {
         last_lng: lng,
         last_seen: timestamp
       }, { $autoCancel: false }).catch(() => {});
-    } catch (eErr) {}
+    } catch (eErr) { logger.warn(`[DriverRoute] POST /location notice: ${eErr?.message || eErr}`); }
 
     return res.status(200).json({
       success: true,
@@ -1392,7 +1476,7 @@ router.post('/trips/:id/status', resolveDriver, async (req, res) => {
             destLat = destLat || routeRec.end_lat || routeRec.destination_lat;
             destLng = destLng || routeRec.end_lng || routeRec.destination_lng;
           }
-        } catch (rErr) {}
+        } catch (rErr) { logger.warn(`[DriverRoute] POST /trips/:id/status notice: ${rErr?.message || rErr}`); }
       }
 
       if (destLat && destLng && latitude && longitude) {
@@ -1512,7 +1596,7 @@ router.post('/trips/:id/lr', resolveDriver, uploadDocFiles.array('lr_photos', 5)
         formData.append('uploaded_at', nowISO);
         await pb.collection('pod_documents').create(formData, { $autoCancel: false }).catch(() => null);
         uploaded++;
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /trips/:id/lr notice: ${e?.message || e}`); }
     }
 
     const patch = { lr_uploaded: true, lr_uploaded_at: nowISO };
@@ -3090,7 +3174,7 @@ router.patch('/applications/:id', async (req, res) => {
 
     try {
       await pb.collection('driver_applications').update(id, { status, notes }, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[DriverRoute] PATCH /applications/:id notice: ${e?.message || e}`); }
 
     return res.json({ success: true, message: 'Updated application status' });
   } catch (err) {
@@ -3194,7 +3278,7 @@ router.post('/applications/:id/hire', async (req, res) => {
 
     try {
       await pb.collection('driver_applications').update(id, { status: 'Selected' }, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[DriverRoute] POST /applications/:id/hire notice: ${e?.message || e}`); }
 
     return res.json({ success: true, message: 'Candidate successfully hired as employee', employeeId: newEmp.id });
   } catch (err) {
@@ -3217,7 +3301,7 @@ router.delete('/applications/:id', async (req, res) => {
 
     try {
       await pb.collection('driver_applications').delete(id, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[DriverRoute] DELETE /applications/:id notice: ${e?.message || e}`); }
 
     // Instant Cloud Persistence Sync on Deletion
     if (typeof global.uploadRecruitmentStoreToSupabase === 'function') {
@@ -3341,7 +3425,7 @@ router.post('/approve-signup-request', async (req, res) => {
           notes: notes || reqItem.notes || ''
         }, { $autoCancel: false }).catch(() => {});
       }
-    } catch (e) {}
+    } catch (e) { logger.warn(`[DriverRoute] POST /approve-signup-request notice: ${e?.message || e}`); }
 
     // 4. Direct SQLite Fallback & Sync
     try {
@@ -3349,7 +3433,7 @@ router.post('/approve-signup-request', async (req, res) => {
       try {
         const mod = await import('node:sqlite');
         DatabaseSyncMod = mod.DatabaseSync;
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /approve-signup-request notice: ${e?.message || e}`); }
 
       if (DatabaseSyncMod) {
         const possiblePaths = Array.from(new Set([
@@ -3371,7 +3455,7 @@ router.post('/approve-signup-request', async (req, res) => {
           }
         }
       }
-    } catch (sqliteErr) {}
+    } catch (sqliteErr) { logger.warn(`[DriverRoute] POST /approve-signup-request notice: ${sqliteErr?.message || sqliteErr}`); }
 
     // 5. Trigger Cloud Sync
     if (typeof global.uploadDatabaseToSupabase === 'function' && global.dbFilePath) {
@@ -3436,7 +3520,7 @@ router.post('/delete-user', async (req, res) => {
           await pb.collection('users').delete(found.id, { $autoCancel: false });
           logger.info(`✅ Deleted user ${found.id} (${cleanEmail}) from PocketBase SDK`);
         }
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /delete-user notice: ${e?.message || e}`); }
 
       // Also clean up signup_requests
       try {
@@ -3444,7 +3528,7 @@ router.post('/delete-user', async (req, res) => {
         for (const r of reqs) {
           await pb.collection('signup_requests').delete(r.id, { $autoCancel: false }).catch(() => {});
         }
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /delete-user notice: ${e?.message || e}`); }
     }
 
     // 2. Direct SQLite cleanup across all databases
@@ -3453,7 +3537,7 @@ router.post('/delete-user', async (req, res) => {
       try {
         const mod = await import('node:sqlite');
         DatabaseSyncMod = mod.DatabaseSync;
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /delete-user notice: ${e?.message || e}`); }
 
       if (DatabaseSyncMod) {
         const possiblePaths = Array.from(new Set([
@@ -3479,7 +3563,7 @@ router.post('/delete-user', async (req, res) => {
           }
         }
       }
-    } catch (sqliteErr) {}
+    } catch (sqliteErr) { logger.warn(`[DriverRoute] POST /delete-user notice: ${sqliteErr?.message || sqliteErr}`); }
 
     // 3. Trigger immediate cloud sync
     if (typeof global.uploadDatabaseToSupabase === 'function' && global.dbFilePath) {
@@ -3605,7 +3689,7 @@ router.post('/submit-public-quote', async (req, res) => {
         expected_revenue: estimatedPrice,
         notes: `Route: ${cleanOrigin} -> ${cleanDestination} | Truck: ${cleanTruckSize}${cleanCustomReq ? ` (${cleanCustomReq})` : ''} | Quote #${quoteNumber} | Material: ${material_type || 'General Cargo'} | Weight: ${weightNum} kg`
       }, { $autoCancel: false }).catch(() => {});
-    } catch (leadErr) {}
+    } catch (leadErr) { logger.warn(`[DriverRoute] POST /submit-public-quote notice: ${leadErr?.message || leadErr}`); }
 
     // Direct SQLite Insertion fallback & WAL checkpoint
     try {
@@ -3613,7 +3697,7 @@ router.post('/submit-public-quote', async (req, res) => {
       try {
         const sqlite = await import('node:sqlite');
         DatabaseSync = sqlite.DatabaseSync;
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /submit-public-quote notice: ${e?.message || e}`); }
 
       const candidatePaths = [
         global.dbFilePath,
@@ -3757,7 +3841,7 @@ router.all('/get-quotes', async (req, res) => {
       try {
         const sqlite = await import('node:sqlite');
         DatabaseSync = sqlite.DatabaseSync;
-      } catch (e) {}
+      } catch (e) { logger.warn(`[DriverRoute] POST /respond-to-quote notice: ${e?.message || e}`); }
 
       const candidatePaths = [
         global.dbFilePath,
@@ -3924,12 +4008,27 @@ router.get('/nav-doc-view', async (req, res) => {
     else if (lower.endsWith('.webp') && !contentType.startsWith('image/')) contentType = 'image/webp';
     else if ((lower.endsWith('.jpg') || lower.endsWith('.jpeg')) && !contentType.startsWith('image/')) contentType = 'image/jpeg';
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    res.setHeader('Content-Type', contentType);
+    const originalBuf = Buffer.from(await upstream.arrayBuffer());
+    let outBuf = originalBuf;
+    let outType = contentType;
+    let liteMode = 'raw';
+
+    if (wantLite && isImg && originalBuf.length > 120 * 1024) {
+      const cacheKey = crypto.createHash('sha1').update(`${col}/${id}/${file}/${originalBuf.length}`).digest('hex');
+      const opt = await optimizeNavImageLite(originalBuf, cacheKey);
+      outBuf = opt.buf;
+      if (opt.contentType) outType = opt.contentType;
+      liteMode = opt.mode;
+    }
+
+    res.setHeader('Content-Type', outType);
     res.setHeader('Content-Disposition', 'inline; filename="view-only"');
     res.setHeader('Cache-Control', 'private, max-age=3600, stale-while-revalidate=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.send(buf);
+    res.setHeader('X-JBC-Lite', liteMode);
+    res.setHeader('X-JBC-Original-Bytes', String(originalBuf.length));
+    res.setHeader('X-JBC-Out-Bytes', String(outBuf.length));
+    return res.send(outBuf);
   } catch (err) {
     logger.warn(`[DriverNavDocView] Notice: ${err.message}`);
     return res.status(500).json({ success: false, error: err.message });

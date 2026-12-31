@@ -387,7 +387,7 @@ router.post('/convert-to-trip', async (req, res) => {
         related_entity_type: 'trip_logs',
         related_entity_id: newTrip.id
       }, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[QuoteConversion] Ops task notice (${quoteId}): ${e.message}`); }
 
     // Ingest into Cryptographic Audit Trail
     try {
@@ -401,7 +401,7 @@ router.post('/convert-to-trip', async (req, res) => {
         actor: { id: actor?.id || 'usr_vinod_admin', name: actor?.name || 'Vinod Kumar Rathod', role: 'superuser' },
         new_values: { trip_id: tripNumber, revenue: quoteRevenue, route, truckNumber, driverName }
       });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[QuoteConversion] Audit notice (${quoteId}): ${e.message}`); }
 
     logger.info(`[QuoteConversion] Converted Quote ${quoteId} to Trip ${tripNumber}`);
 
@@ -489,7 +489,7 @@ router.post('/client/request', async (req, res) => {
         related_entity_type: 'quotes',
         related_entity_id: savedQuote.id
       }, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[ClientQuoteRequest] Ops task notice (${quoteNumber}): ${e.message}`); }
 
     logger.info(`[ClientQuoteRequest] Successfully created quote request ${quoteNumber} for ${customerName}`);
 
@@ -559,7 +559,7 @@ router.post('/client/accept', async (req, res) => {
         status: 'Accepted',
         notes: updatedNotes
       }, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[ClientQuoteAccept] PB update notice (${quoteId}): ${e.message}`); }
 
     // Create immediate conversion alert task for operations
     try {
@@ -573,7 +573,7 @@ router.post('/client/accept', async (req, res) => {
         related_entity_type: 'quotes',
         related_entity_id: quoteId
       }, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[ClientQuoteAccept] Ops task notice (${quoteId}): ${e.message}`); }
 
     logger.info(`[ClientQuoteAccept] Quote ${quoteId} accepted by client ${actorName}`);
 

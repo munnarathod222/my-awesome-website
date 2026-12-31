@@ -15,6 +15,7 @@
 
 import logger from '../utils/logger.js';
 import pb from '../utils/pocketbaseClient.js';
+import { sendOpsAlert } from '../services/opsAlert.js';
 import { evaluateAllScheduledRules } from '../services/rulesEngineService.js';
 import { resolvePrimaryOwner, scanSlaBreaches } from '../services/escalationLedgerService.js';
 
@@ -181,6 +182,7 @@ export async function processEscalations() {
     }
   } catch (err) {
     logger.error(`[EscalationEngine Error] ${err.message}`);
+    sendOpsAlert({ key: 'cron:escalationEngine', level: 'error', title: 'Escalation Engine Cron Failed', message: err.message }).catch(() => {});
   }
 }
 

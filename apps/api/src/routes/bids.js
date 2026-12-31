@@ -234,7 +234,7 @@ router.post('/sync', async (req, res) => {
       (records || []).forEach(r => {
         if (r.id) bidsMap.set(r.id, r);
       });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[BidsSync] PB fetch notice: ${e.message}`); }
 
     const sqlite = getSqliteDb();
     if (sqlite) {
@@ -243,7 +243,7 @@ router.post('/sync', async (req, res) => {
         (rows || []).forEach(r => {
           if (r.id && !bidsMap.has(r.id)) bidsMap.set(r.id, r);
         });
-      } catch (e) {}
+      } catch (e) { logger.warn(`[BidsSync] SQLite read notice: ${e.message}`); }
     }
 
     // 2. Merge incoming local bids that aren't yet on server
@@ -292,7 +292,7 @@ router.post('/sync', async (req, res) => {
               attachments: typeof lb.attachments === 'string' ? lb.attachments : JSON.stringify(lb.attachments || []),
               notes: lb.notes || ''
             }, { $autoCancel: false });
-          } catch (e) {}
+          } catch (e) { logger.warn(`[BidsSync] PB create notice (${lb.id}): ${e.message}`); }
 
           if (sqlite) {
             try {
@@ -343,7 +343,7 @@ router.post('/sync', async (req, res) => {
                 nowIso,
                 nowIso
               );
-            } catch (e) {}
+            } catch (e) { logger.warn(`[BidsSync] SQLite upsert notice (${lb.id}): ${e.message}`); }
           }
 
           bidsMap.set(createdPb?.id || lb.id, createdPb || lb);
@@ -382,7 +382,7 @@ router.delete('/bids/:id', async (req, res) => {
 
     try {
       await pb.collection('bids').delete(id, { $autoCancel: false });
-    } catch (e) {}
+    } catch (e) { logger.warn(`[BidsDelete] PB delete notice (${id}): ${e.message}`); }
 
     try {
       const sqlite = getSqliteDb();
@@ -390,7 +390,7 @@ router.delete('/bids/:id', async (req, res) => {
         sqlite.db.prepare('DELETE FROM bids WHERE id = ?').run(id);
         sqlite.db.close();
       }
-    } catch (e) {}
+    } catch (e) { logger.warn(`[BidsDelete] SQLite delete notice (${id}): ${e.message}`); }
 
     return res.json({ success: true, message: 'Bid deleted' });
   } catch (err) {

@@ -16,6 +16,7 @@
  */
 
 import logger from '../utils/logger.js';
+import { sendOpsAlert } from '../services/opsAlert.js';
 
 // Dynamically import node-cron so server starts even if the package is missing
 let cron = null;
@@ -223,6 +224,7 @@ async function runMonthEndFinalization() {
     logger.info(`[MonthEnd Cron] 🎉 COMPLETE — ${month}/${year} finalized. Winner: ${winner.name} (${winner.avg_kmpl} KMPL)`);
   } catch (err) {
     logger.error('[MonthEnd Cron] Unhandled error during finalization:', err);
+    sendOpsAlert({ key: 'cron:monthEndProcessor', level: 'error', title: 'Month-End Cron Failed', message: err?.message || String(err) }).catch(() => {});
   }
 }
 
