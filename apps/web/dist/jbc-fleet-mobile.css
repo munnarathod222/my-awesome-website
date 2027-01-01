@@ -1,0 +1,461 @@
+/* Jai Bhavani Cargo — Fleet Reservation Hub Mobile-First Styles (Wave 16)
+ * Strictly scoped to .jbc-frh (and .jbc-trip-modal) so desktop (>= 768px) stays untouched.
+ * Pre-compiled Tailwind lacks sm:hidden / hidden md:block / sticky bottom-0, so these rules
+ * provide deterministic responsive layout without running vite build.
+ */
+
+.jbc-mobile-only { display: none; }
+.jbc-mobile-flex { display: none; }
+.jbc-desktop-only { display: block; }
+.jbc-frh-mode-toggle { display: none; }
+.jbc-frh-mobile-reserve { display: none; }
+.jbc-frh-rec-toggle { display: none; }
+
+.jbc-frh-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1.5px solid #020617;
+  background: linear-gradient(180deg, #ffd400 0%, #ffc107 100%);
+  color: #020617;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.jbc-frh-plate-ind {
+  font-size: 7.5px;
+  font-weight: 900;
+  color: #1e3a8a;
+  border-right: 1px solid rgba(2, 6, 23, 0.28);
+  padding-right: 4px;
+  line-height: 1.1;
+}
+
+.jbc-hscroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.jbc-hscroll::-webkit-scrollbar { display: none; }
+
+@media (max-width: 767px) {
+  .jbc-mobile-only { display: block !important; }
+  .jbc-mobile-flex { display: flex !important; }
+  .jbc-desktop-only { display: none !important; }
+
+  /* When user explicitly toggles Grid mode on mobile */
+  .jbc-frh-force-grid .jbc-desktop-only { display: block !important; }
+  .jbc-frh-force-grid .jbc-mobile-only { display: none !important; }
+
+  .jbc-frh-mode-toggle {
+    display: inline-flex !important;
+    align-items: center;
+    background: #020617;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .jbc-frh-mode-toggle button {
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #94a3b8;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    min-height: 32px;
+  }
+  .jbc-frh-mode-toggle button.is-active {
+    background: #10b981;
+    color: #020617;
+  }
+
+  /* Bottom navigation safe-area clearance */
+  .jbc-frh {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-x: clip;
+  }
+
+  /* Prevent iOS/Android auto-zoom when tapping form fields */
+  .jbc-frh input,
+  .jbc-frh select,
+  .jbc-frh textarea,
+  .jbc-trip-modal input,
+  .jbc-trip-modal select,
+  .jbc-trip-modal textarea {
+    font-size: 16px !important;
+  }
+
+  /* Hub sticky mobile top bar + quick +Reserve CTA */
+  .jbc-frh-topbar {
+    padding: 8px 10px !important;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .jbc-frh-topbar-inner {
+    gap: 8px !important;
+    align-items: center !important;
+    overflow: visible !important;
+  }
+  .jbc-frh-tab-rail {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    padding: 3px !important;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+  }
+  .jbc-frh-tab-rail button {
+    scroll-snap-align: center;
+    min-height: 38px !important;
+    padding: 6px 11px !important;
+    font-size: 12px !important;
+    flex-shrink: 0;
+  }
+  .jbc-frh-mobile-reserve {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex-shrink: 0;
+    min-height: 38px;
+    padding: 0 11px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #10b981, #14b8a6);
+    color: #020617;
+    font-size: 12px;
+    font-weight: 900;
+    white-space: nowrap;
+    border: none;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+    cursor: pointer;
+  }
+
+  /* Compact inner page padding on phones */
+  .jbc-frh .p-4.md\:p-6,
+  .jbc-frh .max-w-\[1500px\],
+  .jbc-frh .max-w-\[1600px\],
+  .jbc-frh .max-w-\[1650px\],
+  .jbc-frh .max-w-7xl {
+    padding: 10px 12px !important;
+    gap: 12px;
+  }
+  .jbc-frh h1 {
+    font-size: 19px !important;
+    line-height: 1.25 !important;
+    gap: 8px !important;
+  }
+  .jbc-frh h1 svg {
+    width: 20px !important;
+    height: 20px !important;
+    flex-shrink: 0;
+  }
+  .jbc-frh h2 {
+    font-size: 17px !important;
+    line-height: 1.25 !important;
+  }
+
+  /* Compact Calendar controls toolbar */
+  .jbc-frh-cal-hdr {
+    gap: 10px !important;
+    padding-bottom: 8px !important;
+  }
+  .jbc-frh-cal-hdr p {
+    display: none;
+  }
+  .jbc-frh-cal-controls {
+    width: 100%;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    align-items: center !important;
+  }
+
+  /* Mobile horizontal KPI Filter Pill Rail */
+  .jbc-m-kpi-rail {
+    display: flex !important;
+    align-items: center;
+    gap: 7px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0 4px;
+    scroll-snap-type: x proximity;
+  }
+  .jbc-m-kpi-rail::-webkit-scrollbar { display: none; }
+  .jbc-m-kpi-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+    border: 1px solid #1e293b;
+    background: #0f172a;
+    color: #cbd5e1;
+    cursor: pointer;
+    min-height: 36px;
+  }
+  .jbc-m-kpi-pill.is-active {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35);
+  }
+  .jbc-m-kpi-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 900;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+
+  /* Day-Picker Strip */
+  .jbc-m-daystrip {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0 6px;
+    scroll-snap-type: x mandatory;
+  }
+  .jbc-m-daystrip::-webkit-scrollbar { display: none; }
+  .jbc-m-daychip {
+    flex: 0 0 auto;
+    min-width: 72px;
+    padding: 8px 9px;
+    border-radius: 14px;
+    border: 1px solid #1e293b;
+    background: #0b1220;
+    color: #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    scroll-snap-align: start;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .jbc-m-daychip.is-selected {
+    border: 2px solid #10b981;
+    background: rgba(16, 185, 129, 0.14);
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.18);
+  }
+  .jbc-m-daychip-free {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+
+  /* Mobile Truck Card */
+  .jbc-m-card {
+    background: linear-gradient(180deg, #0c1424 0%, #070d18 100%);
+    border: 1px solid #1e293b;
+    border-radius: 18px;
+    padding: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  }
+  .jbc-m-week-dots {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .jbc-m-dot-btn {
+    border-radius: 10px;
+    border: 1px solid #1e293b;
+    padding: 6px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    min-height: 46px;
+    justify-content: center;
+  }
+  .jbc-m-dot-btn.is-sel {
+    outline: 2px solid #34d399;
+    outline-offset: 1px;
+  }
+  .jbc-m-primary-btn {
+    width: 100%;
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 900;
+    border: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: opacity 0.15s;
+  }
+  .jbc-m-primary-btn:active { opacity: 0.85; }
+  .jbc-m-btn-reserve {
+    background: linear-gradient(135deg, #10b981, #14b8a6);
+    color: #020617;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  }
+  .jbc-m-btn-status {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+  }
+
+  /* Seat Matrix Auto-Recommend collapse toggle on mobile */
+  .jbc-frh-rec-toggle {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(79, 70, 229, 0.18);
+    border: 1px solid rgba(99, 102, 241, 0.45);
+    color: #c7d2fe;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    min-height: 42px;
+  }
+  .jbc-frh-rec-body.is-collapsed {
+    display: none !important;
+  }
+  .jbc-frh-rec-body input,
+  .jbc-frh-rec-body select,
+  .jbc-frh-rec-body button {
+    width: 100% !important;
+    min-height: 40px !important;
+  }
+
+  /* Secondary tab tables — smoother scroll + touch sizing */
+  .jbc-frh .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+  .jbc-frh .max-w-xs {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  /* Bottom-sheet presentation for Seat Matrix slide-over drawers */
+  .jbc-frh-sheet-overlay {
+    align-items: flex-end !important;
+    justify-content: center !important;
+  }
+  .jbc-frh-sheet-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 90dvh !important;
+    border-left: none !important;
+    border-top: 1px solid #334155 !important;
+    border-radius: 22px 22px 0 0 !important;
+    padding: 16px 16px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .jbc-frh-sheet-panel .grid-cols-2 {
+    grid-template-columns: 1fr !important;
+  }
+  .jbc-frh-sheet-panel button {
+    min-height: 44px;
+  }
+
+  /* Calendar mobile reserve/grid fallback tweak */
+  .jbc-frh-grid-col-sticky {
+    width: 175px !important;
+    min-width: 175px !important;
+    position: sticky;
+    left: 0;
+    z-index: 10;
+  }
+
+  /* Full-width stacked mobile modals for all Fleet Reservation dialogs */
+  .jbc-frh [role="dialog"],
+  .jbc-frh-dialog {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: 90dvh !important;
+    overflow-y: auto !important;
+    padding: 16px 14px calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 20px !important;
+  }
+  .jbc-frh [role="dialog"] .grid-cols-2 {
+    grid-template-columns: 1fr !important;
+  }
+  .jbc-frh [role="dialog"] button {
+    min-height: 42px;
+  }
+
+  /* Booking Management & Departure Board mobile card actions */
+  .jbc-m-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .jbc-m-action-row > button {
+    min-height: 42px !important;
+    font-size: 12.5px !important;
+    flex: 1 1 auto;
+  }
+
+  /* New Trip Log modal polish on phones */
+  .jbc-trip-modal {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+    max-height: 92dvh !important;
+    padding: 14px 12px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 20px !important;
+  }
+  .jbc-trip-modal button[type="submit"],
+  .jbc-trip-modal button[type="button"] {
+    min-height: 42px;
+  }
+}
+
+/* Also force single-column grids & 16px inputs inside Radix portals (dialogs live outside .jbc-frh) */
+@media (max-width: 639px) {
+  [role="dialog"] .grid.grid-cols-2 {
+    grid-template-columns: 1fr !important;
+  }
+  [role="dialog"] input,
+  [role="dialog"] select,
+  [role="dialog"] textarea {
+    font-size: 16px !important;
+  }
+  [role="dialog"] {
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+  }
+}
