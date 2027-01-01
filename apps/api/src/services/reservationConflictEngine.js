@@ -115,15 +115,15 @@ export async function validateTruckReservationAvailability(truckNumber, startTim
       }
     }
 
-    // 3. Check for overlapping active trips
+    // 3. Check for overlapping active trips (exclude Cancelled, Completed, Delivered)
     const trips = await pb.collection('trip_logs').getFullList({
-      filter: `truck_number = "${truckNumber}" && trip_status != "Cancelled"`,
+      filter: `truck_number = "${truckNumber}" && trip_status != "Cancelled" && trip_status != "Completed" && trip_status != "Delivered"`,
       sort: '-date',
       $autoCancel: false
     }).catch(() => []);
 
     for (const trip of trips) {
-      if (trip.trip_status === 'Completed') continue;
+      if (['Completed', 'Delivered', 'Cancelled'].includes(trip.trip_status)) continue;
       const tripDate = trip.date;
       const tripEnd = trip.delivered_time || trip.delivery_eta || trip.date;
       if (intervalsOverlap(requestedStart, requestedEnd, tripDate, tripEnd)) {

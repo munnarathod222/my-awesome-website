@@ -377,8 +377,18 @@
   function findHeaderSlot() {
     var hdr = document.querySelector('header');
     if (!hdr) return null;
-    var directRight = hdr.querySelector(':scope > div > div:last-child, :scope > div:last-child');
-    if (directRight && directRight.tagName === 'DIV') return directRight;
+    // Find the rightmost utility/profile flex cluster (holds Notification Bell, Profile Avatar, Logout)
+    var children = Array.prototype.slice.call(hdr.querySelectorAll('div')).filter(function (el) {
+      if (el.id === 'jbc-hdr-tools-wrap') return false;
+      var style = window.getComputedStyle(el);
+      if (style.display !== 'flex' && style.display !== 'inline-flex') return false;
+      var rect = el.getBoundingClientRect();
+      return rect.width > 120 && rect.left > (window.innerWidth * 0.45) && el.querySelector('button');
+    });
+    if (children.length > 0) {
+      children.sort(function (a, b) { return b.getBoundingClientRect().right - a.getBoundingClientRect().right; });
+      return children[0];
+    }
     return hdr;
   }
 

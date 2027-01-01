@@ -182,34 +182,55 @@ router.get('/list', async (req, res) => {
         $autoCancel: false
       }).catch(() => []);
 
-      // Derive from recent trip_logs if truck_reservations is initially empty
-      if (list.length === 0) {
-        const tripsRes = await pb.collection('trip_logs').getList(1, 50, {
-          sort: '-created',
-          fields: 'id,invoice_number,trip_status,truck_number,client_name,origin,destination,route,date,revenue,actual_weight',
+      // Real feed only: truck_reservations + truly Upcoming/Scheduled trip_logs (NEVER completed trips or fake phones!)
+      const [clientsList, scheduledTrips] = await Promise.all([
+        pb.collection('clients').getFullList({ $autoCancel: false }).catch(() => []),
+        pb.collection('trip_logs').getFullList({
+          filter: 'trip_status = "Upcoming" || trip_status = "Scheduled"',
+          sort: 'date,-created',
           $autoCancel: false
-        }).catch(() => ({ items: [] }));
-        const trips = tripsRes.items || [];
-
-        list = trips.map((t, idx) => ({
-          id: t.id,
-          booking_number: t.invoice_number || `JBC-RES-2026-${1000 + idx}`,
-          reservation_type: (t.trip_status === 'In Transit' || t.truck_number) ? 'Confirmed' : 'Booking Request',
-          status: t.trip_status === 'In Transit' ? 'Confirmed' : 'Pending',
-          customer_name: t.client_name || 'Enterprise Client',
-          customer_phone: '+91 98765 43210',
-          customer_email: 'operations@jaibhavanicargo.com',
-          origin: t.origin || (t.route ? t.route.split(' to ')[0] : 'Hyderabad Hub'),
-          destination: t.destination || (t.route ? t.route.split(' to ')[1] : 'Hubli Terminal'),
-          truck_number: t.truck_number || '',
-          vehicle_category: '32FT SXL',
-          loading_datetime: t.date || new Date().toISOString(),
-          final_agreed_freight: parseFloat(t.revenue || 28000),
-          indicative_freight: parseFloat(t.revenue || 28000),
-          cargo_weight_tons: parseFloat(t.actual_weight || 14.5),
-          created_by: 'Customer / Dispatch'
-        }));
+        }).catch(() => []),
+      ]);
+      const clientById = new Map();
+      const clientByName = new Map();
+      for (const c of (clientsList || [])) {
+        if (c.id) clientById.set(String(c.id), c);
+        if (c.client_name) clientByName.set(String(c.client_name).toLowerCase().trim(), c);
+        if (c.company_name) clientByName.set(String(c.company_name).toLowerCase().trim(), c);
       }
+      const linkedTripIds = new Set((list || []).map(r => String(r.linked_trip_id || '')).filter(Boolean));
+      const splitRoute = (raw, o, d) => {
+        const parts = String(raw || '').split(/\s*(?:->|➔|→|\bto\b)\s*/i).map(s => s.trim()).filter(Boolean);
+        return { origin: o || parts[0] || '', destination: d || (parts.length > 1 ? parts[parts.length - 1] : '') };
+      };
+      const mappedTrips = (scheduledTrips || [])
+        .filter(t => !linkedTripIds.has(String(t.id)))
+        .map(t => {
+          const cli = clientById.get(String(t.client_id || '')) || clientByName.get(String(t.client_name || '').toLowerCase().trim());
+          const rParsed = splitRoute(t.route, t.origin_location_name || t.origin, t.destination_location_name || t.destination);
+          return {
+            id: t.id,
+            source: 'trip_log',
+            linked_trip_id: t.id,
+            booking_number: t.trip_id || t.lr_number || t.id,
+            reservation_type: t.truck_number ? 'Confirmed' : 'Scheduled',
+            status: 'Confirmed',
+            customer_id: t.client_id || '',
+            customer_name: t.client_name || cli?.client_name || cli?.company_name || 'Unassigned Client',
+            customer_phone: cli?.phone || cli?.mobile || '',
+            origin: rParsed.origin || '-',
+            destination: rParsed.destination || '-',
+            truck_number: t.truck_number || '',
+            driver_name: t.driver_name || '',
+            vehicle_category: t.vehicle_type || '',
+            loading_datetime: t.pickup_time || t.date || '',
+            final_agreed_freight: parseFloat(t.revenue || 0) || 0,
+            indicative_freight: parseFloat(t.revenue || 0) || 0,
+            cargo_weight_tons: parseFloat(t.actual_weight || 0) || 0,
+            created_by: 'Trip Logs'
+          };
+        });
+      list = [...(list || []).map(r => ({ ...r, source: 'reservation' })), ...mappedTrips];
       return list;
     });
 
@@ -411,13 +432,22 @@ router.post('/reject/:id', async (req, res) => {
  */
 router.get('/blocks', async (req, res) => {
   try {
-    const blocks = await pb.collection('truck_availability_blocks').getFullList({
-      sort: '-start_time',
-      $autoCancel: false
-    });
+    let blocks = [];
+    try {
+      blocks = await pb.collection('truck_availability_blocks').getFullList({
+        sort: '-start_time',
+        $autoCancel: false
+      });
+    } catch (sortErr) {
+      logger.warn(`[Reservations/Blocks] sort fallback: ${sortErr.message}`);
+      blocks = await pb.collection('truck_availability_blocks').getFullList({
+        $autoCancel: false
+      }).catch(() => []);
+    }
     return res.status(200).json({ success: true, count: blocks.length, blocks });
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    logger.warn(`[Reservations/Blocks] notice: ${err.message}`);
+    return res.status(200).json({ success: true, count: 0, blocks: [] });
   }
 });
 
@@ -1304,7 +1334,7 @@ router.get('/seat-matrix', async (req, res) => {
       pb.collection('trip_logs').getList(1, 300, { sort: '-date,-created', $autoCancel: false }).then(r => r.items).catch(() => []),
       pb.collection('truck_reservations').getFullList({ filter: 'status != "Cancelled" && status != "Rejected"', sort: '-loading_datetime', $autoCancel: false }).catch(() => []),
       pb.collection('truck_availability_blocks').getFullList({ sort: '-start_time', $autoCancel: false }).catch(() => []),
-      pb.collection('truck_subscriptions').getFullList({ $autoCancel: false }).catch(() => []),
+      pb.collection('dedicated_subscriptions').getFullList({ $autoCancel: false }).catch(() => []),
       pb.collection('workshop_job_cards').getFullList({ $autoCancel: false }).catch(() => []),
       pb.collection('truck_documents').getFullList({ $autoCancel: false }).catch(() => []),
       pb.collection('clients').getFullList({ sort: 'client_name', $autoCancel: false }).catch(() => []),
@@ -1503,6 +1533,12 @@ router.post('/accept-and-create-trip/:id', async (req, res) => {
     const { id } = req.params;
     const { truck_number = '', driver_name = '', agreed_freight, approved_by = 'Dispatcher' } = req.body || {};
     const existing = await pb.collection('truck_reservations').getOne(id, { $autoCancel: false });
+    if (existing.linked_trip_id) {
+      const alreadyTrip = await pb.collection('trip_logs').getOne(existing.linked_trip_id, { $autoCancel: false }).catch(() => null);
+      if (alreadyTrip) {
+        return res.status(200).json({ success: true, alreadyCreated: true, trip: alreadyTrip, reservation: existing });
+      }
+    }
 
     const recentTrips = await pb.collection('trip_logs').getList(1, 50, { sort: '-created', fields: 'trip_id', $autoCancel: false }).catch(() => ({ items: [] }));
     let maxNum = 0;

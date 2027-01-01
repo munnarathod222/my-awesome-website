@@ -101,14 +101,23 @@ export async function calculateTruckForecast(truck, targetDateTime = null, optio
       }
     }
 
-    // 5. Evaluate active trip
-    const activeTrip = trips.find(t => 
-      t.trip_status === 'In Transit' ||
-      t.trip_status === 'Dispatched' ||
-      t.trip_status === 'Loading' ||
-      t.trip_status === 'Arrived at Dock' ||
-      (t.trip_status === 'Created' && !t.delivered_time)
-    ) || trips[0];
+    // 5. Evaluate active trip (unified with Seat Matrix active states)
+    const ACTIVE_STATUSES = ['In Transit', 'Dispatched', 'Loading', 'Arrived at Dock', 'Arrived at Delivery Location', 'At Destination', 'Unloading', 'Created', 'Upcoming', 'Scheduled'];
+    const DONE_STATUSES = ['Completed', 'Delivered', 'Cancelled'];
+    const activeTrip = trips.find(t =>
+      !DONE_STATUSES.includes(t.trip_status) && (ACTIVE_STATUSES.includes(t.trip_status) || !t.delivered_time)
+    ) || null;
+    const latestTrip = activeTrip || trips[0] || null;
+    const parseRoute = (tr) => {
+      const raw = String(tr?.route || '');
+      const parts = raw ? raw.split(/\s*(?:->|➔|→|\bto\b)\s*/i).map(s => s.trim()).filter(Boolean) : [];
+      return {
+        origin: tr?.origin_location_name || tr?.origin || parts[0] || '',
+        destination: tr?.destination_location_name || tr?.destination || (parts.length > 1 ? parts[parts.length - 1] : ''),
+      };
+    };
+    const lastParsed = parseRoute(latestTrip);
+    const lastKnownHub = truck.current_location || lastParsed.destination || 'Hyderabad Hub';
 
     let status = 'Available';
     let currentLocation = 'Hyderabad Hub (Primary Depot)';
@@ -134,44 +143,45 @@ export async function calculateTruckForecast(truck, targetDateTime = null, optio
       predictedLocation = currentLocation;
       confidence = 90;
       dataSources.push('truck_documents');
-    } else if (activeTrip && activeTrip.trip_status !== 'Completed') {
+    } else if (activeTrip && !DONE_STATUSES.includes(activeTrip.trip_status)) {
       dataSources.push('trip_logs');
-      const origin = activeTrip.route ? activeTrip.route.split(' to ')[0] : (activeTrip.origin || 'Hyderabad');
-      const destination = activeTrip.route ? activeTrip.route.split(' to ')[1] : (activeTrip.destination || 'Hubli');
+      const parsed = parseRoute(activeTrip);
+      const origin = parsed.origin || lastKnownHub;
+      const destination = parsed.destination || lastKnownHub;
       expectedDestination = destination;
 
       const kms = parseFloat(activeTrip.kms) || 450;
       const transitHours = kms / AVERAGE_SPEED_KMH;
-      const tripStartTime = toEpoch(activeTrip.dispatched_time || activeTrip.date) || now;
+      const tripStartTime = toEpoch(activeTrip.dispatched_time || activeTrip.pickup_time || activeTrip.date) || now;
 
       const arrivalEpoch = tripStartTime + (transitHours * 3600 * 1000);
       const unloadingEpoch = arrivalEpoch + (DEFAULT_UNLOADING_HOURS * 3600 * 1000);
       const nextDepartureEpoch = unloadingEpoch + (MANDATORY_DRIVER_REST_INTERVAL_HOURS * 3600 * 1000);
 
-      estimatedArrival = new Date(arrivalEpoch).toISOString();
+      estimatedArrival = activeTrip.delivery_eta || new Date(arrivalEpoch).toISOString();
       expectedUnloadingCompleted = new Date(unloadingEpoch).toISOString();
       earliestNextDeparture = new Date(nextDepartureEpoch).toISOString();
 
-      if (now < tripStartTime) {
+      if (activeTrip.trip_status === 'Upcoming' || activeTrip.trip_status === 'Scheduled') {
+        status = 'Booked';
+        currentLocation = origin;
+        predictedLocation = destination || origin;
+        confidence = 92;
+      } else if (activeTrip.trip_status === 'Arrived at Dock' || activeTrip.trip_status === 'Arrived at Delivery Location' || activeTrip.trip_status === 'At Destination' || activeTrip.trip_status === 'Unloading') {
+        status = 'Unloading';
+        currentLocation = `${destination} (At Dock)`;
+        predictedLocation = destination;
+        confidence = 95;
+      } else if (activeTrip.trip_status === 'Loading' || now < tripStartTime) {
         status = 'Loading';
         currentLocation = origin;
         predictedLocation = origin;
         confidence = 88;
-      } else if (now < arrivalEpoch) {
+      } else {
         status = 'In Transit';
         currentLocation = `En route (${origin} → ${destination})`;
         predictedLocation = destination;
-        confidence = 82;
-      } else if (now < unloadingEpoch) {
-        status = 'Unloading';
-        currentLocation = `${destination} (Dock Unloading)`;
-        predictedLocation = destination;
-        confidence = 85;
-      } else {
-        status = 'Expected Available';
-        currentLocation = destination;
-        predictedLocation = destination;
-        confidence = 80;
+        confidence = 86;
       }
 
       if (activeTrip.gps_tracking_link) {
@@ -180,8 +190,8 @@ export async function calculateTruckForecast(truck, targetDateTime = null, optio
       }
     } else {
       status = 'Available';
-      currentLocation = activeTrip && activeTrip.destination ? activeTrip.destination : 'Hyderabad Hub';
-      predictedLocation = currentLocation;
+      currentLocation = lastKnownHub;
+      predictedLocation = lastKnownHub;
       earliestNextDeparture = new Date(now).toISOString();
       confidence = 90;
     }

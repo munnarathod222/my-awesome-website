@@ -5090,22 +5090,17 @@ function FleetCalendarPage() {
   const categories = ["All", ...new Set(timelineData.map((t2) => t2.vehicle_category).filter(Boolean))];
   const handleOpenReserve = (truck, dateObj) => {
     const dateStr = dateObj ? dateObj.dateString : (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
-    const defaultTime = `${dateStr}T09:00`;
-    setReserveForm({
-      truck_number: truck.truck_number,
-      vehicle_category: truck.vehicle_category || "32FT SXL",
-      customer_name: currentUser?.name || currentUser?.full_name || "",
-      customer_phone: currentUser?.phone || "",
-      customer_email: currentUser?.email || "",
-      origin: truck.predicted_location || truck.current_location || "Hyderabad Hub",
-      destination: "",
-      loading_datetime: defaultTime,
-      reservation_type: "Confirmed",
-      indicative_freight: "32000",
-      cargo_weight_tons: String(truck.capacity_tons || 14.5),
-      notes: ""
+    const qs = new URLSearchParams({
+      createTrip: "1",
+      mode: "reserve",
+      truckNumber: truck.truck_number || "",
+      driverName: truck.assigned_driver || truck.driver_name || "",
+      originName: truck.current_location || truck.predicted_location || "",
+      date: dateStr,
+      pickupTime: dateStr + "T09:00",
+      tripStatus: "Upcoming"
     });
-    setIsReserveModalOpen(true);
+    window.location.href = "/trip-logs?" + qs.toString();
   };
   const handleCreateReservation = async (e2) => {
     e2.preventDefault();
@@ -5327,7 +5322,7 @@ function FleetCalendarPage() {
       key: idx,
       className: `p-3 rounded-2xl border ${item.bg} flex items-center justify-between transition-all shadow-sm`
     },
-    /* @__PURE__ */ react_shim_default.createElement("div", null, /* @__PURE__ */ react_shim_default.createElement("p", { className: "text-[11px] font-bold text-slate-400" }, item.label), /* @__PURE__ */ react_shim_default.createElement("p", { className: `text-xl font-black ${item.color} tracking-tight` }, item.count, " Trucks")),
+    /* @__PURE__ */ react_shim_default.createElement("div", null, /* @__PURE__ */ react_shim_default.createElement("p", { className: "text-[11px] font-bold text-slate-400" }, item.label), /* @__PURE__ */ react_shim_default.createElement("p", { className: `text-xl font-black ${item.color} tracking-tight` }, item.count, item.count === 1 ? " Truck" : " Trucks")),
     /* @__PURE__ */ react_shim_default.createElement("div", { className: `w-3 h-3 rounded-full ${item.dot} shadow-sm` })
   ))), /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/90 p-3 rounded-2xl border border-slate-800" }, /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex flex-wrap items-center gap-2 flex-1" }, /* @__PURE__ */ react_shim_default.createElement("div", { className: "relative flex-1 min-w-[220px]" }, /* @__PURE__ */ react_shim_default.createElement(Search, { className: "w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" }), /* @__PURE__ */ react_shim_default.createElement(
     Input,
@@ -5352,7 +5347,7 @@ function FleetCalendarPage() {
       className: "p-3.5 border-r border-slate-800 flex items-center justify-between uppercase tracking-wider text-[11px] text-slate-400 font-black bg-slate-900/95"
     },
     /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ react_shim_default.createElement(Truck, { className: "w-4 h-4 text-emerald-400" }), /* @__PURE__ */ react_shim_default.createElement("span", null, "Fleet Resource & Hub")),
-    /* @__PURE__ */ react_shim_default.createElement("span", { className: "text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-300" }, filteredTimeline.length, " Trucks")
+    /* @__PURE__ */ react_shim_default.createElement("span", { className: "text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-300" }, filteredTimeline.length, filteredTimeline.length === 1 ? " Truck" : " Trucks")
   ), /* @__PURE__ */ react_shim_default.createElement(
     "div",
     {
@@ -6063,7 +6058,7 @@ function BookingManagementPage() {
       onChange: (e2) => setSearchTerm(e2.target.value),
       className: "bg-slate-950 border-slate-800 text-xs h-9 text-white placeholder:text-slate-500 max-w-xs"
     }
-  )), /* @__PURE__ */ react_shim_default.createElement(Card, { className: "bg-slate-950 border-slate-800 overflow-hidden shadow-2xl" }, /* @__PURE__ */ react_shim_default.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ react_shim_default.createElement("table", { className: "w-full text-left text-xs" }, /* @__PURE__ */ react_shim_default.createElement("thead", { className: "bg-slate-900 text-slate-400 font-bold uppercase text-[11px] border-b border-slate-800" }, /* @__PURE__ */ react_shim_default.createElement("tr", null, /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Booking Ref"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Customer Details"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Allocated Truck"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Corridor Route"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Loading Date & SLA"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Freight (\u20B9)"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Booking Type"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4 text-right" }, "Actions"))), /* @__PURE__ */ react_shim_default.createElement("tbody", { className: "divide-y divide-slate-850" }, loading ? /* @__PURE__ */ react_shim_default.createElement("tr", null, /* @__PURE__ */ react_shim_default.createElement("td", { colSpan: "8", className: "py-12 text-center text-slate-500" }, /* @__PURE__ */ react_shim_default.createElement(RefreshCw, { className: "w-5 h-5 animate-spin mx-auto mb-2 text-violet-400" }), "Loading reservations registry...")) : filteredReservations.length === 0 ? /* @__PURE__ */ react_shim_default.createElement("tr", null, /* @__PURE__ */ react_shim_default.createElement("td", { colSpan: "8", className: "py-12 text-center text-slate-500" }, "No reservations found in this view.")) : filteredReservations.map((res) => /* @__PURE__ */ react_shim_default.createElement("tr", { key: res.id || res.booking_number, className: "hover:bg-slate-900/60 transition-colors" }, /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 font-black text-white" }, res.booking_number), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4" }, /* @__PURE__ */ react_shim_default.createElement("p", { className: "font-bold text-white" }, res.customer_name), /* @__PURE__ */ react_shim_default.createElement("p", { className: "text-[11px] text-slate-400" }, res.customer_phone)), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4" }, res.truck_number ? /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex items-center gap-1.5 font-bold text-emerald-400" }, /* @__PURE__ */ react_shim_default.createElement(CircleCheck, { className: "w-3.5 h-3.5 text-emerald-400" }), res.truck_number) : /* @__PURE__ */ react_shim_default.createElement("span", { className: "text-amber-400 font-semibold italic" }, "Unallocated")), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 font-medium text-slate-300" }, res.origin, " \u2192 ", res.destination), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 text-slate-400" }, new Date(res.loading_datetime).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 font-extrabold text-white" }, "\u20B9", (res.final_agreed_freight || res.indicative_freight || 0).toLocaleString("en-IN")), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4" }, /* @__PURE__ */ react_shim_default.createElement(Badge, { className: res.status === "Confirmed" ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : res.status === "Pending" ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : "bg-rose-500/20 text-rose-400 border-rose-500/30" }, res.status)), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 text-right" }, res.status === "Pending" || !res.truck_number ? /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex items-center justify-end gap-1.5" }, /* @__PURE__ */ react_shim_default.createElement(
+  )), /* @__PURE__ */ react_shim_default.createElement(Card, { className: "bg-slate-950 border-slate-800 overflow-hidden shadow-2xl" }, /* @__PURE__ */ react_shim_default.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ react_shim_default.createElement("table", { className: "w-full text-left text-xs" }, /* @__PURE__ */ react_shim_default.createElement("thead", { className: "bg-slate-900 text-slate-400 font-bold uppercase text-[11px] border-b border-slate-800" }, /* @__PURE__ */ react_shim_default.createElement("tr", null, /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Booking Ref"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Customer Details"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Allocated Truck"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Corridor Route"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Loading Date & SLA"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Freight (\u20B9)"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4" }, "Booking Type"), /* @__PURE__ */ react_shim_default.createElement("th", { className: "py-3.5 px-4 text-right" }, "Actions"))), /* @__PURE__ */ react_shim_default.createElement("tbody", { className: "divide-y divide-slate-850" }, loading ? /* @__PURE__ */ react_shim_default.createElement("tr", null, /* @__PURE__ */ react_shim_default.createElement("td", { colSpan: "8", className: "py-12 text-center text-slate-500" }, /* @__PURE__ */ react_shim_default.createElement(RefreshCw, { className: "w-5 h-5 animate-spin mx-auto mb-2 text-violet-400" }), "Loading reservations registry...")) : filteredReservations.length === 0 ? /* @__PURE__ */ react_shim_default.createElement("tr", null, /* @__PURE__ */ react_shim_default.createElement("td", { colSpan: "8", className: "py-12 text-center text-slate-500" }, react_shim_default.createElement("div",{className:"space-y-2"},react_shim_default.createElement("p",null,"No pending or upcoming reservations yet."),react_shim_default.createElement("button",{type:"button",onClick:()=>window.location.href="/trip-logs?createTrip=1&mode=reserve&tripStatus=Upcoming",className:"px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"},"+ Reserve a Truck (Open Trip Log)")))) : filteredReservations.map((res) => /* @__PURE__ */ react_shim_default.createElement("tr", { key: res.id || res.booking_number, className: "hover:bg-slate-900/60 transition-colors" }, /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 font-black text-white" }, res.booking_number), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4" }, /* @__PURE__ */ react_shim_default.createElement("p", { className: "font-bold text-white" }, res.customer_name), /* @__PURE__ */ react_shim_default.createElement("p", { className: "text-[11px] text-slate-400" }, res.customer_phone)), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4" }, res.truck_number ? /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex items-center gap-1.5 font-bold text-emerald-400" }, /* @__PURE__ */ react_shim_default.createElement(CircleCheck, { className: "w-3.5 h-3.5 text-emerald-400" }), res.truck_number) : /* @__PURE__ */ react_shim_default.createElement("span", { className: "text-amber-400 font-semibold italic" }, "Unallocated")), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 font-medium text-slate-300" }, res.origin, " \u2192 ", res.destination), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 text-slate-400" }, res.loading_datetime ? (/T00:00| 00:00|^\d{4}-\d{2}-\d{2}$/.test(String(res.loading_datetime)) ? new Date(String(res.loading_datetime).slice(0,10)+"T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : new Date(res.loading_datetime).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "-"), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 font-extrabold text-white" }, "\u20B9", (res.final_agreed_freight || res.indicative_freight || 0).toLocaleString("en-IN")), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4" }, /* @__PURE__ */ react_shim_default.createElement(Badge, { className: res.status === "Confirmed" ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : res.status === "Pending" ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : "bg-rose-500/20 text-rose-400 border-rose-500/30" }, res.status)), /* @__PURE__ */ react_shim_default.createElement("td", { className: "py-3.5 px-4 text-right" }, res.status === "Pending" || !res.truck_number ? /* @__PURE__ */ react_shim_default.createElement("div", { className: "flex items-center justify-end gap-1.5" }, /* @__PURE__ */ react_shim_default.createElement(
     Button,
     {
       size: "sm",
@@ -6078,7 +6073,7 @@ function BookingManagementPage() {
           if (!r2.ok || !d2.success) throw new Error(d2.error || "Failed");
           toast.success(`Accepted & Created ${d2.trip?.trip_id || "Trip"}!`);
           loadReservations();
-          if (d2.trip?.id) window.location.href = "/trip-logs?editTrip=" + encodeURIComponent(d2.trip.id);
+          if (d2.trip?.trip_id || d2.trip?.id) window.location.href = "/trip-logs?search=" + encodeURIComponent(d2.trip.trip_id || d2.trip.id);
         } catch (err) {
           toast.error(err.message || "Could not create trip");
         }
@@ -8394,12 +8389,13 @@ function SeatAllocationMatrixPage() {
       return startD && dayIso >= startD && dayIso <= (endD >= startD ? endD : startD);
     });
     if (activeTrip) {
+      const _isResvTrip = activeTrip.trip_status === "Upcoming" || activeTrip.trip_status === "Scheduled";
       return {
-        state: "Occupied",
+        state: _isResvTrip ? "Reserved" : "Occupied",
         kind: "trip",
         record: activeTrip,
-        badge: "🔴 Occupied",
-        cls: "bg-rose-500/15 border-rose-500/45 text-rose-300 hover:bg-rose-500/25",
+        badge: _isResvTrip ? "🟡 Reserved" : "🔴 Occupied",
+        cls: _isResvTrip ? "bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25" : "bg-rose-500/15 border-rose-500/45 text-rose-300 hover:bg-rose-500/25",
         titleText: activeTrip.trip_id || "Active Trip",
         detail: activeTrip.route || activeTrip.client_name || "In Transit"
       };
@@ -8511,19 +8507,18 @@ function SeatAllocationMatrixPage() {
   };
 
   const openAllocateDrawer = (truck, dayIso, cell, presetOrigin = "", presetDest = "") => {
-    setAllocDrawer({
-      truck,
-      startDate: dayIso,
-      endDate: dayIso,
-      origin: presetOrigin || cell?.predictedHub || truck.current_hub || "Hyderabad",
-      destination: presetDest || "",
-      clientId: "",
-      clientName: "",
-      clientPhone: "",
-      freight: "30000",
-      notes: "",
-      isPredicted: cell?.state === "Predicted"
+    const qs = new URLSearchParams({
+      createTrip: "1",
+      mode: "reserve",
+      truckNumber: truck.truck_number || "",
+      driverName: truck.assigned_driver && truck.assigned_driver !== "Unassigned" ? truck.assigned_driver : "",
+      originName: presetOrigin || cell?.predictedHub || truck.current_hub || "",
+      destinationName: presetDest || "",
+      date: dayIso,
+      pickupTime: dayIso + "T09:00",
+      tripStatus: "Upcoming"
     });
+    window.location.href = "/trip-logs?" + qs.toString();
   };
 
   const openDetailsDrawer = (truck, dayIso, cell) => {
@@ -8746,8 +8741,8 @@ function SeatAllocationMatrixPage() {
       el("table", { className: "w-full text-left text-xs border-collapse" },
         el("thead", { className: "bg-slate-950/90 text-slate-400 border-b border-slate-800" },
           el("tr", null,
-            el("th", { className: "py-3 px-4 font-bold sticky left-0 bg-slate-950 z-10 min-w-[210px]" }, "Truck / Driver / Hub"),
-            days.map(d => el("th", { key: d.iso, className: "py-3 px-3 font-bold text-center min-w-[140px] " + (d.isToday ? "text-emerald-400 bg-emerald-500/10" : "") }, d.label + (d.isToday ? " • TODAY" : "")))
+            el("th", { className: "py-2.5 px-3 font-bold sticky left-0 bg-slate-950 z-10 min-w-[190px] w-[190px]" }, "Truck / Driver / Hub"),
+            days.map(d => el("th", { key: d.iso, className: "py-2.5 px-1.5 font-bold text-center min-w-[106px] text-[11px] " + (d.isToday ? "text-emerald-400 bg-emerald-500/10" : "") }, d.label + (d.isToday ? " • TODAY" : "")))
           )
         ),
         el("tbody", { className: "divide-y divide-slate-800/70" },
@@ -8757,13 +8752,13 @@ function SeatAllocationMatrixPage() {
             return el("tr", { key: trk.id, className: isBest ? "bg-indigo-950/40 ring-1 ring-inset ring-amber-400/50" : "hover:bg-slate-900/40" },
               el("td", { className: "py-3 px-4 sticky left-0 z-10 border-r border-slate-800/60 " + (isBest ? "bg-indigo-950/95" : "bg-slate-900/95") },
                 el("div", { className: "flex items-center justify-between gap-1.5" },
-                  el("span", { className: "font-mono font-extrabold text-white" }, trk.truck_number),
+                  el("span", { className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-950 font-mono font-black text-[10.5px] text-slate-950 whitespace-nowrap", style: { background: "linear-gradient(180deg,#ffd400,#ffc107)" } }, el("span", { className: "text-[7px] font-black text-blue-900 border-r border-slate-900/30 pr-1" }, "IND"), trk.truck_number),
                   isBest && el("span", { className: "px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black" }, "★ BEST")
                 ),
                 el("div", { className: "text-[10px] text-slate-300 font-semibold mt-0.5" }, (trk.body_spec || trk.truck_size || "32FT SXL") + " • 👤 " + (trk.assigned_driver || trk.driver_name || "Unassigned")),
                 el("div", { className: "flex items-center justify-between gap-1 mt-1 text-[10px]" },
                   el("span", { className: "text-cyan-300 truncate" }, "📍 " + (trk.current_hub || "Hyderabad Hub")),
-                  el("span", { className: "px-1.5 py-0.2 rounded font-bold " + (docs.expired > 0 ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/15 text-emerald-300") }, docs.expired > 0 ? `${docs.expired} Exp` : `${docs.compliance_pct}% Docs`)
+                  el("span", { className: "px-1.5 py-0.5 rounded font-bold whitespace-nowrap shrink-0 " + (docs.expired > 0 ? "bg-rose-500/20 text-rose-300" : (docs.total === 0 ? "bg-slate-800 text-slate-400" : "bg-emerald-500/15 text-emerald-300")) }, docs.expired > 0 ? `${docs.expired} Exp` : (docs.total === 0 ? "No Docs" : `${docs.compliance_pct}% Docs`))
                 )
               ),
               days.map(d => {
@@ -8776,8 +8771,8 @@ function SeatAllocationMatrixPage() {
                     title: cell.titleText + " — " + cell.detail
                   },
                     el("div", { className: "truncate" }, cell.badge),
-                    el("div", { className: "text-[10px] font-semibold text-white/90 truncate max-w-[125px] mx-auto mt-0.5" }, cell.titleText),
-                    el("div", { className: "text-[9px] font-normal opacity-80 truncate max-w-[125px] mx-auto" }, cell.detail)
+                    el("div", { className: "text-[10px] font-semibold text-white/90 truncate max-w-[102px] mx-auto mt-0.5" }, cell.titleText),
+                    el("div", { className: "text-[9px] font-normal opacity-80 truncate max-w-[102px] mx-auto" }, cell.detail)
                   )
                 );
               })
