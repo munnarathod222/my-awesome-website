@@ -1233,7 +1233,7 @@ function LorryReceiptsPodHubPage() {
       if (data.expenseError) {
         toast.warning("Shiprocket AWB " + booked.awb_code + " booked, but expense log failed: " + data.expenseError);
       } else if (data.expenseId) {
-        toast.success("Shiprocket AWB " + booked.awb_code + " booked & courier charge logged to Expenses!");
+        toast.success("Shiprocket AWB " + booked.awb_code + " booked & Rs." + (data.actualCharge || (selectedRate ? selectedRate.rate : 0)) + (data.expenseAlreadyExists ? " (already in Expenses)!" : " logged to Expenses!"));
       } else {
         toast.success("Shiprocket AWB " + booked.awb_code + " booked via " + booked.courier_name + "!");
       }
@@ -1277,7 +1277,8 @@ function LorryReceiptsPodHubPage() {
         const map = {};
         for (const exp of (data.expenses || [])) {
           if (exp.trip_id) map["trip:" + exp.trip_id] = exp;
-          if (exp.awb) map["awb:" + exp.awb] = exp;
+          if (exp.trip_code) map["code:" + String(exp.trip_code).toUpperCase()] = exp;
+          if (exp.awb) map["awb:" + String(exp.awb).toLowerCase()] = exp;
         }
         setSrExpenseMap(map);
       }
@@ -1302,8 +1303,9 @@ function LorryReceiptsPodHubPage() {
 
   const getExpenseForTrip = (trip) => {
     if (!trip) return null;
-    const awb = String(trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || "").trim();
-    return srExpenseMap["trip:" + trip.id] || (awb ? srExpenseMap["awb:" + awb] : null) || null;
+    const awb = String(trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || "").trim().toLowerCase();
+    const code = String(trip.trip_id || "").trim().toUpperCase();
+    return srExpenseMap["trip:" + trip.id] || (awb ? srExpenseMap["awb:" + awb] : null) || (code ? srExpenseMap["code:" + code] : null) || null;
   };
 
   const classifyShiprocketStatus = (trip) => {
@@ -1402,7 +1404,7 @@ function LorryReceiptsPodHubPage() {
           amount: amt,
           courierName: trip.shiprocket_courier_name || trip.pod_courier_partner || "Shiprocket",
           awbCode: trip.shiprocket_awb || trip.pod_courier_awb || trip.hpod_tracking_number || "",
-          paymentMode: trip.shiprocket_awb ? "Shiprocket Wallet" : "Cash / UPI",
+          paymentMode: trip.shiprocket_awb ? "Shiprocket Wallet" : "UPI",
           date: trip.pod_courier_date || new Date().toISOString().split("T")[0]
         })
       });
@@ -2243,7 +2245,25 @@ function LorryReceiptsPodHubPage() {
           type: "button",
           onClick: () => setSrHubFilter(f.id),
           className: "px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer " + (srHubFilter === f.id ? "bg-emerald-600 text-white shadow" : "bg-slate-900 border border-slate-800 text-slate-400 hover:text-white")
-        }, f.label))
+        }, f.label)), (srHubFilter === "missing_expense" && missingExpenseCount > 0 && /* @__PURE__ */ React.createElement("button", {
+        type: "button",
+        onClick: async () => {
+          const candidates = srTripsAll.filter(t => !getExpenseForTrip(t) && Number(srExpenseAmounts[t.id] !== undefined ? srExpenseAmounts[t.id] : extractChargeFromNotes(t.pod_courier_notes)) > 0);
+          if (candidates.length === 0) { toast.info("No missing shipments have a saved Charge in notes yet — enter Rs. Amt on rows to log."); return; }
+          let ok = 0, fail = 0;
+          for (const t of candidates) {
+            const amt = Number(srExpenseAmounts[t.id] !== undefined ? srExpenseAmounts[t.id] : extractChargeFromNotes(t.pod_courier_notes));
+            try {
+              const r = await fetch("/api/pod-courier/log-expense", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tripId: t.id, amount: amt, courierName: t.shiprocket_courier_name || t.pod_courier_partner || "Shiprocket", awbCode: t.shiprocket_awb || t.pod_courier_awb || "", paymentMode: t.shiprocket_awb ? "Shiprocket Wallet" : "UPI", date: t.pod_courier_date || new Date().toISOString().split("T")[0] }) });
+              const d = await r.json();
+              if (r.ok && d.success) ok++; else fail++;
+            } catch (_) { fail++; }
+          }
+          await fetchPodExpenseStatus();
+          toast.success("Auto-logged " + ok + " missing POD courier expense(s)" + (fail ? " (" + fail + " failed)" : "") + "!");
+        },
+        className: "px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-200 hover:bg-amber-500/30 cursor-pointer"
+      }, "⚡ Auto-Log Missing"))
       ),
       /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row items-stretch sm:items-center gap-2" },
         /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 sm:w-64" },

@@ -358,12 +358,22 @@ export async function bookPodShipment({
     logger.warn(`[Shiprocket] Label generation notice for shipment ${shipmentId}: ${err.message}`);
   }
 
+  const freightCharge = Number(
+    awbData.freight_charge ||
+    awbData.rate ||
+    awbData.total_charges ||
+    awbData.applied_weight_amount ||
+    0
+  ) || 0;
+
   return {
     order_id: srOrderId,
     shipment_id: shipmentId,
     awb_code: awbCode,
     courier_name: courierName,
     courier_company_id: assignedCourierId,
+    freight_charge: freightCharge,
+    rate: freightCharge,
     label_url: labelUrl,
     pickup_scheduled: pickupScheduled,
     pickup_warning: pickupWarning,

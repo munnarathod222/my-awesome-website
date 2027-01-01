@@ -3260,6 +3260,10 @@ const runPocketBase = async () => {
       logger.info("Migrating: Adding column 'employee_id' to 'expenses' table...");
       db.prepare("ALTER TABLE expenses ADD COLUMN employee_id TEXT DEFAULT ''").run();
     }
+    if (!expCols.includes('trip_id')) {
+      logger.info("Migrating: Adding column 'trip_id' to 'expenses' table...");
+      db.prepare("ALTER TABLE expenses ADD COLUMN trip_id TEXT DEFAULT ''").run();
+    }
 
     const expRecord = db.prepare("SELECT * FROM _collections WHERE name='expenses'").get();
     if (expRecord) {
@@ -3286,13 +3290,36 @@ const runPocketBase = async () => {
       }
       const subF = fields.find(f => f.name === 'subcategory');
       if (subF && Array.isArray(subF.values)) {
-        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'Courier / POD']) {
+        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'Courier / POD', 'Fuel Surcharge']) {
           if (!subF.values.includes(sv)) { subF.values.push(sv); expChanged = true; }
         }
       }
       const catF = fields.find(f => f.name === 'category');
       if (catF && Array.isArray(catF.values)) {
         if (!catF.values.includes('Trip Operational')) { catF.values.push('Trip Operational'); expChanged = true; }
+      }
+      const pmF = fields.find(f => f.name === 'payment_method');
+      if (pmF && Array.isArray(pmF.values)) {
+        if (!pmF.values.includes('Shiprocket Wallet')) { pmF.values.push('Shiprocket Wallet'); expChanged = true; }
+      }
+      if (!fields.some(f => f.name === 'trip_id')) {
+        logger.info("Migrating: Appending 'trip_id' text field to PocketBase 'expenses' schema...");
+        fields.push({
+          autogeneratePattern: "",
+          help: "Linked trip_logs record ID (e.g. POD Courier auto-expense)",
+          hidden: false,
+          id: "txt_expense_trip_id",
+          max: 0,
+          min: 0,
+          name: "trip_id",
+          pattern: "",
+          presentable: false,
+          primaryKey: false,
+          required: false,
+          system: false,
+          type: "text"
+        });
+        expChanged = true;
       }
       if (expChanged) {
         db.prepare("UPDATE _collections SET fields = ? WHERE id = ?").run(JSON.stringify(fields), expRecord.id);

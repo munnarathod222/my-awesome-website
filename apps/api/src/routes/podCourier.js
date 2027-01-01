@@ -2,6 +2,7 @@ import express from 'express';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import pb from '../utils/pocketbaseClient.js';
 import logger from '../utils/logger.js';
+import { invalidateTtlPrefix } from '../utils/ttlCache.js';
 import {
   getShiprocketConfig,
   getPickupLocations,
@@ -16,6 +17,24 @@ import {
 
 const router = express.Router();
 
+function parsePodExpenseMeta(exp) {
+  const notes = String(exp?.notes || '');
+  const desc = String(exp?.description || '');
+  let meta = {};
+  const mm = notes.match(/<!--\s*META_JSON:(\{[\s\S]*?\})\s*-->/i);
+  if (mm) {
+    try { meta = JSON.parse(mm[1]); } catch (_) {}
+  }
+  const awbMatch = `${desc} ${notes}`.match(/AWB[:\s#-]+([A-Za-z0-9_-]{6,})/i);
+  const codeMatch = `${desc} ${notes}`.match(/\b(TRIP-\d+)\b/i);
+  return {
+    trip_id: String(exp?.trip_id || meta.trip_id || '').trim(),
+    trip_code: String(meta.trip_code || (codeMatch ? codeMatch[1].toUpperCase() : '')).trim(),
+    awb: String(meta.awb || (awbMatch ? awbMatch[1] : '')).trim(),
+    source: String(meta.source || '').trim(),
+  };
+}
+
 async function createPodCourierExpense({
   trip,
   tripCount = 1,
@@ -26,53 +45,118 @@ async function createPodCourierExpense({
   notes = '',
   dateStr = ''
 }) {
-  const amt = Number(chargeAmt || 0);
+  const amt = Math.round((Number(chargeAmt) || 0) * 100) / 100;
   if (!trip || amt <= 0) {
     return { expenseRecord: null, alreadyExists: false, error: 'Valid trip and positive amount are required.' };
   }
   const cleanDate = (dateStr || new Date().toISOString().split('T')[0]).split('T')[0].split(' ')[0];
   const cleanAwb = String(awbCode || '').trim();
   const cleanCourier = String(courierName || 'Shiprocket').trim();
+  const tripCode = String(trip.trip_id || '').trim().toUpperCase();
 
   try {
-    const filterStr = cleanAwb
-      ? pb.filter('trip_id = {:tid} && subcategory = "Courier / POD" && description ~ {:awb}', {
-          tid: trip.id,
-          awb: cleanAwb
-        })
-      : pb.filter('trip_id = {:tid} && subcategory = "Courier / POD"', {
-          tid: trip.id
-        });
-
-    const existingExp = await pb.collection('expenses').getList(1, 1, {
-      filter: filterStr,
+    // Robust deduplication: check trip_id, AWB, and [TRIP-xxx] across both description and notes
+    const recentPod = await pb.collection('expenses').getFullList({
+      filter: 'subcategory = "Courier / POD" || description ~ "POD Courier" || description ~ "courier pod" || notes ~ "pod_courier_auto"',
+      sort: '-created',
       $autoCancel: false
-    }).catch(() => ({ items: [] }));
+    }).catch(() => []);
 
-    if (existingExp.items && existingExp.items.length > 0) {
-      return { expenseRecord: existingExp.items[0], alreadyExists: true, error: null };
+    const dup = (recentPod || []).find((r) => {
+      const m = parsePodExpenseMeta(r);
+      if (cleanAwb && m.awb && m.awb.toLowerCase() === cleanAwb.toLowerCase()) return true;
+      if (trip.id && m.trip_id && m.trip_id === trip.id) return true;
+      if (tripCode && m.trip_code && m.trip_code === tripCode && (!cleanAwb || !m.awb || m.awb.toLowerCase() === cleanAwb.toLowerCase())) return true;
+      return false;
+    });
+
+    if (dup) {
+      return { expenseRecord: dup, alreadyExists: true, error: null };
     }
 
-    const descParts = [
-      `POD Courier via ${cleanCourier}`,
-      cleanAwb ? `AWB: ${cleanAwb}` : '',
-      trip.trip_id ? `Trip: ${trip.trip_id}` : '',
+    const desc = [
+      `POD Courier (${cleanCourier})`,
+      cleanAwb ? `- AWB ${cleanAwb}` : '',
+      tripCode ? `[${tripCode}]` : '',
       tripCount > 1 ? `(${tripCount} trips)` : ''
-    ].filter(Boolean);
+    ].filter(Boolean).join(' ');
 
-    const expenseRecord = await pb.collection('expenses').create({
-      date: `${cleanDate} 12:00:00.000Z`,
-      category: 'Miscellaneous',
-      subcategory: 'Courier / POD',
-      amount: amt,
-      payment_method: paymentMode || 'Shiprocket Wallet',
-      description: descParts.join(' • '),
-      notes: notes ? String(notes).trim() : `Auto-logged POD courier charge${cleanAwb ? ` (AWB ${cleanAwb})` : ''}`,
-      trip_id: trip.id,
-      truck_id: trip.truck_id || '',
-      truck_number: trip.truck_number || '',
-      status: 'Approved'
-    }, { $autoCancel: false });
+    const metaObj = {
+      time: new Date().toTimeString().slice(0, 5),
+      payment_status: 'Approved',
+      source: 'pod_courier_auto',
+      trip_id: trip.id || '',
+      trip_code: tripCode,
+      awb: cleanAwb,
+      courier: cleanCourier,
+      payment_mode_label: paymentMode || 'Shiprocket Wallet',
+    };
+    const userNote = notes ? String(notes).trim() : `Auto-logged POD courier charge${cleanAwb ? ` (AWB ${cleanAwb})` : ''}`;
+    const fullNotes = `${userNote}\n<!-- META_JSON:${JSON.stringify(metaObj)} -->`;
+
+    // Use live valid PocketBase enums first, then safe fallback chain so booking NEVER silently drops expense!
+    const safePm = ['Shiprocket Wallet', 'UPI', 'Cash', 'Bank Transfer', 'Credit Card', 'Cheque'].includes(paymentMode)
+      ? paymentMode
+      : (/wallet|upi|online/i.test(String(paymentMode || '')) ? 'UPI' : 'Cash');
+
+    const attempts = [
+      {
+        date: `${cleanDate} 12:00:00.000Z`,
+        category: 'Trip Operational',
+        subcategory: 'Courier / POD',
+        amount: amt,
+        payment_method: safePm,
+        description: desc,
+        notes: fullNotes,
+        trip_id: trip.id || '',
+        truck_id: trip.truck_id || '',
+        status: 'Approved'
+      },
+      {
+        date: `${cleanDate} 12:00:00.000Z`,
+        category: 'Trip Operational',
+        subcategory: 'Miscellaneous',
+        amount: amt,
+        payment_method: safePm === 'Shiprocket Wallet' ? 'UPI' : safePm,
+        description: desc,
+        notes: fullNotes,
+        truck_id: trip.truck_id || '',
+        status: 'Approved'
+      },
+      {
+        date: `${cleanDate} 12:00:00.000Z`,
+        category: 'Regular',
+        subcategory: 'Miscellaneous',
+        amount: amt,
+        payment_method: 'UPI',
+        description: desc,
+        notes: fullNotes,
+        truck_id: trip.truck_id || '',
+        status: 'Approved'
+      },
+    ];
+
+    let expenseRecord = null;
+    let lastErr = null;
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        expenseRecord = await pb.collection('expenses').create(attempts[i], { $autoCancel: false });
+        if (i > 0) logger.warn(`[POD Courier] Auto-expense saved via fallback #${i} for ${tripCode || trip.id} (AWB ${cleanAwb})`);
+        break;
+      } catch (aErr) {
+        lastErr = aErr;
+        logger.warn(`[POD Courier] Auto-expense attempt #${i} notice: ${aErr.message} ${aErr.data ? JSON.stringify(aErr.data) : ''}`);
+      }
+    }
+
+    if (!expenseRecord) {
+      return { expenseRecord: null, alreadyExists: false, error: lastErr?.message || 'Failed to create expense record.' };
+    }
+
+    try { invalidateTtlPrefix(''); } catch (_) {}
+    if (typeof global.invalidatePbReadCache === 'function') {
+      try { global.invalidatePbReadCache('expenses'); } catch (_) {}
+    }
 
     return { expenseRecord, alreadyExists: false, error: null };
   } catch (expErr) {
@@ -232,7 +316,7 @@ router.post('/book', async (req, res) => {
     const todayStr = new Date().toISOString().split('T')[0];
     const recipientLabel = String(recipient.attention_to || recipient.company_name || 'Client Billing Desk').trim();
 
-    const chargeAmt = Number(courierRate || 0);
+    const chargeAmt = Number(courierRate || 0) || Number(booked.freight_charge || booked.rate || 0);
     const noteBase = notes ? String(notes).trim() : '';
     const noteWithCharge = chargeAmt > 0 && !/Rs\.|₹|Charge:/i.test(noteBase)
       ? [noteBase, `Charge: Rs.${chargeAmt}`].filter(Boolean).join(' | ')
@@ -279,6 +363,8 @@ router.post('/book', async (req, res) => {
         notes: noteBase,
         dateStr: todayStr
       });
+    } else if (autoAddExpense && chargeAmt <= 0) {
+      logger.warn(`[POD Courier] Auto-expense skipped for ${primaryTrip.trip_id || primaryTrip.id} (AWB ${booked.awb_code}): courierRate & freight_charge are both 0.`);
     }
 
     return res.json({
@@ -287,7 +373,9 @@ router.post('/book', async (req, res) => {
       podPendingBalance,
       tripUpdate,
       updatedTripIds: updatedTrips,
+      actualCharge: chargeAmt,
       expenseId: expenseResult.expenseRecord?.id || null,
+      expenseAlreadyExists: expenseResult.alreadyExists || false,
       expenseError: expenseResult.error || null
     });
   } catch (err) {
@@ -755,22 +843,23 @@ router.get('/wallet-statement', async (req, res) => {
 router.get('/expense-status', async (req, res) => {
   try {
     const records = await pb.collection('expenses').getFullList({
-      filter: 'subcategory = "Courier / POD" || description ~ "POD Courier"',
+      filter: 'subcategory = "Courier / POD" || description ~ "POD Courier" || description ~ "courier pod" || notes ~ "pod_courier_auto"',
       sort: '-date,-created',
       $autoCancel: false
     }).catch(() => []);
 
     const items = records.map(r => {
-      const desc = String(r.description || '');
-      const awbMatch = desc.match(/AWB[:\s]+([A-Za-z0-9_-]+)/i);
+      const m = parsePodExpenseMeta(r);
       return {
         id: r.id,
-        trip_id: r.trip_id || '',
+        trip_id: m.trip_id,
+        trip_code: m.trip_code,
         amount: Number(r.amount || 0),
         date: r.date || r.created || '',
         payment_method: r.payment_method || r.payment_mode || '',
-        description: desc,
-        awb: awbMatch ? awbMatch[1] : ''
+        description: String(r.description || ''),
+        awb: m.awb,
+        auto_logged: m.source === 'pod_courier_auto'
       };
     });
 
