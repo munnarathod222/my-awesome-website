@@ -1,10 +1,9 @@
-/* Jai Bhavani Cargo — Global Ctrl+K Command Palette (Wave 5, Standalone Zero-Risk Overlay) */
+/* Jai Bhavani Cargo — Global Ctrl+K Command Palette (Wave 13: Auth-Gated & Header-Docked) */
 (function () {
-  if (window.__JBC_CMD_PALETTE_LOADED__) return;
-  window.__JBC_CMD_PALETTE_LOADED__ = true;
+  if (window.__JBC_CMD_PALETTE_V13__) return;
+  window.__JBC_CMD_PALETTE_V13__ = true;
 
-  var PUBLIC_PATH_RE = /^\/(driver-nav|track|bilty|public-bilty|public-quote|login|signup|apply|vendorship|qr-verify)(\/|$)/i;
-  if (PUBLIC_PATH_RE.test(location.pathname)) return;
+  var PUBLIC_PATH_RE = /^\/($|(driver-nav|track|bilty|public-bilty|public-quote|login|signup|apply|vendorship|qr-verify)(\/|$))/i;
 
   var PAGES = [
     { label: 'Dashboard', path: '/dashboard', icon: '📊', group: 'Main' },
@@ -42,7 +41,8 @@
     { label: 'True Per-Truck P&L (Owner Tools)', icon: '🚛', group: 'Owner Tools', evtTab: 'pnl' },
     { label: 'GSTR-1 & ITC Export (.xlsx)', icon: '📑', group: 'Owner Tools', evtTab: 'gst' },
     { label: 'Daily 8 AM Briefing Preview', icon: '☀️', group: 'Owner Tools', evtTab: 'briefing' },
-    { label: 'Overdue Payment Reminders (Dry-Run)', icon: '🔔', group: 'Owner Tools', evtTab: 'reminders' },
+    { label: 'Overdue Payment Reminders', icon: '🔔', group: 'Owner Tools', evtTab: 'reminders' },
+    { label: 'System Health & Auth Audit', icon: '🩺', group: 'Owner Tools', evtTab: 'health' },
   ];
 
   var styleEl = null;
@@ -58,31 +58,38 @@
       var raw = localStorage.getItem('pocketbase_auth');
       if (!raw) return '';
       var parsed = JSON.parse(raw);
-      return parsed && parsed.token ? String(parsed.token) : '';
+      return parsed && parsed.token && String(parsed.token).length >= 20 ? String(parsed.token) : '';
     } catch (_) {
       return '';
     }
+  }
+
+  function isPortalAllowed() {
+    if (PUBLIC_PATH_RE.test(location.pathname)) return false;
+    return Boolean(getAuthToken());
   }
 
   function injectStyles() {
     if (styleEl) return;
     styleEl = document.createElement('style');
     styleEl.textContent = [
-      '#jbc-cmd-backdrop{position:fixed;inset:0;z-index:2147483640;background:rgba(2,6,23,.72);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px 16px;font-family:Inter,system-ui,sans-serif;}',
-      '#jbc-cmd-box{width:100%;max-width:620px;background:#0f172a;border:1px solid rgba(148,163,184,.28);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden;color:#f1f5f9;}',
-      '#jbc-cmd-input{width:100%;box-sizing:border-box;background:transparent;border:0;border-bottom:1px solid rgba(148,163,184,.2);padding:16px 18px;font-size:15px;color:#fff;outline:none;}',
+      '#jbc-cmd-backdrop{position:fixed;inset:0;z-index:2147483640;background:rgba(2,6,23,.74);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px 16px;font-family:Inter,system-ui,sans-serif;}',
+      '#jbc-cmd-box{width:100%;max-width:620px;background:#0f172a;border:1px solid rgba(148,163,184,.26);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.62);overflow:hidden;color:#f1f5f9;}',
+      '#jbc-cmd-input{width:100%;box-sizing:border-box;background:transparent;border:0;border-bottom:1px solid rgba(148,163,184,.18);padding:15px 18px;font-size:15px;color:#fff;outline:none;}',
       '#jbc-cmd-input::placeholder{color:#64748b;}',
       '#jbc-cmd-list{max-height:56vh;overflow-y:auto;padding:6px;}',
-      '.jbc-cmd-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;cursor:pointer;font-size:13.5px;}',
+      '.jbc-cmd-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:10px;cursor:pointer;font-size:13.5px;}',
       '.jbc-cmd-item:hover,.jbc-cmd-item.active{background:rgba(59,130,246,.22);}',
       '.jbc-cmd-meta{font-size:11px;color:#94a3b8;margin-left:auto;text-align:right;white-space:nowrap;}',
       '.jbc-cmd-sub{font-size:11.5px;color:#94a3b8;}',
       '.jbc-cmd-plate{display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,#ffd400,#ffc107);color:#0f172a;border:1.5px solid #0f172a;border-radius:4px;padding:1px 6px;font-family:ui-monospace,monospace;font-weight:900;font-size:11px;letter-spacing:.3px;}',
-      '.jbc-cmd-footer{display:flex;justify-content:space-between;padding:8px 14px;border-top:1px solid rgba(148,163,184,.16);font-size:11px;color:#64748b;background:#0b1220;}',
-      '.jbc-cmd-hint{position:fixed;right:18px;bottom:18px;z-index:9990;background:rgba(15,23,42,.92);color:#cbd5e1;border:1px solid rgba(148,163,184,.3);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.35);display:inline-flex;align-items:center;gap:6px;}',
-      '.jbc-cmd-hint:hover{border-color:#60a5fa;color:#fff;}',
-      '@media(max-width:768px){.jbc-cmd-hint{display:none;}}',
-      '@media print{.jbc-cmd-hint,#jbc-cmd-backdrop{display:none!important;}}'
+      '.jbc-cmd-footer{display:flex;justify-content:space-between;padding:8px 14px;border-top:1px solid rgba(148,163,184,.14);font-size:11px;color:#64748b;background:#0b1220;}',
+      '#jbc-hdr-cmd-btn{height:30px;padding:0 10px;border-radius:8px;border:1px solid rgba(71,85,105,.7);background:rgba(15,23,42,.85);color:#cbd5e1;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:all .15s ease;font-family:Inter,system-ui,sans-serif;}',
+      '#jbc-hdr-cmd-btn:hover{border-color:#60a5fa;color:#fff;background:rgba(30,41,59,.95);}',
+      '#jbc-hdr-cmd-btn kbd{font-family:ui-monospace,monospace;font-size:10px;padding:1px 4px;border-radius:4px;background:rgba(51,65,85,.7);color:#e2e8f0;border:1px solid rgba(100,116,139,.4);}',
+      '@media(max-width:960px){#jbc-hdr-cmd-btn .jbc-lbl-txt{display:none;}}',
+      '@media(max-width:640px){#jbc-hdr-cmd-btn{display:none;}}',
+      '@media print{#jbc-hdr-cmd-btn,#jbc-cmd-backdrop{display:none!important;}}'
     ].join('');
     document.head.appendChild(styleEl);
   }
@@ -148,7 +155,18 @@
     var pageHits = PAGES.filter(function (p) {
       return !lower || p.label.toLowerCase().includes(lower) || p.group.toLowerCase().includes(lower) || (p.path && p.path.toLowerCase().includes(lower));
     }).slice(0, query ? 6 : 12).map(function (p) {
-      return { icon: p.icon, label: p.label, sub: p.evtTab ? 'Open Owner Tools modal' : p.path, group: p.group, action: function () { if (p.evtTab) { close(); window.dispatchEvent(new CustomEvent('jbc-open-owner-tools', { detail: { tab: p.evtTab } })); } else navTo(p.path); } };
+      return {
+        icon: p.icon,
+        label: p.label,
+        sub: p.evtTab ? 'Open Owner Tools modal' : p.path,
+        group: p.group,
+        action: function () {
+          if (p.evtTab) {
+            close();
+            window.dispatchEvent(new CustomEvent('jbc-open-owner-tools', { detail: { tab: p.evtTab } }));
+          } else navTo(p.path);
+        }
+      };
     });
 
     items = pageHits;
@@ -168,40 +186,16 @@
         if (!input || input.value.trim() !== query) return;
         var extra = [];
         res[0].forEach(function (t) {
-          extra.push({
-            icon: '🚚',
-            label: (t.trip_id || t.id) + (t.lr_number ? ' · LR #' + t.lr_number : ''),
-            sub: (t.client_name || 'Client') + ' — ' + (t.route || ''),
-            plate: t.truck_number || '',
-            action: function () { navTo('/trip-logs?search=' + encodeURIComponent(t.trip_id || t.id)); }
-          });
+          extra.push({ icon: '🚚', label: (t.trip_id || t.id) + (t.lr_number ? ' · LR #' + t.lr_number : ''), sub: (t.client_name || 'Client') + ' — ' + (t.route || ''), plate: t.truck_number || '', action: function () { navTo('/trip-logs?search=' + encodeURIComponent(t.trip_id || t.id)); } });
         });
         res[1].forEach(function (v) {
-          extra.push({
-            icon: '🚛',
-            label: v.truck_number || v.id,
-            sub: v.model || v.vehicle_type || 'Fleet Vehicle',
-            plate: v.truck_number || '',
-            action: function () { navTo('/truck-manager'); }
-          });
+          extra.push({ icon: '🚛', label: v.truck_number || v.id, sub: v.model || v.vehicle_type || 'Fleet Vehicle', plate: v.truck_number || '', action: function () { navTo('/truck-manager'); } });
         });
         res[2].forEach(function (c) {
-          extra.push({
-            icon: '🤝',
-            label: c.company_name || c.name || 'Client',
-            sub: c.phone || c.city || 'Client Directory',
-            group: 'Client',
-            action: function () { navTo('/clients'); }
-          });
+          extra.push({ icon: '🤝', label: c.company_name || c.name || 'Client', sub: c.phone || c.city || 'Client Directory', group: 'Client', action: function () { navTo('/clients'); } });
         });
         res[3].forEach(function (e) {
-          extra.push({
-            icon: '👷',
-            label: e.name || 'Employee',
-            sub: (e.designation || e.role || 'Staff') + (e.phone ? ' · ' + e.phone : ''),
-            group: 'Staff',
-            action: function () { navTo('/employees'); }
-          });
+          extra.push({ icon: '👷', label: e.name || 'Employee', sub: (e.designation || e.role || 'Staff') + (e.phone ? ' · ' + e.phone : ''), group: 'Staff', action: function () { navTo('/employees'); } });
         });
         items = extra.concat(pageHits).slice(0, 18);
         activeIdx = 0;
@@ -211,20 +205,12 @@
   }
 
   function close() {
-    if (overlay) {
-      overlay.remove();
-      overlay = null;
-      input = null;
-      listEl = null;
-    }
+    if (overlay) { overlay.remove(); overlay = null; input = null; listEl = null; }
   }
 
   function open() {
-    if (PUBLIC_PATH_RE.test(location.pathname)) return;
-    if (overlay) {
-      if (input) input.focus();
-      return;
-    }
+    if (!isPortalAllowed()) return;
+    if (overlay) { if (input) input.focus(); return; }
     injectStyles();
     overlay = document.createElement('div');
     overlay.id = 'jbc-cmd-backdrop';
@@ -232,14 +218,12 @@
       '<div id="jbc-cmd-box" role="dialog" aria-label="Quick Jump Command Palette">' +
         '<input id="jbc-cmd-input" type="text" placeholder="Search TRIP-xxx, LR #, truck, client, driver, or page…" autocomplete="off" />' +
         '<div id="jbc-cmd-list"></div>' +
-        '<div class="jbc-cmd-footer"><span>↑↓ Navigate · Enter Open · Esc Close</span><span>Jai Bhavani Cargo · Quick Jump</span></div>' +
+        '<div class="jbc-cmd-footer"><span>↑↓ Navigate · Enter Open · Esc Close</span><span>Jai Bhavani Cargo</span></div>' +
       '</div>';
     document.body.appendChild(overlay);
     input = overlay.querySelector('#jbc-cmd-input');
     listEl = overlay.querySelector('#jbc-cmd-list');
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) close();
-    });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
     input.addEventListener('input', function () { updateResults(input.value); });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(items.length - 1, activeIdx + 1); render(); }
@@ -253,25 +237,45 @@
 
   window.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
-      if (PUBLIC_PATH_RE.test(location.pathname)) return;
+      if (!isPortalAllowed()) return;
       e.preventDefault();
       if (overlay) close();
       else open();
     }
   });
 
-  function mountHint() {
-    if (document.getElementById('jbc-cmd-hint-btn')) return;
-    injectStyles();
-    var btn = document.createElement('button');
-    btn.id = 'jbc-cmd-hint-btn';
-    btn.type = 'button';
-    btn.className = 'jbc-cmd-hint';
-    btn.innerHTML = '<span>⌘K</span><span style="opacity:.75;">Quick Jump</span>';
-    btn.addEventListener('click', open);
-    document.body.appendChild(btn);
+  function findHeaderSlot() {
+    var hdr = document.querySelector('header');
+    if (!hdr) return null;
+    // Pick the right-side flex cluster containing buttons/profile inside the top header
+    var directRight = hdr.querySelector(':scope > div > div:last-child, :scope > div:last-child');
+    if (directRight && directRight.tagName === 'DIV') return directRight;
+    return hdr;
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountHint);
-  else mountHint();
+  function syncHeaderBtn() {
+    var existing = document.getElementById('jbc-hdr-cmd-btn');
+    if (!isPortalAllowed()) {
+      if (existing) existing.remove();
+      close();
+      return;
+    }
+    if (existing && document.body.contains(existing)) return;
+    var slot = findHeaderSlot();
+    if (!slot) return;
+    injectStyles();
+    var btn = document.createElement('button');
+    btn.id = 'jbc-hdr-cmd-btn';
+    btn.type = 'button';
+    btn.title = 'Quick Jump (Ctrl+K)';
+    btn.innerHTML = '<span>🔍</span><span class="jbc-lbl-txt">Search</span><kbd>⌘K</kbd>';
+    btn.addEventListener('click', open);
+    slot.insertBefore(btn, slot.firstChild);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncHeaderBtn);
+  else syncHeaderBtn();
+  setInterval(syncHeaderBtn, 1500);
+  window.addEventListener('popstate', syncHeaderBtn);
+  window.addEventListener('storage', syncHeaderBtn);
 })();
