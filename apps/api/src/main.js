@@ -3314,7 +3314,7 @@ const runPocketBase = async () => {
       }
       const subF = fields.find(f => f.name === 'subcategory');
       if (subF && Array.isArray(subF.values)) {
-        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'LR / Bilty Charges', 'Courier / POD', 'Fuel Surcharge']) {
+        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'LR / Bilty Charges', 'Driver Advance', 'Toll', 'Courier / POD', 'Fuel Surcharge']) {
           if (!subF.values.includes(sv)) { subF.values.push(sv); expChanged = true; }
         }
       }
@@ -7661,6 +7661,12 @@ if (missingSecEnv.length > 0) {
 }
 app.listen(port, '0.0.0.0', () => {
   logger.info(`🚀 Unified Full-Stack Server running on http://0.0.0.0:${port}`);
+  // Safe, idempotent background backfill for Trip Operational real expense rows (zero duplicates)
+  setTimeout(() => {
+    import('./services/tripExpenseSync.js')
+      .then((m) => m.backfillAllTripExpenses({ dryRun: false }))
+      .catch((err) => logger.warn('[tripExpenseSync] Startup backfill skipped:', err?.message || err));
+  }, 20000);
 });
 
 // Triggering full container redeploy to restore storage files from Supabase

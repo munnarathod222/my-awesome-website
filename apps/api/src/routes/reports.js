@@ -137,6 +137,18 @@ router.get('/truck-pnl', async (req, res) => {
       if (e && t.id) idToKey.set(String(t.id), normTruck(t.truck_number));
     }
 
+    // Build set of trips that already have a real Toll expense row so toll_deduction is never double-counted
+    const tollSyncedTripIds = new Set();
+    for (const exp of expenses) {
+      const refStr = String(exp.reference_id || '');
+      const notesStr = String(exp.notes || '');
+      const mRef = (refStr + ' ' + notesStr).match(/trip_toll_([a-z0-9]+)/i);
+      if (mRef) tollSyncedTripIds.add(mRef[1]);
+      if (exp.trip_id && /toll|fastag/i.test(`${exp.category || ''} ${exp.subcategory || ''} ${exp.description || ''}`)) {
+        tollSyncedTripIds.add(String(exp.trip_id));
+      }
+    }
+
     for (const trip of trips) {
       if (!inRange(trip.date)) continue;
       const key = normTruck(trip.truck_number) || idToKey.get(String(trip.truck_id || ''));
@@ -145,8 +157,9 @@ router.get('/truck-pnl', async (req, res) => {
       row.tripsCount += 1;
       row.totalKms += Number(trip.kms) || 0;
       row.revenue += Number(trip.revenue) || 0;
-      // Add trip-level loading/unloading/broker if not separately logged? Keep conservative: rely on expenses + track toll
-      row.toll += Number(trip.toll_deduction) || 0;
+      if (!tollSyncedTripIds.has(String(trip.id))) {
+        row.toll += Number(trip.toll_deduction) || 0;
+      }
     }
 
     for (const exp of expenses) {

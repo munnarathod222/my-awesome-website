@@ -4,6 +4,7 @@ import logger from '../utils/logger.js';
 import { pocketbaseAuth } from '../middleware/pocketbase-auth.js';
 import { verifyBearerCredential } from '../middleware/workforceAuth.js';
 import { assertStageTransitionOrThrow } from '../services/dependencyGateService.js';
+import { syncTripExpenses, backfillAllTripExpenses } from '../services/tripExpenseSync.js';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -216,6 +217,36 @@ async function enforceTripStageGateIfDispatching(req, id, updateData) {
     ctx: { truck_id: updateData.truck_id, driver_id: updateData.driver_id },
   });
 }
+
+/**
+ * POST /api/trips/backfill-expenses
+ * Idempotently syncs company-borne charges from all trip_logs to real expenses records.
+ * Supports ?dryRun=1 for safe preview.
+ */
+router.post('/backfill-expenses', pocketbaseAuth, async (req, res) => {
+  try {
+    const dryRun = req.query.dryRun === '1' || req.query.dryRun === 'true' || req.body?.dryRun === true;
+    const summary = await backfillAllTripExpenses({ dryRun });
+    return res.json({ success: true, ...summary });
+  } catch (err) {
+    logger.error('[trips/backfill-expenses] error:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/trips/:id/sync-expenses
+ * Syncs one trip's Loading / Unloading / Broker / LR (Company) + Driver Advance + Toll to real expenses records.
+ */
+router.post('/:id/sync-expenses', pocketbaseAuth, async (req, res) => {
+  try {
+    const result = await syncTripExpenses(req.params.id, { dryRun: req.query.dryRun === '1' });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    logger.error(`[trips/${req.params.id}/sync-expenses] error:`, err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 /**
  * PUT/PATCH /api/trips/:id
