@@ -461,33 +461,43 @@
 }
 
 
-/* === WAVE 17 GLOBAL MOBILE FIXES === */
-/* 1. Mobile side drawer above fixed z-50 bottom nav + flex scroll body */
+/* === WAVE 17.1 GLOBAL MOBILE FIXES === */
+/* 1. Mobile side drawer: single native scroll container above bottom nav */
 .jbc-mobile-drawer {
   z-index: 80 !important;
-  height: 100dvh !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  height: auto !important;
   max-height: 100dvh !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
+  display: block !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-y !important;
+  overscroll-behavior: contain !important;
   padding: 0 !important;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
 }
 .jbc-mobile-drawer-hdr {
-  flex: 0 0 auto !important;
-  position: relative;
-  z-index: 2;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 5 !important;
+  background: #090a0f !important;
 }
 .jbc-mobile-drawer-body {
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch !important;
-  overscroll-behavior: contain;
-  padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px)) !important;
+  overflow: visible !important;
+  flex: none !important;
+  padding-bottom: 24px !important;
 }
-/* Ensure Radix Sheet overlay also sits above bottom nav when drawer is open */
-[data-state="open"].fixed.inset-0.z-50 {
-  z-index: 75 !important;
+.jbc-mobile-drawer > button {
+  z-index: 10 !important;
+}
+/* Drop bottom nav behind drawer while drawer is open (never touches ANY dialog overlay!) */
+@media (max-width: 767px) {
+  body:has(.jbc-mobile-drawer[data-state="open"]) .md\:hidden.fixed.bottom-0 {
+    z-index: 40 !important;
+    pointer-events: none !important;
+  }
 }
 
 /* 2. Payment Requests TabsList — prevent fixed h-10 clipping 7 tabs */
