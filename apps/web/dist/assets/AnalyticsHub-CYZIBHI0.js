@@ -190,6 +190,25 @@ function _BusinessGrowthTracker({ trips = [], expenses = [], trucks = [], ReactM
     }
     return 2500000;
   });
+  ReactModule.useEffect(() => {
+    const _hdr = () => { try { const tok = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}')?.token; return tok ? { Authorization: 'Bearer ' + tok } : {}; } catch { return {}; } };
+    const _pull = () => {
+      fetch('/api/user/company-settings', { headers: _hdr(), credentials: 'include', cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          const srv = Number(d?.settings?.monthly_revenue_target);
+          if (Number.isFinite(srv) && srv > 0) {
+            localStorage.setItem('jbc_monthly_growth_target', String(srv));
+            setCurrentTarget(srv);
+          }
+        }).catch(() => {});
+    };
+    _pull();
+    const _onVis = () => { if (!document.hidden) _pull(); };
+    window.addEventListener('focus', _pull);
+    document.addEventListener('visibilitychange', _onVis);
+    return () => { window.removeEventListener('focus', _pull); document.removeEventListener('visibilitychange', _onVis); };
+  }, []);
 
   const growth = _computeGrowthMetrics(trips, expenses, trucks, currentTarget);
   const { currentMonth, prevMonth, target, daysElapsed, daysInCurrentMonth, daysRemaining, dailyRunRate, projectedMonthRevenue, targetPctAchieved, pacingStatus, fleetCount, yieldPerTruckPerDay, tripsPerTruck, scalePotentialOneTruck, history, topLanes, topClients } = growth;
@@ -198,12 +217,22 @@ function _BusinessGrowthTracker({ trips = [], expenses = [], trucks = [], ReactM
     setTargetInput(target.toString());
   }, [target]);
 
-  const handleSaveTarget = (val) => {
-    const num = Number(val);
+  const handleSaveTarget = async (val) => {
+    const num = Math.round(Number(val));
     if (!num || num < 50000) return;
-    setCurrentTarget(num);
-    if (typeof window !== 'undefined') localStorage.setItem('jbc_monthly_growth_target', num.toString());
-    setIsEditingTarget(false);
+    try {
+      const tok = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}')?.token;
+      const hdr = { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) };
+      const res = await fetch('/api/user/company-settings', { method: 'POST', headers: hdr, credentials: 'include', body: JSON.stringify({ monthly_revenue_target: num }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success) throw new Error(d.message || d.error || 'Could not save revenue target');
+      setCurrentTarget(num);
+      if (typeof window !== 'undefined') localStorage.setItem('jbc_monthly_growth_target', num.toString());
+      setIsEditingTarget(false);
+      try { ve?.success?.('Monthly revenue target saved & synced across devices ✓'); } catch (_) {}
+    } catch (err) {
+      try { ve?.error?.('Revenue target NOT saved: ' + (err?.message || 'Check login/connection')); } catch (_) {}
+    }
   };
 
   const handleCopyWhatsApp = () => {

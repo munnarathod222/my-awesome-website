@@ -34,11 +34,15 @@ export const DEFAULT_COMPANY_SETTINGS = {
   branch_name: '',
   signatory_name: 'Vinod Kumar Rathod',
   signatory_title: 'Authorized Signatory',
+  monthly_revenue_target: null,
+  monthly_trip_target: 10,
   ops_defaults: {
     lrPrefix: 'JBC/26-27/',
     defaultFuelRate: 92.5,
     paymentTermsDays: 30,
     slaHours: 4,
+    monthly_revenue_target: null,
+    monthly_trip_target: 10,
   },
   alert_prefs: {
     emailAlerts: true,
@@ -214,26 +218,30 @@ export async function saveUserProfile({ userId = '', userEmail = '', data = {} }
 }
 
 export async function getCompanySettings() {
+  let sbRow = null;
+  let pbSettings = null;
+
   // 1. Try Supabase company_settings
   try {
     const db = getWorkforceDb();
     if (db.isConfigured()) {
       const rows = await db.select('company_settings', { select: '*', id: 'eq.companysettings', limit: '1' });
-      if (Array.isArray(rows) && rows[0]) {
-        return { ...DEFAULT_COMPANY_SETTINGS, ...rows[0] };
-      }
+      if (Array.isArray(rows) && rows[0]) sbRow = rows[0];
     }
   } catch (_) {}
 
-  // 2. Try PocketBase company_settings
+  // 2. Always check PocketBase company_settings so notes JSON targets (monthly_revenue_target / monthly_trip_target) never get masked by Supabase
   try {
     const rec = await pb.collection('company_settings').getOne('companysettings', { $autoCancel: false });
     if (rec) {
       let extra = {};
       try { if (rec.notes && String(rec.notes).startsWith('{')) extra = JSON.parse(rec.notes); } catch (_) {}
-      return {
-        ...DEFAULT_COMPANY_SETTINGS,
+      const extraOps = extra.ops_defaults && typeof extra.ops_defaults === 'object' ? extra.ops_defaults : {};
+      pbSettings = {
         ...extra,
+        ops_defaults: { ...(DEFAULT_COMPANY_SETTINGS.ops_defaults || {}), ...extraOps },
+        monthly_revenue_target: extra.monthly_revenue_target ?? extraOps.monthly_revenue_target ?? null,
+        monthly_trip_target: extra.monthly_trip_target ?? extraOps.monthly_trip_target ?? null,
         company_name: rec.company_name || DEFAULT_COMPANY_SETTINGS.company_name,
         address: rec.company_address || extra.address || DEFAULT_COMPANY_SETTINGS.address,
         phone: rec.company_phone || extra.phone || DEFAULT_COMPANY_SETTINGS.phone,
@@ -254,13 +262,64 @@ export async function getCompanySettings() {
   } catch (_) {}
 
   // 3. Local JSON fallback
-  const local = readJson(COMPANY_FILE, null);
-  return local ? { ...DEFAULT_COMPANY_SETTINGS, ...local } : DEFAULT_COMPANY_SETTINGS;
+  const local = readJson(COMPANY_FILE, null) || {};
+  const base = sbRow
+    ? { ...DEFAULT_COMPANY_SETTINGS, ...local, ...(pbSettings || {}), ...sbRow }
+    : (pbSettings ? { ...DEFAULT_COMPANY_SETTINGS, ...local, ...pbSettings } : { ...DEFAULT_COMPANY_SETTINGS, ...local });
+
+  // Merge targets deterministically (prefer newest explicit value across PB notes, ops_defaults, Supabase, local JSON)
+  const pickTarget = (key) => {
+    const candidates = [
+      pbSettings?.[key],
+      pbSettings?.ops_defaults?.[key],
+      sbRow?.[key],
+      sbRow?.ops_defaults?.[key],
+      local?.[key],
+      local?.ops_defaults?.[key],
+    ];
+    for (const v of candidates) {
+      if (v === null) return null;
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return DEFAULT_COMPANY_SETTINGS[key];
+  };
+  const revT = pickTarget('monthly_revenue_target');
+  const tripT = pickTarget('monthly_trip_target') || 10;
+  return {
+    ...base,
+    monthly_revenue_target: revT,
+    monthly_trip_target: tripT,
+    ops_defaults: {
+      ...(DEFAULT_COMPANY_SETTINGS.ops_defaults || {}),
+      ...(local.ops_defaults || {}),
+      ...(pbSettings?.ops_defaults || {}),
+      ...(sbRow?.ops_defaults || {}),
+      monthly_revenue_target: revT,
+      monthly_trip_target: tripT,
+    },
+  };
 }
 
 export async function saveCompanySettings(data = {}) {
   const existing = await getCompanySettings();
   const now = new Date().toISOString();
+  const hasRevKey = Object.prototype.hasOwnProperty.call(data, 'monthly_revenue_target');
+  const hasTripKey = Object.prototype.hasOwnProperty.call(data, 'monthly_trip_target');
+  const cleanRev = hasRevKey
+    ? (data.monthly_revenue_target === null || Number(data.monthly_revenue_target) <= 0 ? null : Math.round(Number(data.monthly_revenue_target)))
+    : (existing.monthly_revenue_target ?? null);
+  const cleanTrip = hasTripKey
+    ? Math.max(1, Math.round(Number(data.monthly_trip_target) || 10))
+    : Math.max(1, Math.round(Number(existing.monthly_trip_target) || 10));
+
+  const mergedOps = {
+    ...(existing.ops_defaults || {}),
+    ...(data.ops_defaults || {}),
+    monthly_revenue_target: cleanRev,
+    monthly_trip_target: cleanTrip,
+  };
+
   const merged = {
     ...existing,
     ...data,
@@ -276,20 +335,33 @@ export async function saveCompanySettings(data = {}) {
     phone: String(data.phone ?? data.company_phone ?? existing.phone ?? '').trim(),
     email: String(data.email ?? data.company_email ?? existing.email ?? '').trim(),
     website: String(data.website ?? data.company_website ?? existing.website ?? '').trim(),
-    ops_defaults: { ...(existing.ops_defaults || {}), ...(data.ops_defaults || {}) },
+    monthly_revenue_target: cleanRev,
+    monthly_trip_target: cleanTrip,
+    ops_defaults: mergedOps,
     alert_prefs: { ...(existing.alert_prefs || {}), ...(data.alert_prefs || {}) },
     updated_at: now,
   };
 
-  // 1. Supabase company_settings
+  let persistedAny = false;
+  let pbErr = null;
+
+  // 1. Supabase company_settings (strip unknown top-level target columns if rejected by falling back to ops_defaults)
   try {
     const db = getWorkforceDb();
     if (db.isConfigured()) {
-      await db.upsert('company_settings', merged, 'id');
+      await db.upsert('company_settings', merged, 'id').catch(async () => {
+        const sbSafe = { ...merged };
+        delete sbSafe.monthly_revenue_target;
+        delete sbSafe.monthly_trip_target;
+        await db.upsert('company_settings', sbSafe, 'id');
+      });
+      persistedAny = true;
     }
-  } catch (_) {}
+  } catch (e) {
+    logger.warn('[SettingsService] Supabase company_settings upsert warning:', e?.message || e);
+  }
 
-  // 2. PocketBase company_settings (keeps CompanyContext & Corporate Branding Studio in sync!)
+  // 2. PocketBase company_settings (PRIMARY permanent store for notes JSON targets!)
   try {
     await pb.collection('company_settings').update('companysettings', {
       company_name: merged.company_name,
@@ -314,14 +386,24 @@ export async function saveCompanySettings(data = {}) {
         pincode: merged.pincode,
         logo_url: merged.logo_url,
         company_stamp_url: merged.company_stamp_url,
+        monthly_revenue_target: merged.monthly_revenue_target,
+        monthly_trip_target: merged.monthly_trip_target,
         ops_defaults: merged.ops_defaults,
         alert_prefs: merged.alert_prefs,
+        updated_at: now,
       }),
     }, { $autoCancel: false });
-  } catch (_) {}
+    persistedAny = true;
+  } catch (e) {
+    pbErr = e;
+    logger.warn('[SettingsService] PocketBase company_settings update warning:', e?.message || e);
+  }
 
   // 3. Local JSON cache
   writeJson(COMPANY_FILE, merged);
+  if (!persistedAny && pbErr) {
+    throw new Error('Failed to persist company settings to database: ' + (pbErr.message || pbErr));
+  }
   return merged;
 }
 

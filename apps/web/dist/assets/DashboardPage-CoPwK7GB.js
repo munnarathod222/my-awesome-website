@@ -193,45 +193,64 @@ function _BusinessGrowthWidget({ trips = [], expenses = [], trucks = [], onOpenF
       return tok ? { Authorization: `Bearer ${tok}` } : {};
     } catch { return {}; }
   };
-  ReactModule.useEffect(() => {
-    fetch('/api/user/company-settings', { headers: _getAuthHdr(), credentials: 'include' })
+  const _pullRevTarget = ReactModule.useCallback(() => {
+    fetch('/api/user/company-settings', { headers: _getAuthHdr(), credentials: 'include', cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         const srv = d?.settings?.monthly_revenue_target;
-        if (typeof srv === 'number') {
-          if (srv > 0) {
-            localStorage.setItem('jbc_monthly_growth_target', String(srv));
-            setCustomRevTarget(srv);
-          } else {
-            localStorage.removeItem('jbc_monthly_growth_target');
-            setCustomRevTarget(null);
-          }
+        if (srv === null) {
+          localStorage.removeItem('jbc_monthly_growth_target');
+          setCustomRevTarget(null);
+        } else if (Number(srv) > 0) {
+          localStorage.setItem('jbc_monthly_growth_target', String(Number(srv)));
+          setCustomRevTarget(Number(srv));
         }
       }).catch(() => {});
   }, []);
-  const _saveRevTarget = (val) => {
-    const n = Number(val);
+  ReactModule.useEffect(() => {
+    _pullRevTarget();
+    const _onVis = () => { if (!document.hidden) _pullRevTarget(); };
+    window.addEventListener('focus', _pullRevTarget);
+    document.addEventListener('visibilitychange', _onVis);
+    return () => { window.removeEventListener('focus', _pullRevTarget); document.removeEventListener('visibilitychange', _onVis); };
+  }, [_pullRevTarget]);
+  const _saveRevTarget = async (val) => {
+    const n = Math.round(Number(val));
     if (!(n > 0)) return;
-    localStorage.setItem('jbc_monthly_growth_target', String(n));
-    setCustomRevTarget(n);
-    setEditingRevTarget(false);
-    fetch('/api/user/company-settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ..._getAuthHdr() },
-      credentials: 'include',
-      body: JSON.stringify({ monthly_revenue_target: n })
-    }).catch(() => {});
+    try {
+      const res = await fetch('/api/user/company-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ..._getAuthHdr() },
+        credentials: 'include',
+        body: JSON.stringify({ monthly_revenue_target: n })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success) throw new Error(d.message || d.error || 'Could not save revenue target');
+      localStorage.setItem('jbc_monthly_growth_target', String(n));
+      setCustomRevTarget(n);
+      setEditingRevTarget(false);
+      try { oe?.success?.('Monthly revenue target saved & synced across devices ✓'); } catch (_) {}
+    } catch (err) {
+      try { oe?.error?.('Revenue target NOT saved: ' + (err?.message || 'Check login/connection')); } catch (_) {}
+    }
   };
-  const _resetRevTarget = () => {
-    localStorage.removeItem('jbc_monthly_growth_target');
-    setCustomRevTarget(null);
-    setEditingRevTarget(false);
-    fetch('/api/user/company-settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ..._getAuthHdr() },
-      credentials: 'include',
-      body: JSON.stringify({ monthly_revenue_target: 0 })
-    }).catch(() => {});
+  const _resetRevTarget = async () => {
+    try {
+      const res = await fetch('/api/user/company-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ..._getAuthHdr() },
+        credentials: 'include',
+        body: JSON.stringify({ monthly_revenue_target: null })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.success) throw new Error(d.message || d.error || 'Could not reset target');
+      localStorage.removeItem('jbc_monthly_growth_target');
+      setCustomRevTarget(null);
+      setEditingRevTarget(false);
+      try { oe?.success?.('Monthly revenue target reset to auto ✓'); } catch (_) {}
+    } catch (err) {
+      try { oe?.error?.('Failed to reset target: ' + (err?.message || 'Check login/connection')); } catch (_) {}
+    }
   };
   const growth = _computeGrowthMetrics(trips, expenses, trucks, customRevTarget);
 
@@ -744,6 +763,26 @@ const MonthlyTripIntelligenceTracker = () => {
   });
   const [editingTripTarget, setEditingTripTarget] = a.useState(false);
   const [tripTargetDraft, setTripTargetDraft] = a.useState('');
+  a.useEffect(() => {
+    const _hdr = () => { try { const tok = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}')?.token; return tok ? { Authorization: 'Bearer ' + tok } : {}; } catch { return {}; } };
+    const _pull = () => {
+      fetch('/api/user/company-settings', { headers: _hdr(), credentials: 'include', cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          const srv = Number(d?.settings?.monthly_trip_target);
+          if (Number.isFinite(srv) && srv >= 1) {
+            const clean = Math.round(srv);
+            localStorage.setItem('jbc_driver_trip_target', String(clean));
+            setDriverTripTarget(clean);
+          }
+        }).catch(() => {});
+    };
+    _pull();
+    const _onVis = () => { if (!document.hidden) _pull(); };
+    window.addEventListener('focus', _pull);
+    document.addEventListener('visibilitychange', _onVis);
+    return () => { window.removeEventListener('focus', _pull); document.removeEventListener('visibilitychange', _onVis); };
+  }, []);
   const [detailItem, setDetailItem] = a.useState(null), [selectedIdleLossTruck, setSelectedIdleLossTruck] = a.useState(null), [isIdleLossModalOpen, setIsIdleLossModalOpen] = a.useState(false);
 
   const loadData = async () => {
@@ -902,7 +941,7 @@ const MonthlyTripIntelligenceTracker = () => {
   const totalFleetTrips = monthTrips.length;
   const avgTrips = truckStats.length > 0 ? (totalFleetTrips / truckStats.length).toFixed(1) : 0;
   const underutilizedCount = truckStats.filter(t => t.count < 4).length;
-  const topTruck = truckStats[0] ? (truckStats[0].plate + " (" + truckStats[0].count + " trips)") : "None";
+  const topTruck = truckStats[0] ? (truckStats[0].plate + " (" + truckStats[0].count + (truckStats[0].count === 1 ? " trip)" : " trips)")) : "None";
 
   return e.jsxs("div", {
     className: "rounded-3xl border border-slate-800/80 bg-gradient-to-br from-slate-900/95 via-slate-950 to-slate-900 shadow-2xl backdrop-blur-xl p-5 md:p-6 mb-6 relative overflow-hidden",
@@ -970,12 +1009,21 @@ const MonthlyTripIntelligenceTracker = () => {
                   }),
                   e.jsx("button", {
                     type: "button",
-                    onClick: () => {
+                    onClick: async () => {
                       const v = Math.round(Number(tripTargetDraft));
-                      if (v >= 1) {
+                      if (!(v >= 1)) return;
+                      try {
+                        const tok = JSON.parse(localStorage.getItem('pocketbase_auth') || '{}')?.token;
+                        const hdr = { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) };
+                        const res = await fetch('/api/user/company-settings', { method: 'POST', headers: hdr, credentials: 'include', body: JSON.stringify({ monthly_trip_target: v }) });
+                        const d = await res.json().catch(() => ({}));
+                        if (!res.ok || !d.success) throw new Error(d.message || d.error || 'Could not save trip target');
                         localStorage.setItem('jbc_driver_trip_target', String(v));
                         setDriverTripTarget(v);
                         setEditingTripTarget(false);
+                        try { oe?.success?.('Monthly trip target saved (' + v + ' trips) & synced ✓'); } catch (_) {}
+                      } catch (err) {
+                        try { oe?.error?.('Trip target NOT saved: ' + (err?.message || 'Check login/connection')); } catch (_) {}
                       }
                     },
                     className: "px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer",
@@ -1213,7 +1261,7 @@ const MonthlyTripIntelligenceTracker = () => {
                     type: "button",
                     onClick: () => setDetailItem({ type: "truck", item: trk }),
                     className: "flex-1 h-8 text-xs font-bold border border-slate-700 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-1.5 rounded-lg transition-colors",
-                    children: ["👁️ View ", trk.count, " Trips"]
+                    children: ["👁️ View ", trk.count, trk.count === 1 ? " Trip" : " Trips"]
                   }),
                   e.jsx(Es, {
                     to: "/truck-manager",
@@ -1320,7 +1368,7 @@ const MonthlyTripIntelligenceTracker = () => {
                     type: "button",
                     onClick: () => setDetailItem({ type: "driver", item: drv }),
                     className: "flex-1 h-8 text-xs font-bold border border-slate-700 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-1.5 rounded-lg transition-colors",
-                    children: ["👁️ View ", drv.count, " Trips"]
+                    children: ["👁️ View ", drv.count, drv.count === 1 ? " Trip" : " Trips"]
                   }),
                   e.jsxs(Es, {
                     to: "/driver-scorecard",
