@@ -1,5 +1,5 @@
 /* Jai Bhavani Cargo PWA Service Worker (Network-first pass-through + Highway Offline Fallback) */
-const SW_VERSION = 'jbc-pwa-v33-20270102';
+const SW_VERSION = 'jbc-pwa-v34-20270102';
 const OFFLINE_CACHE = 'jbc-offline-' + SW_VERSION;
 const OFFLINE_URL = '/offline.html';
 

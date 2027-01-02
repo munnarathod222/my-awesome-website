@@ -2882,11 +2882,23 @@ const runPocketBase = async () => {
     
     // 1. Add toll_deduction and timeline columns to trip_logs table if not exists
     const cols = db.prepare("PRAGMA table_info(trip_logs)").all().map(c => c.name);
-    for (const proofCol of ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'pod_file']) {
+    for (const proofCol of ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'lr_payment_proof', 'pod_file']) {
       if (!cols.includes(proofCol)) {
         logger.info(`Migrating: Adding column '${proofCol}' to 'trip_logs' table...`);
         db.prepare(`ALTER TABLE trip_logs ADD COLUMN ${proofCol} TEXT DEFAULT ''`).run();
       }
+    }
+    if (!cols.includes('lr_charges')) {
+      logger.info("Migrating: Adding column 'lr_charges' to 'trip_logs' table...");
+      db.prepare("ALTER TABLE trip_logs ADD COLUMN lr_charges REAL DEFAULT 0").run();
+    }
+    if (!cols.includes('lr_paid_by')) {
+      logger.info("Migrating: Adding column 'lr_paid_by' to 'trip_logs' table...");
+      db.prepare("ALTER TABLE trip_logs ADD COLUMN lr_paid_by TEXT DEFAULT 'company'").run();
+    }
+    if (!cols.includes('broker_paid_by')) {
+      logger.info("Migrating: Adding column 'broker_paid_by' to 'trip_logs' table...");
+      db.prepare("ALTER TABLE trip_logs ADD COLUMN broker_paid_by TEXT DEFAULT 'company'").run();
     }
     if (!cols.includes('toll_deduction')) {
       logger.info("Migrating: Adding column 'toll_deduction' to 'trip_logs' table...");
@@ -3029,7 +3041,19 @@ const runPocketBase = async () => {
       let recordUpdated = false;
 
       const hasField = fields.some(f => f.name === 'toll_deduction');
-      for (const proofCol of ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'pod_file']) {
+      if (!fields.some(f => f.name === 'lr_charges')) {
+        logger.info("Migrating: Appending 'lr_charges' field to PocketBase 'trip_logs' schema...");
+        fields.push({ hidden: false, id: 'num_lr_charges', max: null, min: null, name: 'lr_charges', onlyInt: false, presentable: false, required: false, system: false, type: 'number' });
+        recordUpdated = true;
+      }
+      for (const paidCol of ['lr_paid_by', 'broker_paid_by']) {
+        if (!fields.some(f => f.name === paidCol)) {
+          logger.info(`Migrating: Appending '${paidCol}' text field to PocketBase 'trip_logs' schema...`);
+          fields.push({ autogeneratePattern: '', hidden: false, id: `text_${paidCol}`, max: 32, min: 0, name: paidCol, pattern: '', presentable: false, required: false, system: false, type: 'text' });
+          recordUpdated = true;
+        }
+      }
+      for (const proofCol of ['loading_payment_proof', 'unloading_payment_proof', 'broker_payment_proof', 'lr_payment_proof', 'pod_file']) {
         if (!fields.some(f => f.name === proofCol)) {
           logger.info(`Migrating: Appending file field '${proofCol}' to PocketBase 'trip_logs' schema...`);
           fields.push({
@@ -3290,7 +3314,7 @@ const runPocketBase = async () => {
       }
       const subF = fields.find(f => f.name === 'subcategory');
       if (subF && Array.isArray(subF.values)) {
-        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'Courier / POD', 'Fuel Surcharge']) {
+        for (const sv of ['Parking', 'Loading / Hamali', 'Unloading / Hamali', 'Brokerage', 'LR / Bilty Charges', 'Courier / POD', 'Fuel Surcharge']) {
           if (!subF.values.includes(sv)) { subF.values.push(sv); expChanged = true; }
         }
       }

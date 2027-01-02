@@ -459,3 +459,79 @@
     overflow-y: auto !important;
   }
 }
+
+
+/* === WAVE 17 GLOBAL MOBILE FIXES === */
+/* 1. Mobile side drawer above fixed z-50 bottom nav + flex scroll body */
+.jbc-mobile-drawer {
+  z-index: 80 !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+.jbc-mobile-drawer-hdr {
+  flex: 0 0 auto !important;
+  position: relative;
+  z-index: 2;
+}
+.jbc-mobile-drawer-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior: contain;
+  padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px)) !important;
+}
+/* Ensure Radix Sheet overlay also sits above bottom nav when drawer is open */
+[data-state="open"].fixed.inset-0.z-50 {
+  z-index: 75 !important;
+}
+
+/* 2. Payment Requests TabsList — prevent fixed h-10 clipping 7 tabs */
+.jbc-pr-tabs {
+  height: auto !important;
+  min-height: 44px !important;
+}
+@media (max-width: 767px) {
+  .jbc-pr-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    padding: 5px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    scroll-snap-type: x proximity;
+  }
+  .jbc-pr-tabs::-webkit-scrollbar { display: none; }
+  .jbc-pr-tabs > button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    min-height: 38px !important;
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+    scroll-snap-align: start;
+  }
+  .jbc-pr-status-rail {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none;
+    width: 100% !important;
+    gap: 6px !important;
+    padding-bottom: 2px !important;
+  }
+  .jbc-pr-status-rail::-webkit-scrollbar { display: none; }
+  .jbc-pr-status-rail > button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    min-height: 34px !important;
+  }
+}

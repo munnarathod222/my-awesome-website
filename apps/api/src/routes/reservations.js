@@ -37,17 +37,29 @@ router.get('/calendar', async (req, res) => {
       $autoCancel: false
     }).catch(() => []);
 
+    // Parse real payload_capacity (e.g. "9 Ton" -> 9); return null if blank so UI displays "— MT"
+    const parsePayloadTons = (truck) => {
+      const raw = String(truck?.payload_capacity ?? '').trim();
+      if (!raw) return null;
+      const m = raw.match(/(\d+(?:\.\d+)?)/);
+      if (!m) return null;
+      const val = parseFloat(m[1]);
+      return Number.isFinite(val) && val > 0 ? val : null;
+    };
+
     // Build timeline matrix per truck
     const timeline = trucks.map(truck => {
       const forecast = forecasts.find(f => f.truck_number === truck.truck_number) || {};
       const truckReservations = reservations.filter(r => r.truck_number === truck.truck_number);
       const truckBlocks = blocks.filter(b => b.truck_number === truck.truck_number);
+      const parsedCap = parsePayloadTons(truck);
 
       return {
         truck_id: truck.id,
         truck_number: truck.truck_number,
         vehicle_category: truck.vehicle_class || truck.truck_size || '32FT SXL',
-        capacity_tons: truck.truck_size === '32FT MXL' ? 18.5 : 14.5,
+        payload_capacity: truck.payload_capacity || '',
+        capacity_tons: parsedCap,
         current_status: forecast.prediction_status || 'Available',
         current_location: forecast.current_location || 'Hyderabad Hub',
         predicted_location: forecast.predicted_location || 'Hyderabad Hub',

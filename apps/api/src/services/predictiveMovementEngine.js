@@ -102,7 +102,7 @@ export async function calculateTruckForecast(truck, targetDateTime = null, optio
     }
 
     // 5. Evaluate active trip (unified with Seat Matrix active states)
-    const ACTIVE_STATUSES = ['In Transit', 'Dispatched', 'Loading', 'Arrived at Dock', 'Arrived at Delivery Location', 'At Destination', 'Unloading', 'Created', 'Upcoming', 'Scheduled'];
+    const ACTIVE_STATUSES = ['In Transit', 'Dispatched', 'Loading', 'Loading in Progress', 'Arrived at Dock', 'Arrived at Delivery Location', 'Reached Delivery Docket', 'At Destination', 'Unloading', 'Unloading in Progress', 'Created', 'Upcoming', 'Scheduled'];
     const DONE_STATUSES = ['Completed', 'Delivered', 'Cancelled'];
     const activeTrip = trips.find(t =>
       !DONE_STATUSES.includes(t.trip_status) && (ACTIVE_STATUSES.includes(t.trip_status) || !t.delivered_time)
@@ -167,12 +167,22 @@ export async function calculateTruckForecast(truck, targetDateTime = null, optio
         currentLocation = origin;
         predictedLocation = destination || origin;
         confidence = 92;
-      } else if (activeTrip.trip_status === 'Arrived at Dock' || activeTrip.trip_status === 'Arrived at Delivery Location' || activeTrip.trip_status === 'At Destination' || activeTrip.trip_status === 'Unloading') {
+      } else if (activeTrip.trip_status === 'Arrived at Dock' || activeTrip.trip_status === 'Loading' || activeTrip.trip_status === 'Loading in Progress') {
+        status = 'Loading';
+        currentLocation = `${origin} (Loading Dock)`;
+        predictedLocation = destination || origin;
+        confidence = 95;
+      } else if (activeTrip.trip_status === 'Unloading' || activeTrip.trip_status === 'Unloading in Progress') {
         status = 'Unloading';
-        currentLocation = `${destination} (At Dock)`;
+        currentLocation = `${destination} (Unloading Dock)`;
         predictedLocation = destination;
         confidence = 95;
-      } else if (activeTrip.trip_status === 'Loading' || now < tripStartTime) {
+      } else if (activeTrip.trip_status === 'Arrived at Delivery Location' || activeTrip.trip_status === 'Reached Delivery Docket' || activeTrip.trip_status === 'At Destination') {
+        status = 'At Delivery Dock';
+        currentLocation = `${destination} (At Delivery Dock)`;
+        predictedLocation = destination;
+        confidence = 95;
+      } else if (now < tripStartTime && activeTrip.trip_status !== 'Dispatched' && activeTrip.trip_status !== 'In Transit') {
         status = 'Loading';
         currentLocation = origin;
         predictedLocation = origin;
