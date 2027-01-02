@@ -168,6 +168,14 @@ router.get('/truck-pnl', async (req, res) => {
       const row = truckRef ? ensure(truckRef) : null;
       if (!row) continue;
       const amt = Number(exp.amount) || 0;
+      const notesRaw = String(exp.notes || '');
+      // Reimbursable out-of-pocket expenses (refunded with POD) do NOT reduce Truck P&L profit!
+      if (/\[MODE:reimburse\]/i.test(notesRaw)) {
+        if (/\[REIMB_STATUS:pending\]/i.test(notesRaw)) {
+          row.reimbursablePending = (row.reimbursablePending || 0) + amt;
+        }
+        continue;
+      }
       const cat = `${exp.category || ''} ${exp.subcategory || ''} ${exp.description || ''}`.toLowerCase();
       if (/surcharge/.test(cat)) row.surcharge += amt;
       else if (/fuel|diesel/.test(cat)) row.fuel += amt;

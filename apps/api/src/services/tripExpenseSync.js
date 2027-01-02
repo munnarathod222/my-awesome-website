@@ -4,15 +4,29 @@ import { reportsTtlCache } from '../routes/reports.js';
 
 const AUTO_MARKER = '[AUTO:trip_log]';
 
+const normMode = (val) => {
+  const s = String(val || 'company').trim().toLowerCase();
+  if (s === 'client') return 'client';
+  if (s === 'reimburse' || s === 'reimb' || s === 'reimbursement') return 'reimburse';
+  return 'company';
+};
+
+const isTripClientPaid = (trip) => {
+  const s = String(trip?.client_payment_status || '').trim().toLowerCase();
+  return s === 'paid' || s === 'received';
+};
+
 const CHARGE_SPECS = [
   {
     key: 'load',
     prefix: 'trip_load_',
     subcategory: 'Loading / Hamali',
     paymentMethod: 'Cash',
-    label: 'Loading / Hamali (Company)',
+    companyLabel: 'Loading / Hamali (Company)',
+    reimbLabel: 'Loading / Hamali Reimbursement (POD)',
     proofField: 'loading_payment_proof',
-    isActive: (t) => String(t.loading_paid_by || 'company').toLowerCase() !== 'client' && Number(t.loading_charges) > 0,
+    getMode: (t) => normMode(t.loading_paid_by),
+    isActive: (t) => normMode(t.loading_paid_by) !== 'client' && Number(t.loading_charges) > 0,
     getAmount: (t) => Number(t.loading_charges) || 0,
     legacyMatch: (d, nt) => /\bloading\b/i.test(d + ' ' + nt) && !/\bunloading\b/i.test(d + ' ' + nt),
   },
@@ -21,9 +35,11 @@ const CHARGE_SPECS = [
     prefix: 'trip_unload_',
     subcategory: 'Unloading / Hamali',
     paymentMethod: 'Cash',
-    label: 'Unloading / Hamali (Company)',
+    companyLabel: 'Unloading / Hamali (Company)',
+    reimbLabel: 'Unloading / Hamali Reimbursement (POD)',
     proofField: 'unloading_payment_proof',
-    isActive: (t) => String(t.unloading_paid_by || 'company').toLowerCase() !== 'client' && Number(t.unloading_charges) > 0,
+    getMode: (t) => normMode(t.unloading_paid_by),
+    isActive: (t) => normMode(t.unloading_paid_by) !== 'client' && Number(t.unloading_charges) > 0,
     getAmount: (t) => Number(t.unloading_charges) || 0,
     legacyMatch: (d, nt) => /\bunloading\b/i.test(d + ' ' + nt),
   },
@@ -32,9 +48,11 @@ const CHARGE_SPECS = [
     prefix: 'trip_broker_',
     subcategory: 'Brokerage',
     paymentMethod: 'Bank Transfer',
-    label: 'Broker Commission (Company)',
+    companyLabel: 'Broker Commission (Company)',
+    reimbLabel: 'Broker Commission Reimbursement (POD)',
     proofField: 'broker_payment_proof',
-    isActive: (t) => String(t.broker_paid_by || 'company').toLowerCase() !== 'client' && Number(t.broker_commission) > 0,
+    getMode: (t) => normMode(t.broker_paid_by),
+    isActive: (t) => normMode(t.broker_paid_by) !== 'client' && Number(t.broker_commission) > 0,
     getAmount: (t) => Number(t.broker_commission) || 0,
     legacyMatch: (d, nt) => /\bbroker/i.test(d + ' ' + nt),
   },
@@ -43,19 +61,23 @@ const CHARGE_SPECS = [
     prefix: 'trip_lr_',
     subcategory: 'LR / Bilty Charges',
     paymentMethod: 'Cash',
-    label: 'LR / Bilty Charges (Company)',
+    companyLabel: 'LR / Bilty Charges (Company)',
+    reimbLabel: 'LR / Bilty Reimbursement (POD)',
     proofField: 'lr_payment_proof',
-    isActive: (t) => String(t.lr_paid_by || 'company').toLowerCase() !== 'client' && Number(t.lr_charges) > 0,
+    getMode: (t) => normMode(t.lr_paid_by),
+    isActive: (t) => normMode(t.lr_paid_by) !== 'client' && Number(t.lr_charges) > 0,
     getAmount: (t) => Number(t.lr_charges) || 0,
-    legacyMatch: (d, nt) => /\blr\s*charges?|\bbilty\s*charges?|\blr\s*\/\s*bilty/i.test(d + ' ' + nt),
+    legacyMatch: (d, nt) => /\blr\s*charges?|\bbilty\s*charges?|\blr\s*\/\s*bilty|\blr\s*\/\s*bilty\s*reimb/i.test(d + ' ' + nt),
   },
   {
     key: 'adv',
     prefix: 'trip_adv_',
     subcategory: 'Driver Advance',
     paymentMethod: 'Cash',
-    label: 'Driver Advance (Paid by Co.)',
+    companyLabel: 'Driver Advance (Paid by Co.)',
+    reimbLabel: 'Driver Advance (Paid by Co.)',
     proofField: '',
+    getMode: () => 'company',
     isActive: (t) => Number(t.advance_paid_to_driver) > 0,
     getAmount: (t) => Number(t.advance_paid_to_driver) || 0,
     legacyMatch: (d, nt) => /\bdriver\s*advance|\badvance\s*paid/i.test(d + ' ' + nt),
@@ -65,8 +87,10 @@ const CHARGE_SPECS = [
     prefix: 'trip_toll_',
     subcategory: 'Toll',
     paymentMethod: 'UPI',
-    label: 'Toll Deduction',
+    companyLabel: 'Toll Deduction',
+    reimbLabel: 'Toll Deduction',
     proofField: '',
+    getMode: () => 'company',
     isActive: (t) => Number(t.toll_deduction) > 0,
     getAmount: (t) => Number(t.toll_deduction) || 0,
     legacyMatch: (d, nt) => /\btoll\b|fastag/i.test(d + ' ' + nt) && !/fuel|diesel|surcharge/i.test(d + ' ' + nt),
@@ -93,7 +117,6 @@ function findMatchingExpense(allExpenses, trip, spec) {
   const tripCode = String(trip.trip_id || '').trim().toLowerCase();
   const tripCodeRe = tripCode ? new RegExp(`\\b${tripCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') : null;
 
-  // 1. Exact deterministic match by reference_id or [REF:...] tag
   const exact = allExpenses.find((e) => {
     const nt = String(e.notes || '').toLowerCase();
     return (
@@ -103,7 +126,6 @@ function findMatchingExpense(allExpenses, trip, spec) {
   });
   if (exact) return exact;
 
-  // 2. Legacy match (same trip_id column or TRIP-XXX text + matching keyword) — avoid duplicating manual rows!
   return allExpenses.find((e) => {
     const d = String(e.description || '');
     const nt = String(e.notes || '');
@@ -118,30 +140,42 @@ function findMatchingExpense(allExpenses, trip, spec) {
   }) || null;
 }
 
-function buildNotes({ refKey, trip, spec, proofUrl, existingNotes = '' }) {
+function buildNotes({ refKey, trip, spec, mode, reimbStatus, proofUrl, existingNotes = '' }) {
   const base = String(existingNotes || '')
     .split(/\r?\n/)
     .filter((ln) => {
       const t = ln.trim();
-      return !t.startsWith('[REF:trip_') && !t.startsWith('[PROOF_URL:') && t !== AUTO_MARKER && !t.startsWith('[META_JSON:');
+      return (
+        !t.startsWith('[REF:trip_') &&
+        !t.startsWith('[PROOF_URL:') &&
+        !t.startsWith('[MODE:') &&
+        !t.startsWith('[REIMB_STATUS:') &&
+        t !== AUTO_MARKER &&
+        !t.startsWith('[META_JSON:')
+      );
     })
     .join('\n')
     .trim();
   const tripCode = trip.trip_id || trip.id;
+  const label = mode === 'reimburse' ? spec.reimbLabel : spec.companyLabel;
   const meta = {
     source: 'trip_log',
     charge_type: spec.key,
+    mode,
+    reimb_status: mode === 'reimburse' ? reimbStatus : '',
     trip_pb_id: trip.id,
     trip_code: tripCode,
     truck_number: trip.truck_number || '',
     proof_url: proofUrl || '',
   };
   const lines = [
-    base || `Auto-logged from Trip ${tripCode}: ${spec.label}`,
+    base || `Auto-logged from Trip ${tripCode}: ${label}`,
     AUTO_MARKER,
     `[REF:${refKey}]`,
-    `[META_JSON:${JSON.stringify(meta)}]`,
+    `[MODE:${mode}]`,
   ];
+  if (mode === 'reimburse') lines.push(`[REIMB_STATUS:${reimbStatus}]`);
+  lines.push(`[META_JSON:${JSON.stringify(meta)}]`);
   if (proofUrl) lines.push(`[PROOF_URL:${proofUrl}]`);
   return lines.join('\n');
 }
@@ -210,8 +244,8 @@ function clearPnlCache() {
 }
 
 /**
- * Sync one trip's company-borne charges to real PocketBase `expenses` records.
- * Idempotent: safe to call repeatedly on Create, Edit, Proof Upload, or Backfill.
+ * Sync one trip's company-absorbed and reimbursable charges to real PocketBase `expenses` records.
+ * Modes: 'client' (skip/remove auto row), 'company' (absorbed expense), 'reimburse' (recoverable with POD, excluded from P&L loss).
  */
 export async function syncTripExpenses(tripIdOrRecord, opts = {}) {
   const dryRun = Boolean(opts.dryRun);
@@ -235,18 +269,21 @@ export async function syncTripExpenses(tripIdOrRecord, opts = {}) {
   const dateStr = String(trip.date || trip.created || new Date().toISOString());
   const dateIso = dateStr.includes('T') || dateStr.includes(' ') ? dateStr : `${dateStr.slice(0, 10)} 12:00:00.000Z`;
   const trkLabel = trip.truck_number ? ` [${trip.truck_number}]` : '';
+  const reimbStatus = isTripClientPaid(trip) ? 'received' : 'pending';
 
   const result = { tripId: trip.id, tripCode, created: 0, updated: 0, deleted: 0, linked: 0, actions: [] };
 
   for (const spec of CHARGE_SPECS) {
     const refKey = `${spec.prefix}${trip.id}`;
+    const mode = spec.getMode(trip);
     const active = spec.isActive(trip);
     const amount = spec.getAmount(trip);
     const existing = findMatchingExpense(allExpenses, trip, spec);
     const proofUrl = buildProofUrl(trip, spec.proofField);
 
     if (active) {
-      const desc = `${spec.label} - Trip ${tripCode}${trkLabel}`;
+      const label = mode === 'reimburse' ? spec.reimbLabel : spec.companyLabel;
+      const desc = `${label} - Trip ${tripCode}${trkLabel}`;
       const isAuto = existing && String(existing.notes || '').includes(AUTO_MARKER);
 
       if (!existing) {
@@ -262,43 +299,43 @@ export async function syncTripExpenses(tripIdOrRecord, opts = {}) {
           trip_id: trip.id,
           truck_id: matchedTruck?.id || trip.truck_id || '',
           truck_number: trip.truck_number || '',
-          notes: buildNotes({ refKey, trip, spec, proofUrl }),
+          notes: buildNotes({ refKey, trip, spec, mode, reimbStatus, proofUrl }),
         };
         if (dryRun) {
           result.created++;
-          result.actions.push({ action: 'create', key: spec.key, amount, desc });
+          result.actions.push({ action: 'create', key: spec.key, mode, amount, desc });
         } else {
           const rec = await createExpenseSafe(payload);
           allExpenses.push(rec);
           result.created++;
-          result.actions.push({ action: 'create', key: spec.key, id: rec.id, amount });
+          result.actions.push({ action: 'create', key: spec.key, mode, id: rec.id, amount });
         }
       } else {
         const curNotes = String(existing.notes || '');
+        const needsMode = !curNotes.includes(`[MODE:${mode}]`) || (mode === 'reimburse' && !curNotes.includes(`[REIMB_STATUS:${reimbStatus}]`));
         const needsLink = !curNotes.includes(`[REF:${refKey}]`) || (proofUrl && !curNotes.includes(proofUrl));
         const needsAmt = isAuto && Math.abs((Number(existing.amount) || 0) - amount) > 0.01;
         const needsTruck = !existing.truck_id && matchedTruck?.id;
-        if (needsLink || needsAmt || needsTruck) {
-          const nextNotes = buildNotes({ refKey, trip, spec, proofUrl, existingNotes: curNotes });
+        if (needsLink || needsAmt || needsTruck || needsMode) {
+          const nextNotes = buildNotes({ refKey, trip, spec, mode, reimbStatus, proofUrl, existingNotes: curNotes });
           const upd = {
             notes: nextNotes,
-            ...(needsAmt ? { amount, description: desc, date: dateIso } : {}),
+            ...(needsAmt || needsMode ? { description: desc, ...(needsAmt ? { amount, date: dateIso } : {}) } : {}),
             ...(needsTruck ? { truck_id: matchedTruck.id } : {}),
             ...(!existing.trip_id ? { trip_id: trip.id } : {}),
           };
           if (dryRun) {
-            if (needsAmt) result.updated++; else result.linked++;
-            result.actions.push({ action: needsAmt ? 'update' : 'link', key: spec.key, id: existing.id, amount });
+            if (needsAmt || needsMode) result.updated++; else result.linked++;
+            result.actions.push({ action: (needsAmt || needsMode) ? 'update' : 'link', key: spec.key, mode, id: existing.id, amount });
           } else {
             const rec = await updateExpenseSafe(existing.id, upd);
             Object.assign(existing, rec);
-            if (needsAmt) result.updated++; else result.linked++;
-            result.actions.push({ action: needsAmt ? 'update' : 'link', key: spec.key, id: existing.id, amount });
+            if (needsAmt || needsMode) result.updated++; else result.linked++;
+            result.actions.push({ action: (needsAmt || needsMode) ? 'update' : 'link', key: spec.key, mode, id: existing.id, amount });
           }
         }
       }
     } else if (existing && String(existing.notes || '').includes(AUTO_MARKER)) {
-      // Only auto-delete rows created by this engine — NEVER delete manual user expenses!
       if (dryRun) {
         result.deleted++;
         result.actions.push({ action: 'delete', key: spec.key, id: existing.id });
@@ -318,9 +355,6 @@ export async function syncTripExpenses(tripIdOrRecord, opts = {}) {
   return result;
 }
 
-/**
- * Idempotent backfill across all trip_logs. Safe to run on startup or via manual toolbar button.
- */
 export async function backfillAllTripExpenses({ dryRun = false } = {}) {
   const [trips, allExpenses, trucks] = await Promise.all([
     pb.collection('trip_logs').getFullList({ sort: '-date', $autoCancel: false }).catch(() => []),
