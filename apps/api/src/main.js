@@ -1505,25 +1505,64 @@ const initDatabaseIndexes = async (dbFilePath) => {
           { name: 'shiprocket_awb', type: 'text', id: 'txt_sr_awb', help: 'Shiprocket AWB tracking code' },
           { name: 'shiprocket_courier_name', type: 'text', id: 'txt_sr_courier', help: 'Shiprocket assigned courier partner' },
           { name: 'shiprocket_label_url', type: 'text', id: 'txt_sr_label_url', help: 'Shiprocket shipping label PDF URL' },
-          { name: 'shiprocket_last_status', type: 'text', id: 'txt_sr_last_status', help: 'Latest Shiprocket webhook tracking status' }
+          { name: 'shiprocket_last_status', type: 'text', id: 'txt_sr_last_status', help: 'Latest Shiprocket webhook tracking status' },
+          { name: 'lr_charges', type: 'number', id: 'num_lr_charges', help: 'LR / Bilty charges in INR' },
+          { name: 'lr_paid_by', type: 'text', id: 'txt_lr_paid_by', help: 'Who pays LR charges: client | company | reimburse' },
+          { name: 'broker_paid_by', type: 'text', id: 'txt_brk_paid_by', help: 'Who pays broker commission: client | company | reimburse' },
+          { name: 'loading_payment_proof', type: 'file', id: 'file_load_proof', help: 'Loading / Hamali payment proof attachment' },
+          { name: 'unloading_payment_proof', type: 'file', id: 'file_unload_proof', help: 'Unloading / Hamali payment proof attachment' },
+          { name: 'broker_payment_proof', type: 'file', id: 'file_brk_proof', help: 'Broker commission payment proof attachment' },
+          { name: 'lr_payment_proof', type: 'file', id: 'file_lr_proof', help: 'LR / Bilty payment proof attachment' }
         ];
         for (const df of detentionFields) {
           const existing = col.fields.find(f => f.name === df.name);
           if (!existing) {
-            col.fields.push({
-              autogeneratePattern: '',
-              help: df.help,
-              hidden: false,
-              id: df.id,
-              max: df.type === 'text' ? 0 : null,
-              min: null,
-              name: df.name,
-              pattern: '',
-              presentable: false,
-              required: false,
-              system: false,
-              type: df.type
-            });
+            if (df.type === 'file') {
+              col.fields.push({
+                help: df.help,
+                hidden: false,
+                id: df.id,
+                maxSelect: 1,
+                maxSize: 15728640,
+                mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
+                name: df.name,
+                presentable: false,
+                protected: false,
+                required: false,
+                system: false,
+                thumbs: [],
+                type: 'file'
+              });
+            } else if (df.type === 'number') {
+              col.fields.push({
+                help: df.help,
+                hidden: false,
+                id: df.id,
+                max: null,
+                min: null,
+                name: df.name,
+                onlyInt: false,
+                presentable: false,
+                required: false,
+                system: false,
+                type: 'number'
+              });
+            } else {
+              col.fields.push({
+                autogeneratePattern: '',
+                help: df.help,
+                hidden: false,
+                id: df.id,
+                max: df.type === 'text' ? 0 : null,
+                min: null,
+                name: df.name,
+                pattern: '',
+                presentable: false,
+                required: false,
+                system: false,
+                type: df.type
+              });
+            }
             changed = true;
           } else if (df.type === 'text' && existing.max && existing.max > 0) {
             existing.max = 0;
@@ -1532,11 +1571,12 @@ const initDatabaseIndexes = async (dbFilePath) => {
         }
         if (changed) {
           await pb.collections.update('trip_logs', { fields: col.fields });
-          logger.info("✅ PocketBase trip_logs collection verified and updated with Arrived at Delivery Location and detention fields!");
+          logger.info("✅ PocketBase trip_logs collection verified and updated with Arrived at Delivery Location, detention, LR charges, broker_paid_by & proof fields!");
+          try { triggerDebouncedCloudSync(4000); } catch (_) {}
         }
       }
     } catch (pbColErr) {
-      logger.warn(`Notice syncing trip_logs collection via PocketBase SDK: ${pbColErr.message}`);
+      logger.warn(`Notice syncing trip_logs collection via PocketBase SDK: ${pbColErr.message} ${JSON.stringify(pbColErr?.data || {})}`);
     }
 
     logger.info('⚡ Performance database indexes & driver auth schemas initialized successfully!');
